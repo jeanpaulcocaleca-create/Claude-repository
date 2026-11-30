@@ -2,6 +2,8 @@
 
 Domingo 29 de noviembre de 2026. El servicio volvió a las 15:26. El corte empezó entre el martes 24 a las 14:41 y hoy a las 11:40: duró entre unas horas y cinco días.
 
+Actualizada el lunes 30 de noviembre: a pedido del dueño, las notas en papel se registrarán con su fecha real (4.2) y no se digitan en Caja.
+
 Día del corte: el día cuya caja quedó abierta. Los textos entre «» se vieron en pantalla en ensayos con una base de prueba, en computadora, no en iPad. Nada se borra: se corrige.
 
 ## 0. En una página
@@ -14,10 +16,11 @@ Hoy
 5. Notas en papel: ordenar y numerar (4.1), no digitar.
 6. Dueño: decisiones de la sección 7 al contador; respuesta, lunes al mediodía.
 
-Lunes 30, último día de noviembre, en orden: repetidas (2.2), cierre de la caja vieja (2.3), apertura (2.4), «Órdenes abiertas» (2.5), notas en papel si se decidió digitarlas (4), cierre de la noche (2.6), respaldo.
+Lunes 30, último día de noviembre, en orden: repetidas (2.2), cierre de la caja vieja (2.3), apertura (2.4), «Órdenes abiertas» (2.5), cierre de la noche (2.6), respaldo. Las notas en papel no se digitan en Caja (4.2).
 
 Plazos
-- Lunes 30, cierre de esa noche: una nota digitada después queda fuera de los libros. Medianoche: el sistema la cuenta en diciembre.
+- Noviembre sigue abierto en Contabilidad hasta que el contador asiente las notas en papel con su fecha real (4.2).
+- Antes del lunes 7 de diciembre: registrar las notas en papel. Desde el 8, una venta en efectivo del 24 ya no guarda el efectivo recibido ni el vuelto.
 - Domingo 6 de diciembre: último día en que la pantalla de horas muestra los días del corte.
 
 ## 1. Reglas para todo el personal
@@ -63,7 +66,7 @@ Ninguna pantalla corrige ese cierre. Antes, las cuatro:
 Si falta un aparato, no cierre: así sus ventas aún entran en el cierre y en los libros. Costo: mientras tanto ningún día abre caja; cada uno queda «sin caja» y entra a los libros solo con «Asentar».
 
 La gaveta mezcla fondo, ventas del sistema y ventas en papel. Tres formas, a decidir enteras:
-1. Cierre con lo que el sistema espera; fondo, la gaveta sin el efectivo de las notas; notas digitadas. Sin diferencias.
+1. Cierre con lo que el sistema espera; fondo, la gaveta sin el efectivo de las notas; notas registradas después (con su fecha real, 4.2). Sin diferencias. Es la forma que se recomienda.
 2. Igual cierre; fondo, toda la gaveta; las notas las registra el contador. Sin diferencias; libros con menos efectivo que la gaveta.
 3. Cierre con todo lo contado; fondo, toda la gaveta. «sobra» ese día; si las notas se digitan, «falta» igual el día de digitar; si no, queda sin explicar.
 
@@ -71,7 +74,7 @@ Nunca: forma 2 y digitar las notas («falta» falsa), ni forma 3 con el 50000 qu
 
 Pasos: el dueño o la única persona que él nombre, en la caja principal.
 1. Anote antes tres cifras: efectivo y datáfono de este cierre, fondo de apertura.
-2. «Hoy», «Cerrar caja». «Total del datáfono de hoy (₡)»: el datáfono del día del corte, no el de hoy; si las notas se digitarán, menos sus tarjetas de ese día (debe dar «Tarjeta»). «Efectivo en la caja, con el fondo incluido (₡)»: el monto decidido. «Notas (opcional)»: qué es ese monto. Dólares: no ensayado.
+2. «Hoy», «Cerrar caja». «Total del datáfono de hoy (₡)»: el datáfono del día del corte, no el de hoy; si las notas se registrarán después, menos sus tarjetas de ese día (debe dar «Tarjeta»). «Efectivo en la caja, con el fondo incluido (₡)»: el monto decidido. «Notas (opcional)»: qué es ese monto. Dólares: no ensayado.
 3. La diferencia guardada solo se ve en Contabilidad, Ingresos, columna DIFERENCIA; con el asiento automático encendido (según los documentos), entra a los libros al cerrar.
 
 ### 2.4 Abrir la caja del día
@@ -129,10 +132,10 @@ Numere cada nota por día (P24-001…) y aparte las de descuento, cortesía o d�
 
 Ninguna pantalla registra una venta con fecha pasada.
 - A. Digitarlas en Caja. Cuentan el día en que se digitan, sin cambio posterior. Digitadas todas en noviembre y antes del cierre de caja de ese día, los totales del mes en el sistema (ventas, IVA, costo, formas de pago) salen iguales a los de las fechas reales (ensayado); los días no. Descuenta inventario; lleva el precio y el IVA de hoy (leído en el código). Si esa fecha vale, lo dice el contador.
-- B. Esperar un modo con fecha real: no existe ni está autorizado.
+- B. Registrarlas con su fecha real en una página nueva, «Ventas en papel», con la aprobación del contador: `docs/VENTAS-PAPEL-FECHA-REAL.md`. Hay que construirla y publicarla; no existe ni está autorizada.
 - C. El contador asienta a mano un resumen por día. Solo libros: no lo ven Ventas, el inventario ni el informe de IVA por el lado de ventas; si después se digitan las notas, se cuenta doble.
 
-Propuesta: A, terminada el lunes 30 antes del cierre; es la única que existe hoy. Condiciones: notas cotejadas (4.3); forma 1 de 2.3; noviembre abierto; ningún cambio de precios o recetas ni conteo de inventario antes. Si el lunes falta una, no digite y llame al contador. Al digitar: un día por tanda, sin clientes; avise a cocina, porque cada nota con producto de cocina le sale como comanda; las cifras de «Hoy» deben subir lo de la hoja de ese día. Digitada dos veces: «Pedidos», «Anular».
+Propuesta, a pedido del dueño (30 de noviembre): B, si el contador la aprueba. Mientras se construye: nadie digita notas en Caja (quedarían con la fecha del día en que se digitan, sin vuelta atrás); noviembre sigue abierto; no se cuenta inventario; las notas se cotejan (4.3). La caja del día del corte se puede cerrar con la forma 1 de 2.3. Si el contador prefiere A, vale lo ensayado: todas digitadas en noviembre y antes del cierre de caja de ese día, un día por tanda, sin clientes, avisando a cocina; hoy lunes 30 es el último día. Digitada dos veces: «Pedidos», «Anular».
 
 ### 4.3 Antes de digitar: nada dos veces
 
@@ -140,7 +143,7 @@ Con todos los aparatos «en línea», en Ventas, «Últimos 30 días» (o el CSV
 
 ## 5. Contabilidad
 
-Orden: aparatos subidos, caja del día del corte cerrada y, al final, «Asentar» con el contador. Con noviembre cerrado, la caja cierra pero los libros rechazan ese día: queda «por asentar».
+Orden: aparatos subidos, caja del día del corte cerrada y, al final, «Asentar» con el contador. Con el registro con fecha real (4.2), el contador asienta los días del corte al final, con «Asentar desde … hasta …» (control nuevo de esa misma versión). Con noviembre cerrado, la caja cierra pero los libros rechazan ese día: queda «por asentar».
 
 1. Dueño: Contabilidad, Ingresos, columna ESTADO. El día del corte dice «abierto»; los días con ventas y sin caja, «sin caja», y esperan a «Asentar», que agrega solo lo que falta.
 2. Un aparato que ingresa después de cerrada la caja del día del corte: su fila en Ventas dice «Llegó después del cierre de caja de ese día · revisar con el encargado». El cierre no cambia, a los libros de ese día les falta esa venta e Ingresos sigue en «asentado». Anótela; no la arregle en Caja. Ninguna pantalla hace ese ajuste: es un paso técnico que el dueño autoriza y el contador acepta.
@@ -176,7 +179,7 @@ Córralo ahora; con todas las cajas «en línea», antes de 2.2; y tras cerrar l
 
 Dueño y contador, antes del lunes al mediodía:
 1. Cómo y quién cierra la caja del día del corte, y si se cierra aunque falte un aparato (2.3).
-2. Ventas en papel: A, B o C; nota por nota o un tiquete resumen por día; si vale la fecha del día de digitar; si Hacienda pide algo por esos días (el sistema no lo dice).
+2. Ventas en papel: el dueño pidió B, con su fecha real; el contador la aprueba o elige A o C; el costo de ventas, opción (a) o (b) de `docs/VENTAS-PAPEL-FECHA-REAL.md`; hasta cuándo queda abierto noviembre; si Hacienda pide algo por esos días (el sistema no lo dice).
 3. Contador: noviembre sigue abierto.
 
 Dueño, hoy:

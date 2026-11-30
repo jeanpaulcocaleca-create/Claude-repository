@@ -3955,3 +3955,308 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   at 33 widths.
 - **Not done (owner):** approving the corrections and the family's statements from the screenshots (E-46), then
   publishing. No migration, nothing in the database, no staff page, the POS, inventory, accounting or suppliers touched.
+
+## D-071 · 2026-11-29 · The outage of late November: Supabase answered 402 to the café's project once the cached-egress quota was exhausted (the menu photos are the only source known); why the design let a photo quota stop the café; the recovery guide and its read-only report; the consolidated plan, proposed and not authorised (nothing published, no migration, nothing changed in production)
+
+- **What happened:** at some moment between 2026-11-24 20:41 UTC (the last photo upload production accepted) and
+  2026-11-29 17:41 UTC (the first measurement) Supabase began to answer HTTP 402 `exceed_cached_egress_quota` to every
+  request to the café's project that carried the public key (Auth, the database API, Storage) and to the public photo
+  addresses; requests without the key got 401 and preflights got 200. Only this project was measured: that the
+  restriction covers the organisation is Supabase's own wording («generally applied to all projects of the restricted
+  organization»). Browsers could read the refusal (a capture of 19:31:49 UTC shows the preflight answering 200 with
+  its allow-headers in the same second as the 402), and supabase-js 2.49.1 (auth-js 2.68.0) deletes a device's sign-in
+  when its token renewal gets a refusal it can read. No café device was inspected: that every device was signed out
+  rests on that mechanism (reproduced on a local copy of the published pages and in an offline check of the library,
+  each by two agents) and on the owner's account; the project's token lifetime (1 hour by Supabase's default) is not
+  known.
+- **What staff saw, in two phases:** until each device's token ended (about an hour by default), a till shown open
+  kept ringing sales into its own queue and reported each upload as «El sistema rechazó esta venta»; the kitchen
+  screen kept its old tickets with frozen colours and showed no new order (after a reload, a false «Nada que preparar
+  por ahora»); the time clock showed Supabase's own English sentence cut at 160 characters, the only truthful text.
+  After that, for most of the restriction, the till, the kitchen screen and the time clock showed the sign-in form,
+  which answered «Ese ingreso no funcionó»: no sale could be rung in the system and no punch recorded. A punch
+  attempted in either phase was kept nowhere (the time clock has no queue); how many were attempted or lost is not
+  known. The QR menu showed no menu to a new phone. The nightly backup (08:17 UTC) would fail whole at its photo step
+  on any night inside the restriction: 0 to 5 nights, not observed (the private repository was not opened). Sales
+  already rung stayed in each till's browser.
+- **How it ended:** on 2026-11-29, at a moment between 19:31 and 21:26 UTC, the owner upgraded the organisation to Pro
+  as an emergency measure; the first check after it, at 21:26 UTC (15:26 in Costa Rica), found every service
+  answering, and at 21:33 UTC the live pages loaded with 0 errors. The 402 was measured for 1 h 50 min (17:41:38 to
+  19:31:49 UTC); the restriction was lifted between 19:31 and 21:26 UTC and lasted at most 5 days 45 min.
+- **Cause, with proof (measured read-only on 2026-11-29 with the public key; nothing written):** cached egress is
+  Storage traffic served from Supabase's CDN on cache hits; the Free plan allows 5 GB of it per billing cycle, for the
+  whole organisation (Supabase: «Cached egress only applies to Storage»; «The quota is applied to your entire
+  organization»). That the organisation was on Free is an inference (the owner's «Ya contraté el plan Pro»,
+  `docs/HANDBACK.md` §10, the 402's text): E-10 never confirmed it. The public bucket is `menu-photos`. It serves 37
+  menu photos, 34.2 MB (32.6 MiB). 13 of them are PNG of 2.0–2.7 MB each (11 distinct pictures: two pairs are byte
+  for byte the same), about 1374 × 1145 px, not phone photos, uploaded through the Menu Manager (the files carry its
+  `<item id>-<time>` names) on 10-29 (3), 10-31 (1), 11-03 (5) and 11-05 (4): 29.9 MB, 87 % of the weight. 9 of the 13
+  replaced CloudFront photos (0.11–0.17 MB each for the ten still in use); the other 4 belong to products that never
+  had one. Counting only the files still in use, the set weighed at least 1.7 MB on 10-28 and 32.0 MB on 11-05; files
+  uploaded and replaced since cannot be seen from outside (the 2026-10-12 snapshot had 8 files, 3.5 MB). The Menu
+  Manager uploads a file exactly as chosen, up to 8 MB (`admin.html`, unchanged since 2fe92b3 of 2026-08-31); the
+  repository sets no size limit on the bucket (production's own setting was not checked; it accepted a 2.73 MB file).
+  Every consumer downloads the original in full. In headless Chromium, whose lazy-loading margin is wider than a real
+  phone's (Safari and Firefox were not tested), a desktop visit to the home page asks for 35 of the 37 on load, the QR
+  menu for 20 on opening, the old TV board for 35, and the promotions TV preloads 35 photos at every page load (26 of
+  them on Supabase, 30.1 MB; 34 of the 35 are menu photos). Photos carry a 1-hour browser cache (no `cacheControl` on
+  either uploader; the header was measured after recovery). 5 GB is therefore about 146 complete views, and that is a
+  floor: only cache hits count against this quota.
+- **The café's own machines are inside that number:** the nightly backup downloads every object of the bucket every
+  night: at least 1.04 GB per 30 nights at the 34.5 MB visible today (replaced files stay in the bucket, so more),
+  about 0.75 GB between 10-31 and 11-24, 15 % of 5 GB if served as cache hits. The backup contributed to the cause as
+  well as suffering it. One cold load of the promotions TV is 30.1 MB (0.9 GB per 30 days if that TV starts cold once
+  a day and its browser keeps no cache: not known). The old `tv.html` asks for 35 photos per load; its settings were
+  saved on 2026-11-18, so a TV may still run it.
+- **Estimate (what would suffice, not what happened):** 5.5 to 30 complete views a day exhaust 5 GB, depending on the
+  cycle day and on the day the quota was crossed; «6 to 12» holds only if the cycle began between 10-25 and 11-01 and
+  the quota was crossed between 11-15 and 11-24. The cycle starts on the day the organisation was created (Supabase,
+  «Your monthly invoice»), which is not known; if it was created with the project on 2026-08-31 (an inference) the
+  cycle ran from 31 October to 30 November, the whole incident sits in one cycle and the quota would have refilled
+  about a day after the upgrade. A view is not a visit: a QR opening is about half a view, a desktop visit to the home
+  page 0.95, a cold TV load 0.9, opening the Menu Manager 1, a backup night 1. Ordinary traffic would be enough; that
+  it is what happened is not shown. No usage data has been read, and neither another project in the same organisation
+  (`docs/PRUEBAS.md` describes a free test project whose site shows production's photos) nor outside fetchers of the
+  public addresses (crawlers, hotlinks) are excluded. No loop was found (in Chromium the TV pages ask for each photo
+  once per page load). Not a regression: no release after `v2026.11.03-1` changed a photo or Storage line.
+- **Why a photo quota stopped everything (the design, link by link):**
+  1. Public visitors and the café's operation draw on one organisation quota, and Supabase's Fair Use restriction
+     answers 402 to all API requests, not only Storage (its billing FAQ says so). A second project in the same
+     organisation would share both the quota and the restriction. The single-project layout dates from the first
+     build (2026-08-31) and has no decision record; D-039 kept one project for other reasons. No document of ours
+     named this risk.
+  2. A 402 on the token renewal is a final refusal for the auth library (only 502/503/504 are retried), so the
+     sign-in is deleted; a plain network cut keeps it. A refusal of the whole service was worse than no internet.
+  3. The POS shows the sale screen only while the library returns a sign-in (`pos.html`, asked at every page load),
+     although a sale is written to the device before anything is sent. D-045 did consider «a refused token refresh
+     and a forced sign-in», for the safety of the queued sales, and accepted the sign-in form for a tab reopened
+     without connection; it did not consider the ability to keep selling while sign-in itself is refused.
+  4. The time clock sends each punch directly (`time.html`, `clock_punch`); the fallback was a paper sheet
+     (`docs/ACTIVACION-PINES.md` §6). After recovery, the first punch of someone who was clocked in closes one shift
+     spanning the whole outage.
+  5. The kitchen screen has no source but the server and no warning that what it shows is old.
+  6. The backup downloads the photos through the same API and stops the whole run when one is missing, after the dump
+     and its restore test but before anything is packed or encrypted (`backup.sh`), so such a night keeps no database
+     copy. D-004's design was recorded when the bucket held 8 photos.
+  7. The pages named wrong causes: «Ese ingreso no funcionó» (reads as a wrong password), «El sistema rechazó esta
+     venta» (invites ringing it again), «Revise la conexión», and in Proveedores, if it is activated in production
+     (E-43, not known), an instruction to run a script in Supabase. The contingency guide's advice for a device that
+     asks for e-mail and password («vuelve a entrar un dueño») cannot work under a 402.
+- **What the documents held, and where this assistant's analysis was wrong or incomplete:**
+  - The screens' consumption estimate (`docs/PANTALLAS.md` §4.7, `docs/INFORME-PANTALLAS.md`, 2026-10-31) said «unos
+    150 MB al mes. Dentro del plan». It left the photos out: one cold load of the promotions TV is about 30 MB, so
+    five loads equal the whole monthly figure. It was also low for the reads it did count: 187,200 reads a month at
+    150 MB is 0.8 KB each, while the promotions read measured today is 6,596 bytes plus about 990 bytes of headers
+    every 30 s, 0.36 GB per 30 days for that one TV, on the non-cached quota. It named «the plan» without knowing it.
+    «Vigilar el uso el primer mes» had no owner, date or threshold and was tracked nowhere. The estimate was wrong.
+  - D-064 (2026-11-02) noted that the Menu Manager uploads photos unreduced, assessed it only as a slow load on the
+    TV, not as data transfer, and left it to a manual rule («the owner uploads ≤ 1 MB JPEG until it is changed in a
+    separate version»). That version was never scheduled (no CHECKLIST or DEPENDENCIES item). The rule pictured phone
+    photos of 3–5 MB; the heavy files are PNG from another source. 9 of the 13 arrived after the rule was written,
+    while the page itself still said «menos de 8 MB»; whether the owner had seen the rule by then is not known. The
+    other 4 (10.5 MB, a third of the weight) predate both the rule and the screens' publication: no rule in that
+    version could have covered them. This assistant saw the risk and did not assess it.
+  - D-064 also made the promotions TV draw on the Menu Manager's photos: a composition uses the product's live menu
+    photo by default, «Programación sugerida» takes every product of a category, and the guide's remedy for a missing
+    photo is to upload it in the Menu Manager (`docs/ACTIVACION-PANTALLAS-V2.md`). Five PNG were uploaded 2 h 18 min
+    after v2 went live (2026-11-03 17:05, then 19:23 UTC) and four more two days later. That the screens prompted
+    those uploads is an inference from the timing; the owner can say.
+  - The reduction in the browser (1600 px JPEG) existed since D-062, for the Pantallas uploader only, because that
+    release's condition was to change no existing page.
+  - E-10 (which Supabase plan) has been open since 2026-10-12, was listed as needed before release, and the launch
+    and every later release went ahead without it. Its stated purpose was pausing, backups and a staging slot, not
+    usage quotas. `docs/HANDBACK.md` §10 and `docs/RESPALDOS.md` «Costos» name inactivity pausing as the Free plan's
+    only risk; quotas and the 402 are in no document. That analysis was incomplete.
+  - The failure model: single refusals were modelled and tested (an expired sign-in on one call, browser 070 and
+    080; one refused sale). A refusal of the whole service, sign-in and renewal included, was not: no decision, test
+    or contingency page covers it, and no test answers 4xx on the token address. CLAUDE.md asks for work without
+    connection of the POS only.
+  - The tests could count photo requests (the screens' tests do, with a tiny stand-in picture) but not the bytes of
+    real photos: the test gateway serves no public Storage file and every test blocks supabase.co and cloudfront.net
+    (D-003, on purpose). No byte count complemented it.
+  - Stages 4 and 5 of the screens' activation (E-41) were left for later on 2026-11-03 and nothing was recorded
+    afterwards; production shows both TVs configured. The check on the real TVs, where photo weight would have
+    shown, has no record.
+  - `supabase/tools/production-snapshot.sql`, which the owner ran around each migration in November, prints the files
+    and bytes of each bucket (`storage_fingerprint`) and the bucket's `size_limit`: the growth from 3.5 MB was on
+    screen at each release check and no threshold looked at it.
+- **What worked as designed:** sales stayed on the devices and upload once each, oldest first, with their own times
+  (reproduced on a local copy by two agents); the static site stayed byte for byte the release and the home page kept
+  its built-in menu; `/menu.html` needed no database; the new TV pages dropped prices they could not confirm instead
+  of showing old ones (the old `tv.html` does not); a returning phone showed its saved QR menu with a note; row-level
+  security held (orders, staff, time entries, expenses, settings, stock moves and the audit log are refused to the
+  public key); no page retried in a tight loop; the backup script is built to stop loudly rather than keep a copy
+  without its photos (reproduced against a local stand-in; the real runs were not seen).
+- **The owner's position (2026-11-29):** Canopy OS must not depend on monthly fees. Pro (Supabase's pricing page:
+  «from $25/month», while it lasts) answers an emergency and is not approved as permanent; he asked for «a definitive
+  solution, not simply paying for more capacity», a consolidated plan with priorities, costs, risks and
+  recommendations, the incident documented, and an answer to why the original design let photo traffic stop the whole
+  café. He named ten things to investigate: real consumption by module and project; compression of existing and future
+  photos; free alternatives to serve public images; separating the public website's consumption from the
+  administrative system; queries, synchronisation and caching; continuity of the tills; local storage of clock punches;
+  a database backup independent of the photo backup; automatic alerts at 50, 75 and 90 %; the viability of returning
+  to Free. Authorised so far: diagnosis and read-only verification only.
+- **What was delivered (nothing of it touches production; the guide, its annex, the report and its test are commit
+  `29e047f`; the plan comes with this entry):**
+  - `docs/RECUPERACION-CORTE-2026-11.md`, the step-by-step recovery guide given to the owner on 2026-11-29 (rules for
+    staff until he says otherwise; each till uploads its sales; duplicates; the one-time close of the outage-day
+    register in three whole forms; the time clock's open shifts; sales noted on paper, options A/B/C; the books; the
+    owner's read-only checks; the decisions and their deadlines), and `docs/RECUPERACION-CORTE-2026-11-ANEXO.md`, the
+    details cut from it for length, each with its status (seen on screen, deduced, read in the code, documented).
+  - `supabase/tools/recuperacion-interrupcion.sql` (v3), the owner's read-only report for after an outage: one paste
+    in the SQL Editor, one JSON cell in eight parts (when the service stopped and returned, the sales each till kept
+    and when they arrived, candidate duplicates, posted days that now miss something, open shifts, old registers left
+    open, backup nights). It begins with `set transaction read only` and prints `"solo_lectura": "on"`. Test:
+    `tests/sql/530_recuperacion_interrupcion.test.sql` (44; listed in `docs/PRUEBAS.md`).
+  - `docs/INCIDENTE-2026-11-29-PLAN.md`, the consolidated plan in Spanish for the owner and his accountant.
+- **What was verified, and how:**
+  - Production, read-only, on 2026-11-29: anonymous GET/HEAD/OPTIONS with the site's public key, no sign-in, nothing
+    written; after recovery, the live pages in a guarded headless browser that let only `GET /rest/v1/` reach
+    production and answered photo requests locally, so no photo traffic was spent.
+  - The mechanism (a readable 402 deletes the sign-in; sales stay queued and upload once): reproduced on a local copy
+    of the published pages and in an offline check of the repository's auth library, each by two agents.
+  - The recovery guide: each procedure was rehearsed locally with the published build, on a computer, not on an
+    iPad, by two independent agents; 73 quoted screen texts were each found in a source; a second reviewer corrected
+    it before it was given (among other things, «1 to 5 days» became «hours to five days», and the case where
+    today's register is open). The report was reviewed three times on local databases at migration levels 0037 to
+    0040. Not verified: the report in the real SQL Editor (that ground exists only in production), GitHub's and
+    Supabase's screens, Safari.
+  - The ten questions: one agent each, then a sceptical second checker who re-measured, re-ran or re-fetched the
+    claims. Where the checker corrected the first agent, the checker's figure is the one recorded here and in the
+    plan; what a checker refused to sign is listed under «must change first» in the plan.
+  - Never done: no café device inspected; no usage data read; the private backups repository not opened; nothing
+    tried against production beyond the reads above (the two ways to exhaust the organisation from outside found by
+    the research were reproduced on local databases only).
+- **What the research found (corrected figures; none of it built):**
+  - *Consumption.* Nothing is measured per project. Idle polling (tills every 5 s, kitchen every 4 s, TVs every 30 s)
+    is 37,500 requests a day: 1.16 GB a month counting answer bodies, 2.80 GB if Supabase meters the headers (not
+    documented), 1.5–3.9 GB if kitchen and TVs stay on at night. The nightly dump travels uncompressed: one
+    measurement gives 2.4 MB + 1.5 kB per sale stored (0.28 GB a month at one month of history, 2.5 GB at twelve),
+    another about 5 MB a night empty and about 20 MB at the repository's four-month representative history (0.6 GB a
+    month); production's size is unknown. The database grows 1.4–2.1 kB per sale (a first figure of 3.7 kB was an
+    artefact of the seeding): 500 MB in 3.8–5.7 years at an assumed 150 sales a day. Free gains a 1 GB log-ingest
+    quota after a grace period «through early 2027»; today's roughly 1.05 million polled requests a month are
+    estimated at 1.9–3.6 GB of logs (inferred from other users' reports).
+  - *Photos.* Reduced in the browser the heaviest photo goes from 2.73 MB to 0.31 MB and a list thumbnail weighs
+    30–42 KB; the whole QR menu would go from 29.4 MB to an estimated 1–2 MB and a promotions-TV load from 28 MB to
+    5–10 MB. The prototype (upload reduction and an owner button for the 37 saved photos) is not signed: its undo put
+    an old original over a newer photo, one file kept its camera data and GPS position, its new texts were in English.
+    The owner's device seems to encode about 1.6 times heavier than the test browser (inferred from one file).
+  - *Free hosting of public images.* Copies inside the published site, made at each manual publish, gave zero photo
+    requests to Supabase on the QR page (prototype, two agents; five of six pages not prototyped). As built it fell
+    back silently onto Supabase when a copy failed, wrote an empty list when published during a 402, and loses the
+    copies on a rollback: signed as a first step only, after the fix in the data. An automatic copy is the planned
+    second step; the two checkers lean to different homes (a separate GitHub repository; Cloudflare Pages).
+  - *Separation.* With the public key (public by design) an outsider can exhaust the organisation without the photos
+    in two further ways, one of which can stop the database until a paid upgrade (reproduced on local databases by
+    two agents; never tried in production; figures kept out of this public repository). The direction signed: public
+    pages that read published files, a data-only publisher, fixed-shape public functions, then no table readable
+    without sign-in; the chat question log hardened first. Fully static TVs would defeat the owner-approved
+    price-freshness rule (2 and 10 minutes) and delay «sold out» by 10–30 minutes or more: a tiny live read is
+    required (designed only). A flood of tiny requests cannot be prevented, so the tills must survive a refusal.
+  - *Polling.* «Ask first, download only when changed» saves 90 % of the bytes on tills and kitchen and 97–99 % on
+    the TVs (prototype, two agents) but not the request count. The till and kitchen prototype is not signed: another
+    device's new bill appeared after a median of 7.8 s (2.5 s today) and a cancelled ticket stayed 63 s on the kitchen
+    screen in 3 of 3 trials; the one-call redesign is not prototyped.
+  - *Tills.* With no migration, a prototype kept the sign-in under 402, 429, 503, no answer and no network, opened
+    the sale screen within 1 s after a restart and uploaded each sale once (two agents; headless Chromium against a
+    local stand-in only). Four fixes are required first; «Empezar sin el sistema», the import of a sales file and a
+    service worker are left out (each with a reproduced defect).
+  - *Time clock.* A 4-digit PIN cannot be checked without the server (all 10,000 tried in 30 s), so a punch kept on
+    the device is PIN-less, and that path opens on any day by switching a tablet's Wi-Fi off. Six defects touching
+    payroll were reproduced in the prototype, whose «ships disabled» did not hold. Whether such hours are acceptable
+    evidence is not established (A-17).
+  - *Backup.* In two independent parts the database was copied, restore-tested and stored encrypted with the photos
+    refused (402 and seven other failures; two agents, locally); new-photos-only is about 23 MB a month instead of
+    1.04 GB. Not signed as built: four false «fotos: completas» and two silent database failures.
+  - *Alerts.* Supabase sends no percentage alerts and documents no usage API; its notice goes to the billing e-mail
+    when a quota is already exceeded, and this organisation's grace period is spent. An outage probe every 5 minutes
+    from outside is signed (with fixes). A usage estimate every 6 hours with 50/75/90 % levels is designed; the claim
+    that it «would have warned days before» is refused (three silent failures reproduced).
+  - *Return to Free.* Viable against written criteria, not on a date.
+- **The plan proposed (`docs/INCIDENTE-2026-11-29-PLAN.md`). Status: proposed, not authorised. Nothing is built.**
+  Target US$0 a month. In order:
+  - Today, by the owner, no code: save the last good backup (GitHub's 14-day copies of 24 November and before expire
+    from about 8 December, an inference) and read the red step of the runs of 25–29 November; read Supabase's Usage
+    and Billing pages (Pro keeps 7 days of logs); point Supabase's billing e-mail and GitHub's alerts at a mailbox
+    that rings; Spend Cap on, Realtime off (no published page uses it), no session limits; name a second person.
+  - Beside the releases, nothing published: an outage watch in the owner's own Google account; the backup in two
+    independent parts (before the photo button of version 2, which both photo checkers require); a guard on the home
+    page's question log (one additive migration, or stop recording it).
+  - Version 1, the till keeps selling (no migration): the device keeps its sign-in when the service refuses; the sale
+    screen opens from what the device holds; a second copy of unsent sales; a paper kitchen slip; truthful messages
+    on the POS, the kitchen screen and the time clock; the clock shows names and sends staff to the paper sheet.
+  - Version 2, light photos: the Menu Manager reduces at upload and stores a thumbnail; an owner button reduces the
+    37 saved photos (nothing deleted); a size limit on the bucket (migration); a byte budget per page in the tests.
+  - Version 3, public photos outside the organisation's quota: copies inside the published site (fail closed).
+  - Version 4, warnings and the backup in sight: the usage reading with 50/75/90 % and a Home card; the backup card
+    showing database and photos apart; the TVs ask first.
+  - Version 5, fewer requests on tills and kitchen: the one-call redesign; a slower rhythm if Logs Ingest requires it.
+  - Version 6, punches kept on the tablet: built OFF, switched on only after the accountant's recorded confirmation.
+  - Version 7, the public site apart: the data-only publisher, public pages on published files with a tiny live
+    read, then (two weeks later) no table readable without sign-in and the old bucket closed.
+  - Last, the return to Free, by the owner, against exit criteria: no public photo served from Supabase; anonymous
+    table reads revoked and the question log guarded; one full cycle on Pro with every metered item under 50 % of
+    the Free quota, scaled to the busiest month; the tills proven without Supabase (for the clock: the queue, or the
+    paper sheet accepted in writing); the café's own backup green 14 nights with a restore test; watch and alerts
+    proven by drill and a second person able to upgrade. Bridge on Pro: 3 to 4 cycles estimated, US$75–100 including
+    the month already paid, plus tax if Supabase collects it; the 2-cycle version is not signed.
+- **The owner's direction of 2026-11-30:** the sales noted on paper during the outage are to be recorded with their real dates, with
+  no duplicate and with the accountant's approval. The guide no longer proposes typing them into the POS, where they would count on
+  the day of typing for good; it now says: not typed, November kept open, no physical stock count before they are in, and the
+  outage-day register may be closed with form 1 (the system's expected amounts; the notes' cash kept apart in its envelopes).
+  Proposed as version 0 (`docs/VENTAS-PAPEL-FECHA-REAL.md`; designed, not built, not authorised; no migration): a one-use page
+  outside the POS's sale screen, opened with a manager PIN, limited to the outage days; one note at a time with its number, day and
+  hour, the cashier on the note, the payment method and the note's prices; the sale's id derived from the day and the note number, so
+  the same note can never be stored twice (`pos_record_sale` answers `already` and `other_lines` to a repeated id, 0031); no kitchen;
+  a «Venta en papel · …» note on each sale (the `notes` column already exists); that day's sales already in the system shown beside
+  it; and in Contabilidad a control «Asentar desde … hasta …» for the owner with the phone code or the accountant, over
+  `acct_post_days` (0028: a chosen range up to 92 days, owner or accountant only, posts only what is missing; rehearsed to post an
+  «Ajuste tardío» dated the day itself on a day already posted while its month is open). The server behaviour it rests on was
+  rehearsed twice (past times accepted and dated on their Costa Rica day, flagged `late_sync`, prices taken as sent, recipe and cost
+  of the sale's time; cash received and change kept up to 14 days). Not solved without a migration: the cost of sales lands on the
+  day of entry (the accountant moves it by hand, or an additive migration dates late sales' stock moves at the sale's time); the
+  cashier stays «unverified», which is true. Dependency E-59; the accountant's question A-16 (2) is rewritten.
+- **Why the order matters:** Supabase's billing FAQ: after a first breach «you will not receive another grace period
+  and your project will be restricted», until usage stays under the limits «for multiple billing cycles»; on Free a
+  restriction is lifted «once your quota refills at the start of the next billing cycle». On Free the next breach
+  would therefore be: pay, or stay refused for up to a month, with no warning. Reducing the photos only quadruples
+  the margin (34 MB to about 8 MB a view); the coupling goes only when public photos leave the organisation's quota,
+  and the tills must keep selling through a refusal whatever its cause. On Pro the photos go through Smart CDN, so
+  the cached/non-cached split seen there differs from Free's: compare totals.
+- **Not reconciled between the reports (decided by the owner or by a reading):** (1) several rehearsals ask for a
+  staging project and a staging site, which do not exist (D-039, E-13/E-14 withdrawn): a temporary test project in a
+  separate free organisation (never in the café's, which would share the quota), or local rehearsals only; (2) the
+  dump's size on the wire (0.28 against 0.6 GB a month): settled by the size of a green run's file; (3) the home of
+  the automatic publisher (separate GitHub repository or Cloudflare Pages); (4) how far to cut the number of requests
+  (one checker keeps the 4–5 s timers, the other asks for about four times fewer): settled by Usage → Logs Ingest;
+  (5) the time-clock and backup-card drafts both took migration number 0041, and production's last applied migration
+  is not known (0037, or up to 0040): numbers are given at build time, in release order; (6) one checker makes the
+  punch queue a condition of returning to Free while another keeps it disabled until the accountant confirms: the
+  plan lets the owner accept the paper sheet in writing instead.
+- **Ranges still to replace (owner, read-only; E-48 to E-51):** the rows of `canopy.backup_runs` (a failed night is
+  recorded as «falló en: <step>»: it dates the start to within 24 hours and tells whether direct database connections
+  stayed open); the last sale and the last punch the server accepted before the gap; Supabase's billing e-mails and
+  their dates; the Usage chart per project and per day, both quotas; the cycle day under «Upcoming Invoice».
+- **Still unknown (owner):** the plan before the upgrade and other projects in the organisation; which mailbox gets
+  Supabase's billing e-mails and who reads it; when staff first saw a message, on which device, and how long the café
+  worked on paper; where the 13 PNG came from and what they were for; which page and browser each TV runs and whether
+  the TVs are switched off at night; the token lifetime set in Auth; the bucket's size limit in production; whether
+  Proveedores is activated; how many people open the home page and the QR menu a day.
+- **Dependencies:** E-10 is rewritten, not left open as it stood: today's plan is Pro since 2026-11-29, as an
+  emergency and not approved as permanent. New rows E-47 to E-59 (the recovery's open steps and deadlines, the owner's
+  readings, the provider's notices, the plan's decisions, the return to Free) and A-16 to A-18 (the accountant: the
+  recovery, punches without a PIN, the later till pieces).
+- **Tests:** SQL `530_recuperacion_interrupcion` (44): with an outage staged (ordinary sales, a silence of more than
+  18 hours, three sales kept on two tills and uploaded later, that day's register closed and posted before the last
+  one, a shift without clock-out, a failed and a good backup) the report returns one row with one valid JSON cell and
+  its eight parts in order, says «solo_lectura: on» and v3, dates the outage, lists the kept sales with their
+  receipts, flags the posted day that misses a sale, shows no PIN or e-mail, refuses every write after its three
+  adjustment lines and leaves every table unchanged (count and md5). Full `tests/run.sh` on `29e047f`: all green
+  (lint, SQL 69 of 69, backups, rehearsal, live pages 14 + 14, reset pages 2, browser 397 of 397, the no-touch
+  check). This entry adds documents only (the plan, this record, the design of version 0 and the guide's update of 2026-11-30); the suite is run again before its commit.
+- **Not done, on purpose:** nothing was published; no tag; no migration was prepared or applied; nothing in the
+  database, the site or any production setting was changed; no business record was touched; the private backups
+  repository was not opened; no secret was asked for or seen. The repository gains only documents (the guide, its
+  annex, the plan, this record), the read-only report and its test. Building any part of the plan waits for the
+  owner's authorisation (E-53).
