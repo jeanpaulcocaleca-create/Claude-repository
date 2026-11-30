@@ -392,6 +392,14 @@ sobre producción. Una línea por archivo (entre paréntesis, las comprobaciones
   nada más (las 56 de la 0039 siguen funcionando), no borra datos (los pagos registrados y aplicados, sus asientos, la cuenta
   1160, los mapeos y la regla ampliada quedan), Contabilidad sigue viendo los pagos aplicados; la 0040 se aplica otra vez
   igual. Dos veces.
+- `tests/sql/530_recuperacion_interrupcion.test.sql` (44): `supabase/tools/recuperacion-interrupcion.sql`, el informe de solo
+  lectura del dueño para después de un corte del servicio (D-071). Con un corte armado (ventas normales, un silencio de más
+  de 18 horas, tres ventas guardadas en dos cajas que suben después, la caja de ese día cerrada y asentada antes de la
+  última, un turno sin salida, un respaldo fallido y uno bueno) devuelve una fila con una celda de JSON válido y sus ocho
+  partes en orden; dice «solo_lectura: on» y v3; fecha el corte, lista las ventas guardadas con su recibo, marca el día
+  asentado al que le falta una venta, el turno abierto y el respaldo fallido; no muestra PIN ni correos; después de sus
+  tres líneas de ajuste toda escritura se rechaza (también `acct.post_day`); y no cambia ninguna tabla (conteo y md5 de
+  todas, antes y después). Corre con la zona horaria y el formato de fechas de la sesión cambiados.
 - `tests/sql/concurrency-proveedores.sh` (30): con dos conexiones a la vez, en una base propia: dos aparatos reciben la
   mitad del mismo pedido con la misma versión (una entrega se registra, la otra contesta «changed»; el inventario sube
   una vez); el mismo pago enviado dos veces a la vez (un solo pago); dos pagos con el mismo SINPE para dos proveedores

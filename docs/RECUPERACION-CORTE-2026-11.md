@@ -1,0 +1,189 @@
+# Guía de recuperación tras el corte · Hanging Garden Café
+
+Domingo 29 de noviembre de 2026. El servicio volvió a las 15:26. El corte empezó entre el martes 24 a las 14:41 y hoy a las 11:40: duró entre unas horas y cinco días.
+
+Día del corte: el día cuya caja quedó abierta. Los textos entre «» se vieron en pantalla en ensayos con una base de prueba, en computadora, no en iPad. Nada se borra: se corrige.
+
+## 0. En una página
+
+Hoy
+1. Dueño: respaldo en verde, descargado y con su llave probada (6.1); otro esta noche.
+2. Todas las cajas «en línea» (2.1); anote cuáles faltan.
+3. La caja del día del corte no se cierra hoy; hoy queda «sin caja». Esta noche: efectivo de las notas en papel, a un sobre por día; gaveta contada sin los sobres; cierre del datáfono anotado.
+4. Reloj: un encargado corrige las horas hoy (sección 3), o nadie marca y se corrige mañana.
+5. Notas en papel: ordenar y numerar (4.1), no digitar.
+6. Dueño: decisiones de la sección 7 al contador; respuesta, lunes al mediodía.
+
+Lunes 30, último día de noviembre, en orden: repetidas (2.2), cierre de la caja vieja (2.3), apertura (2.4), «Órdenes abiertas» (2.5), notas en papel si se decidió digitarlas (4), cierre de la noche (2.6), respaldo.
+
+Plazos
+- Lunes 30, cierre de esa noche: una nota digitada después queda fuera de los libros. Medianoche: el sistema la cuenta en diciembre.
+- Domingo 6 de diciembre: último día en que la pantalla de horas muestra los días del corte.
+
+## 1. Reglas para todo el personal
+
+Hasta que el dueño avise, nadie:
+1. Toca «Cerrar caja» ni «Abrir caja»: aceptan el PIN de cualquiera, en cualquier aparato. Si «Hoy en el mostrador» se abre sola: «Cerrar» (gris, abajo).
+2. Cobra ni cancela en «Órdenes abiertas».
+3. Digita ventas del papel ni marca otra vez una venta que una tableta ya tiene.
+4. Toca «Guardar» si la tableta pregunta «¿Qué dispositivo es este?»: es otro navegador o dirección. Cierre la pestaña y abra Caja como siempre.
+5. Borra datos del navegador, usa ventana privada ni cambia la fecha de una tableta que fue caja.
+6. Toca su nombre en el reloj, menos aún si su tarjeta dice «En turno desde» con un día viejo; anota sus horas en papel. Si Caja exige «Marcar entrada y empezar» para cobrar, lo toca y avisa al encargado.
+7. Toca «Eliminar» en un turno ni «Asentar»; nadie cierra noviembre ni aprueba horas de planilla.
+8. Cambia precios o recetas ni guarda un conteo de inventario antes de registrar las ventas en papel (deducido).
+
+Cocina: ingrese; nada que limpiar. Si el corte empezó hoy, las comandas de esta mañana se quitan con «Listo».
+
+## 2. Cajas
+
+### 2.1 Cada aparato subió sus ventas
+
+Abra cada aparato que cobró con el ícono y el navegador de siempre e ingrese, aunque parezca vacío; los iPad y iPhone, hoy o mañana (deducido: Safari puede borrar lo guardado). Debe decir «en línea» y, al tocarlo, «Todo lo que se tomó en este dispositivo está guardado en el sistema.». Si sigue en «N sin guardar todavía», toque el aviso, que reintenta; no marque la venta otra vez. En otro navegador o dirección dice «en línea» aunque las ventas sigan en el de siempre.
+
+Luego toque «Hoy», lea y toque «Cerrar»:
+- «La caja del (día) sigue abierta. Ciérrela primero.»: lo previsto.
+- «La caja no se ha abierto hoy.»: no quedó caja vieja abierta, o alguien ya la cerró. Avise al dueño.
+- «Abierta a las HH:MM por (nombre) · fondo ₡…»: la caja de HOY está abierta. Avise al dueño: tras la medianoche será una caja vieja, de un solo cierre y sin «Esperado»; él decide si la cierra esta noche (2.6; deducido).
+
+### 2.2 Ventas repetidas, antes de cerrar esa caja
+
+En el corte, un pedido enviado desde un iPad no llegaba a la caja principal; si se marcó otra vez, subieron los dos.
+1. Dueño: en Ventas, «Últimos 30 días», busque en el día del corte la misma venta dos veces: mismos productos y total, minutos de diferencia; cada fila trae el nombre del aparato. La pantalla lista 200 ventas; «Descargar CSV» las trae todas, pero ahí una venta desde las 18:00 sale con fecha del día siguiente. El informe de 6.2 lista candidatas.
+2. Copia sin pagar: 2.5. Copia pagada: en Caja, «Pedidos», «Buscar ventas anteriores · reimprimir · devolver», el número de recibo (o ese día, con el PIN de un encargado) y «Anular».
+3. Con esa caja ya cerrada solo queda «Devolver hoy»: una venta negativa con fecha de hoy.
+
+### 2.3 Cerrar la caja del día del corte: una sola vez
+
+Ninguna pantalla corrige ese cierre. Antes, las cuatro:
+1. Decisión escrita del dueño y el contador sobre la forma.
+2. Cada aparato que cobró ese día pasó 2.1: la caja solo detiene el cierre por sus propias ventas.
+3. Repetidas corregidas (2.2).
+4. Después, el dueño leyó lo que el sistema espera. Efectivo: Contabilidad, «Banco y efectivo», «Efectivo por día», columna ESPERADO. Tarjeta: Contabilidad, Ingresos, fila «abierto», «Tarjeta ₡…». Sumar a mano no sirve: no ve las entradas y salidas de dinero.
+
+Si falta un aparato, no cierre: así sus ventas aún entran en el cierre y en los libros. Costo: mientras tanto ningún día abre caja; cada uno queda «sin caja» y entra a los libros solo con «Asentar».
+
+La gaveta mezcla fondo, ventas del sistema y ventas en papel. Tres formas, a decidir enteras:
+1. Cierre con lo que el sistema espera; fondo, la gaveta sin el efectivo de las notas; notas digitadas. Sin diferencias.
+2. Igual cierre; fondo, toda la gaveta; las notas las registra el contador. Sin diferencias; libros con menos efectivo que la gaveta.
+3. Cierre con todo lo contado; fondo, toda la gaveta. «sobra» ese día; si las notas se digitan, «falta» igual el día de digitar; si no, queda sin explicar.
+
+Nunca: forma 2 y digitar las notas («falta» falsa), ni forma 3 con el 50000 que trae la pantalla como fondo (sobrante dos veces). Mañana la gaveta tendrá además el efectivo de las ventas de hoy: en la forma 3 entraría dos veces a los libros (deducido).
+
+Pasos: el dueño o la única persona que él nombre, en la caja principal.
+1. Anote antes tres cifras: efectivo y datáfono de este cierre, fondo de apertura.
+2. «Hoy», «Cerrar caja». «Total del datáfono de hoy (₡)»: el datáfono del día del corte, no el de hoy; si las notas se digitarán, menos sus tarjetas de ese día (debe dar «Tarjeta»). «Efectivo en la caja, con el fondo incluido (₡)»: el monto decidido. «Notas (opcional)»: qué es ese monto. Dólares: no ensayado.
+3. La diferencia guardada solo se ve en Contabilidad, Ingresos, columna DIFERENCIA; con el asiento automático encendido (según los documentos), entra a los libros al cerrar.
+
+### 2.4 Abrir la caja del día
+
+Enseguida, antes de medianoche: «Abrir caja». En «Fondo de caja recibido (₡)» borre el 50000 y escriba el fondo decidido, contado antes de las ventas de hoy: el sistema le suma el efectivo de las ya marcadas.
+
+### 2.5 «Órdenes abiertas»
+
+Con todos los aparatos «en línea», la caja del día abierta, el dueño presente y las notas a mano:
+- Se cobró en el corte y consta solo en papel: toque la cuenta y la forma de pago real. El dinero queda con fecha de hoy; su nota no se digita, pero en el cierre de esa noche cuenta como digitada.
+- No se cobró y el cliente se fue: «Cancelar pedido».
+- Llegó de una tableta en el corte (trae el nombre del aparato) y su dinero ya está en otra venta o se digitará del papel: «Cancelar pedido»; cobrarla lo registraría dos veces.
+- Si duda, déjela y pregunte al dueño.
+
+### 2.6 El cierre de cada noche
+
+1. Si «Hoy» dice «Abierta a las HH:MM…»: «Cerrar caja»; si nombra un día anterior, no cierre (2.3). Antes recargue la página: los campos traen lo del cierre anterior.
+2. Si ese día se digitaron notas: datáfono = cierre de hoy + tarjetas de esas notas; efectivo = gaveta + efectivo de esas notas. Si ese efectivo ya se depositó, registre antes la salida en «Entrada o salida de dinero de la caja».
+3. Nada se digita ni se devuelve después de «Cerrar caja». Si pasa, ese mismo día: «Cerrar de nuevo (venta tardía)» y los montos otra vez. Al día siguiente ninguna pantalla mete esa venta en los libros, aunque Contabilidad diga «asentado».
+
+## 3. Reloj de marcas
+
+Lo corrige un encargado o el dueño, con la hoja de papel, en la tableta del café: un aparato con hora de otro país guarda las horas corridas, sin aviso.
+
+1. Anote cada tarjeta de «Entrada · salida»:
+   - Con un día («En turno desde mar 24 nov 06:00») y una línea roja: turno que el corte dejó abierto. Paso 3.
+   - Solo con hora («En turno desde 06:00»): en turno hoy. Si la hora es real, no toque nada de esa persona; si marcó después de las 15:26, paso 6.
+   - «Fuera» y está trabajando: paso 5.
+2. «Horas y equipo»: su nombre, su PIN, «Ver horas». Desde el lunes 30 toque primero «Semana pasada»: «Esta semana» sale con todos «sin turnos».
+3. Turno viejo: en la fila que termina en «never clocked out», «Editar». Cambie solo «Salida (déjelo vacío si sigue trabajando)»: ese mismo día, a la hora real. Motivo, «Aprobado por», PIN, «Guardar».
+   - No cambie «Entrada»: el día del corte desaparecería de la pantalla. No toque «Eliminar», junto a «Guardar».
+   - Lea las horas de la fila: un día de salida equivocado se ve como «31 h 00 m».
+   - «Aprobado por» vuelve al primer nombre en cada ventana: elija el suyo cada vez. Con otro nombre, su PIN cuenta como error de esa persona y al quinto la bloquea; otro encargado lo quita en «Equipo», «Editar».
+4. Turnos del papel: «+ Agregar turno» en el bloque de la persona; cambie fecha y hora en «Entrada» y «Salida». La fila nueva solo se ve si su fecha cae en la vista en pantalla: si no la ve, no la escriba otra vez; búsquela en «Semana pasada» o «Este mes». Se aceptan sin aviso turnos repetidos, cruzados y cualquier fecha.
+5. Quien trabaja ahora con tarjeta «Fuera», solo después del paso 3: «+ Agregar turno», «Entrada» hoy a la hora real, «Salida» vacía. Nunca a quien ya tiene «En turno desde (hora)» de hoy: quedarían dos turnos abiertos.
+6. Quien ya marcó hoy con hora equivocada, en el reloj o con «Marcar entrada y empezar»: «Editar», solo «Entrada». Antes toque otra vez el botón de la vista y confirme que la persona no está marcando su salida: al guardar se borraría.
+7. Compare filas, total y «N turnos» de cada persona con el papel. Toque «Bloquear» y avise al personal que ya puede marcar.
+
+Si algo sale mal
+- Turno de muchísimas horas (unas 24 por día de corte): marcó antes del arreglo. «Editar» y «Salida» al día y la hora reales.
+- Tarjeta sin línea roja y con horas imposibles («26 h 12 m hoy»): dos turnos abiertos. Cierre el viejo con «Editar» antes de que la persona marque otra vez.
+- El mismo turno dos veces: con «Editar», conviértalo en otro turno del papel que falte. Si no falta ninguno, anótelo y decide el dueño. «Eliminar» borra la fila: no lo use.
+
+Periodo de pago, si se usa: un turno larguísimo ya cerrado por una marca no impide aprobar las horas. El dueño no aprueba el periodo del corte antes del paso 7.
+
+## 4. Ventas anotadas en papel
+
+Cambiar la fecha de una tableta no sirve: las ventas reales de ese rato quedarían con fecha falsa.
+
+### 4.1 Hoy, en papel (consejo no ensayado)
+
+Numere cada nota por día (P24-001…) y aparte las de descuento, cortesía o dólares. Por día, una hoja con el total por forma de pago, el cierre del datáfono y el efectivo de las notas: cuánto, quién lo contó, dónde está.
+
+### 4.2 Opciones: deciden el dueño y el contador
+
+Ninguna pantalla registra una venta con fecha pasada.
+- A. Digitarlas en Caja. Cuentan el día en que se digitan, sin cambio posterior. Digitadas todas en noviembre y antes del cierre de caja de ese día, los totales del mes en el sistema (ventas, IVA, costo, formas de pago) salen iguales a los de las fechas reales (ensayado); los días no. Descuenta inventario; lleva el precio y el IVA de hoy (leído en el código). Si esa fecha vale, lo dice el contador.
+- B. Esperar un modo con fecha real: no existe ni está autorizado.
+- C. El contador asienta a mano un resumen por día. Solo libros: no lo ven Ventas, el inventario ni el informe de IVA por el lado de ventas; si después se digitan las notas, se cuenta doble.
+
+Propuesta: A, terminada el lunes 30 antes del cierre; es la única que existe hoy. Condiciones: notas cotejadas (4.3); forma 1 de 2.3; noviembre abierto; ningún cambio de precios o recetas ni conteo de inventario antes. Si el lunes falta una, no digite y llame al contador. Al digitar: un día por tanda, sin clientes; avise a cocina, porque cada nota con producto de cocina le sale como comanda; las cifras de «Hoy» deben subir lo de la hoja de ese día. Digitada dos veces: «Pedidos», «Anular».
+
+### 4.3 Antes de digitar: nada dos veces
+
+Con todos los aparatos «en línea», en Ventas, «Últimos 30 días» (o el CSV de 2.2), compare cada fila de los días del corte con las notas. Las que dicen «Llegó tarde (guardada en un aparato) · cuenta en su propio día» las subieron las cajas; el informe de 6.2 las lista con su recibo. Selle "YA EN SISTEMA" la nota que ya está: no se digita. Por día: tarjetas en notas + tarjetas en el sistema = cierre del datáfono; igual SINPE contra el banco. Ningún informe detecta una nota digitada que repite una venta subida por una caja: solo este cotejo.
+
+## 5. Contabilidad
+
+Orden: aparatos subidos, caja del día del corte cerrada y, al final, «Asentar» con el contador. Con noviembre cerrado, la caja cierra pero los libros rechazan ese día: queda «por asentar».
+
+1. Dueño: Contabilidad, Ingresos, columna ESTADO. El día del corte dice «abierto»; los días con ventas y sin caja, «sin caja», y esperan a «Asentar», que agrega solo lo que falta.
+2. Un aparato que ingresa después de cerrada la caja del día del corte: su fila en Ventas dice «Llegó después del cierre de caja de ese día · revisar con el encargado». El cierre no cambia, a los libros de ese día les falta esa venta e Ingresos sigue en «asentado». Anótela; no la arregle en Caja. Ninguna pantalla hace ese ajuste: es un paso técnico que el dueño autoriza y el contador acepta.
+3. Para el contador: «asentado» no basta; use el informe de 6.2. Si esa caja se cerró con un conteo real, el efectivo de la venta tardía ya está en la «sobra»: el ajuste lo contaría dos veces. Leído en el código: «Asentar» no reconoce un asiento manual por esa venta, y una venta con descuento guardada en una tableta puede llegar sin su aprobación.
+
+## 6. Comprobaciones del dueño, de solo lectura
+
+### 6.1 Respaldo
+
+Sin segunda revisión; pantallas de GitHub y Supabase no vistas.
+1. GitHub, canopy-respaldos, Actions, «Respaldo nocturno», Run workflow. Solo escribe una línea en la bitácora de respaldos.
+2. En verde: Artifacts, respaldo-cifrado. Guárdelo en su computadora y pruebe que su llave lo abre (docs/RESPALDOS.md): GitHub lo borra a los 14 días. La llave nunca va en un chat ni en un correo.
+3. Repítalo al terminar la recuperación.
+4. En rojo, no lo repita: envíe la línea «ERROR en el paso…».
+
+No borre ni repita las corridas rojas: fechan el corte. En Supabase no restaure nada: según su documentación, eso reemplaza la base por la de un día anterior; se perderían las ventas subidas desde las 15:26.
+
+Corra también consistency-check.sql (supabase/tools), ahora y al terminar: puede marcar, sin ser daño, la caja vieja, los turnos sin salida y 1 por cada «Devolver».
+
+### 6.2 Informe nuevo: recuperacion-interrupcion.sql
+
+Está en el repositorio: `supabase/tools/recuperacion-interrupcion.sql`. Solo lee y no detiene a las cajas (comprobado en bases locales). Sin probar, porque solo existe en producción: el SQL Editor, las tablas reales de cuentas de acceso y de fotos, y la versión, el tamaño y el formato de fechas de esa base.
+1. Abra el archivo, seleccione todo (de "-- ====" a "sec;") y copie.
+2. Supabase (producción), SQL Editor, New query, con la ventana vacía, nada seleccionado y el rol postgres. Pegue y Run.
+3. Verá una celda, «recuperacion». Clic derecho, Copy cell; péguela en un archivo.
+4. Arriba debe decir "v3" y "solo_lectura": "on". Si dice "off", igual solo leyó: avise. Si sale un error, nada cambió: copie el mensaje.
+5. No cambie nada, salvo las líneas ▶ si se lo piden.
+6. Trae montos y nombres del equipo: solo para el contador y el asistente.
+
+Córralo ahora; con todas las cajas «en línea», antes de 2.2; y tras cerrar la caja del día del corte. Lista ventas iguales casi seguidas (candidatas, no prueba), las que ya subieron de los aparatos y días asentados a los que ahora les falta algo. No encuentra solo un corte de menos de 18 horas, ni ve las ventas en papel o lo que guarda un aparato que no ha ingresado.
+
+## 7. Decisiones del dueño y del contador
+
+Dueño y contador, antes del lunes al mediodía:
+1. Cómo y quién cierra la caja del día del corte, y si se cierra aunque falte un aparato (2.3).
+2. Ventas en papel: A, B o C; nota por nota o un tiquete resumen por día; si vale la fecha del día de digitar; si Hacienda pide algo por esos días (el sistema no lo dice).
+3. Contador: noviembre sigue abierto.
+
+Dueño, hoy:
+4. Qué aparatos cobraron el día del corte y con qué navegador; si alguien cerró o abrió una caja desde las 15:26; si la caja de hoy, de estar abierta, se cierra esta noche (2.1).
+5. Por día: datáfono, conteo de gaveta, SINPE y efectivo que salió; notas con descuento, cortesía o dólares.
+
+Dueño, después:
+6. Antes del 6 de diciembre: quién corrige las horas; si un encargado aprueba las suyas (el sistema lo acepta); qué hacer con un turno duplicado que no se pueda convertir.
+7. Antes de cerrar noviembre, con el contador: el paso técnico para una venta que llegó tras el cierre.
+8. Esta semana: copia de los respaldos fuera de GitHub (la anterior al corte se borra entre el 8 y el 13 de diciembre, deducido); plan de Supabase, Pro o gratuito (al volver se pierden sus copias diarias, según su documentación).
