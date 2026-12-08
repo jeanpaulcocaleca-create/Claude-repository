@@ -38,7 +38,8 @@ declare
   who text[] := array['manager_name', 'opened_by_name', 'closed_by_name', 'by_name', 'approved_name', 'discount_by', 'operator_name', 'paid_operator_name',
                       'staff_name', 'created_by', 'confirmed_by', 'entered_by', 'imported_by', 'done_by', 'prepared_by', 'reviewed_by', 'settled_by',
                       'approved_by', 'updated_by', 'changed_by', 'voided_by',
-                      'beneficiary_name'];   -- 0038: the employee who got an Empleado discount
+                      'beneficiary_name',    -- 0038: the employee who got an Empleado discount
+                      'cashier_name', 'accountant_name'];   -- 0041: who took a paper note's money; the accountant who approved paper sales
   -- typed by people: becomes "texto" (never empty, so "it has a reason" stays true)
   free text[] := array['public.orders.notes', 'public.orders.void_reason', 'public.orders.discount_reason', 'public.discount_approvals.reason',
                        'public.register_days.notes', 'public.stock_moves.note', 'public.stock_items.notes', 'public.purchase_orders.note',
@@ -59,12 +60,15 @@ declare
                        -- owed, why a Proveedores payment was voided
                        'public.purchase_drafts.note', 'public.purchase_receipts.note', 'public.supplier_advances.excess_reason',
                        'public.supplier_advances.void_reason',
+                       -- 0041: where the accountant's approval of the paper sales is written
+                       'public.paper_sales_switch.reference',
                        'acct.entries.memo', 'acct.lines.memo'];
   -- emptied (nullable): a bank account's last digits, the e-invoice receiver and Hacienda's answer about it
   cleared text[] := array['public.bank_accounts.last4', 'public.e_documents.receiver', 'public.e_documents.response',
                           'public.vendors.tax_id',    -- 0034: a supplier's cédula
                           'public.discount_approvals.session_id',    -- 0038: the sign-in that asked for a discount
-                          'public.vendor_pay_info.sinpe'];           -- 0039: how a supplier is paid (a SINPE number, an account)
+                          'public.vendor_pay_info.sinpe',            -- 0039: how a supplier is paid (a SINPE number, an account)
+                          'public.paper_notes.session_id'];          -- 0041: the sign-in a paper note was typed with
   -- handled one by one below
   special text[] := array['public.staff.name', 'public.staff.pin_hash', 'public.vendors.name', 'public.vendors.contact_name', 'public.vendors.phone',
                           'public.vendors.whatsapp', 'public.vendors.email', 'public.orders.guest_name', 'public.orders.guest_phone',
@@ -141,7 +145,10 @@ declare
                        -- who saved them (created_by, updated_by, voided_by) is "Persona" by name, above
                        'public.vendor_items.vendor_code', 'public.vendor_items.label', 'public.vendor_items.pack_label',
                        'public.purchase_drafts.lines', 'public.purchase_drafts.status', 'public.purchase_lines.pack_label',
-                       'public.purchase_receipts.origin', 'public.supplier_advances.method', 'public.supplier_payments.method'];
+                       'public.purchase_receipts.origin', 'public.supplier_advances.method', 'public.supplier_payments.method',
+                       -- 0041: a paper note's number (P24-001), its method and its lines (menu products, prices, quantities);
+                       -- who took the money, typed it or approved it is "Persona" by name, above
+                       'public.paper_notes.number', 'public.paper_notes.payment_method', 'public.paper_notes.lines'];
   unknown text;
 begin
   if pin !~ '^[0-9]{4,8}$' then raise exception 'STAGING_PIN debe tener de 4 a 8 dígitos'; end if;
