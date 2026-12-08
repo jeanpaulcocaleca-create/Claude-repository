@@ -2265,7 +2265,7 @@
       'Lleva a los libros lo que falta en cada día del rango: un día ya asentado recibe solo un «ajuste tardío» con la diferencia; nada se asienta dos veces. Úselo después de registrar las notas en papel o las ventas tardías de esos días.',
     'a closed month is never touched: what is missing in its days is posted with today\'s date, in today\'s month. To keep each day in its own month, reopen it first in Books › Periods (a locked month cannot be reopened).':
       'un mes cerrado nunca se toca: lo que falte en sus días se asienta con la fecha de hoy, en el mes de hoy. Para que cada día quede en su mes, reábralo primero en Libros › Períodos (un mes bloqueado no se puede reabrir).',
-    'Pick the first and the last day.': 'Elija el primer y el último día.', 'The last day cannot be after today.': 'El último día no puede ser después de hoy.',
+    'Pick the first and the last day.': 'Elija el primer y el último día.', 'The last day must be before today: today is posted when its register closes.': 'El último día debe ser anterior a hoy: hoy se asienta al cerrar su caja.',
     'At most 93 days at a time.': 'Como mucho 93 días a la vez.', 'entry posted.': 'asiento registrado.', 'entries posted.': 'asientos registrados.',
     'Each day got only what it was missing; see them in Books › Journal.': 'Cada día recibió solo lo que le faltaba; véalos en Libros › Diario.',
     'Nothing was missing: every day of the range was already in the books.': 'No faltaba nada: cada día del rango ya estaba en los libros.',

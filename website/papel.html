@@ -390,7 +390,8 @@ async function call(name, args){
 /* ---------- the days of the window ---------- */
 async function loadDays(){
   var r = await call('papel_dia', {p_day: DAY});
-  if (r.error || !r.data || !r.data.ok) return;
+  if (r.error){ $('nErr').textContent = errOf(r); return; }
+  if (!r.data || !r.data.ok) return;
   showDays(r.data.days || []);
   if (DAY) showDay(r.data);
 }
@@ -621,6 +622,8 @@ async function send(confirmSimilar){
 }
 $('noteForm').addEventListener('submit', function(e){ e.preventDefault(); send(false); });
 
+/* a new version reloads the page only between notes (version.js): never with lines typed or a note on its way */
+window.HG_SAFE_TO_RELOAD = function(){ return !LINES.length && !$('nSave').disabled && !$('nNum').value; };
 db.auth.onAuthStateChange(function(ev){ if (ev === 'SIGNED_OUT') refreshAuth(); });
 refreshAuth();
 </script>

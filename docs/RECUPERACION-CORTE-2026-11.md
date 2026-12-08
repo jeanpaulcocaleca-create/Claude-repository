@@ -6,6 +6,51 @@ Actualizada el lunes 30 de noviembre: a pedido del dueño, las notas en papel se
 
 Día del corte: el día cuya caja quedó abierta. Los textos entre «» se vieron en pantalla en ensayos con una base de prueba, en computadora, no en iPad. Nada se borra: se corrige.
 
+## Estado al 8 de diciembre (léalo primero)
+
+Esta guía se escribió el 29 y el 30 de noviembre. Hoy es martes 8 de diciembre. Lo que cambió:
+
+**Plazos que ya pasaron**
+- **6 de diciembre:** último día en que «Horas y equipo» mostraba los días del corte (24–29 nov). Desde el 7 no salen en
+  ninguna vista. La versión 0 trae «Otra semana» para que un encargado abra cualquier semana anterior (al publicarla).
+  Hasta entonces, no agregue turnos de esos días «a ciegas»: se duplican sin aviso.
+- **Hacia el 8 de diciembre:** GitHub empieza a borrar las copias de 14 días de los respaldos del 24 de noviembre y
+  anteriores (deducido). Si no descargó todavía la última copia buena anterior al corte, hágalo **hoy** (6.1); si ya no
+  está, anótelo: la base de hoy sigue siendo la fuente.
+- **7 de diciembre:** la meta para registrar las notas en papel. No se cumplió (la página no estaba construida). Desde el
+  8, una venta en efectivo del 24 ya no guarda el efectivo recibido ni el vuelto; **a una venta en papel no le hace falta**.
+
+**Qué revisar primero (solo lectura)**
+1. `supabase/tools/recuperacion-interrupcion.sql` (6.2), una vez, y guarde la celda.
+2. ¿Se cerró la caja del día del corte? Si sigue **abierta**, ciérrela con la forma 1 (2.3) antes de registrar notas de
+   ese día: la página no acepta notas de un día con la caja abierta.
+3. ¿Se digitaron notas en Caja el 30 de noviembre (opción A anterior, con «P24-001» en «Nombre o mesa»)? Búsquelas en
+   Ventas o en el informe. La página nueva no las registra otra vez; lo decide el contador.
+4. ¿Está **cerrado noviembre** en Contabilidad › Libros › Períodos? Si está cerrado, lo que falte se asentaría en diciembre.
+5. ¿Se guardó un **conteo de inventario** después del 24? La página nueva no descuenta dos veces lo que ese conteo ya
+   encontró gastado, pero el contador lo debe saber.
+6. ¿En qué migración está producción? `release-check.sql`: si faltan la 39 y la 40, la 0041 no se puede aplicar sin ellas.
+
+**Implicaciones contables comprobadas hoy** (detalle en `docs/ACTIVACION-VENTAS-PAPEL.md` §2): la venta en papel cuenta
+en su día real; el cierre de caja de ese día no cambia (el efectivo de las notas queda en los sobres); lo que falta en los
+libros se asienta con «Asentar desde … hasta …» como «Ajuste tardío del (día)», nunca dos veces; con noviembre cerrado
+ese asiento iría con fecha de diciembre (reabrir antes: dueño con código o contador; un mes bloqueado no se reabre); el
+costo de ventas de las notas queda en su día; una nota ya digitada en Caja no entra otra vez; los recibos se numeran al
+registrar; la «Anular» de Caja no sirve en esos días (la página trae la suya).
+
+**El orden desde hoy**
+1. Respaldo verde y descargado; las revisiones de arriba.
+2. El contador aprueba: la hoja de cada día, noviembre abierto (o reabierto), las notas apartadas.
+3. El dueño aplica la 0041 (y antes la 0039 y la 0040, si faltan) y publica la versión 0 (`docs/ACTIVACION-VENTAS-PAPEL.md`).
+4. El contador (o el dueño con el código) enciende «Ventas en papel» con su nombre, la fecha y los días 24–29 de noviembre.
+5. Un encargado registra las notas, un día a la vez, cotejando contra lo que subieron las cajas.
+6. El contador revisa `supabase/tools/ventas-papel.sql`, asienta con «Asentar desde 24/11 hasta 29/11» y apaga el
+   interruptor; después cierra noviembre.
+7. Un encargado corrige las horas del corte con «Otra semana» (sección 3).
+
+Desde aquí, donde la guía dice que la página «Ventas en papel» «no existe»: ya está construida y probada, falta aplicarla
+y publicarla.
+
 ## 0. En una página
 
 Hoy

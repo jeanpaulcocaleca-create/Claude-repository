@@ -528,7 +528,7 @@ function paperCard(){
     '<p class="hint" style="margin:0 0 .6rem">The «Paper sales» page records the notes taken on paper during an outage, each on its own day and hour. It works only while this switch is on, and only for the days allowed.</p>' +
     '<div id="pswBox"><div class="loading">Loading…</div></div>' +
     '<h3>Post from … to …</h3><p class="hint" style="margin:0 0 .6rem">Brings to the books what is missing in each day of the range: a day already posted gets only a «late adjustment» with the difference; nothing is posted twice. Use it after the paper notes or the late sales of those days are in.</p>' +
-    '<div class="tools"><div><label for="ppFrom">From</label><input type="date" id="ppFrom" max="' + t + '"></div><div><label for="ppTo">To</label><input type="date" id="ppTo" max="' + t + '" value="' + addDays(t, -1) + '"></div><div><button type="button" class="small" id="ppGo">Post these days</button></div></div>' +
+    '<div class="tools"><div><label for="ppFrom">From</label><input type="date" id="ppFrom" max="' + addDays(t, -1) + '"></div><div><label for="ppTo">To</label><input type="date" id="ppTo" max="' + addDays(t, -1) + '" value="' + addDays(t, -1) + '"></div><div><button type="button" class="small" id="ppGo">Post these days</button></div></div>' +
     '<p class="note" id="ppWarn"></p><p class="err" id="ppErr"></p><div id="ppOut"></div>';
   var box = card.querySelector('#pswBox');
   function warn(){
@@ -544,7 +544,7 @@ function paperCard(){
     var b = this, f = card.querySelector('#ppFrom').value, to = card.querySelector('#ppTo').value, out = card.querySelector('#ppOut'), err = card.querySelector('#ppErr');
     err.textContent = ''; out.textContent = '';
     if (!f || !to || to < f){ err.textContent = 'Pick the first and the last day.'; return; }
-    if (to > t){ err.textContent = 'The last day cannot be after today.'; return; }
+    if (to >= t){ err.textContent = 'The last day must be before today: today is posted when its register closes.'; return; }
     if (daysBetween(f, to) > 92){ err.textContent = 'At most 93 days at a time.'; return; }
     busy(b, async function(){
       var r = await db.rpc('acct_post_days', {p_from: f, p_to: to});
