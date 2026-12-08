@@ -233,6 +233,9 @@ input[data-pin]{-webkit-text-security:disc}
       <button data-range="thisweek" class="on">This week</button>
       <button data-range="lastweek">Last week</button>
       <button data-range="month">This month</button>
+      <!-- an earlier week, for managers (D-071: since 7 December the outage days of 24-29 November are in no other view) -->
+      <button data-range="pick" id="pickTab" hidden>Earlier week</button>
+      <input type="date" id="hPick" hidden aria-label="Week of" style="font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--muted);border-radius:10px;padding:.35em .6em;min-height:40px">
       <button class="ghost" id="csvBtn" style="margin-left:auto">Download CSV</button>
     </div>
     <div class="card">
@@ -725,8 +728,22 @@ document.querySelectorAll('#hoursView .tabs [data-range]').forEach(function(b){
     loadHours();
   });
 });
+/* the earlier week: any date picked opens its whole week (Monday to Sunday); two weeks back to start with */
+document.getElementById('hPick').addEventListener('change', function(){ if (hRange === 'pick' && this.value) loadHours(); });
+function pickedMonday(){
+  var v = document.getElementById('hPick').value, d;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)){ d = new Date(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)); }
+  else { d = new Date(); d.setDate(d.getDate() - 14); }
+  d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
 function hoursWindow(){
   var now = new Date(), start, end;
+  if (hRange === 'pick'){
+    start = pickedMonday(); end = new Date(start); end.setDate(end.getDate() + 7);
+    if (end > now) end = now;
+    return {start:start, end:end};
+  }
   if (hRange === 'month'){
     start = new Date(now.getFullYear(), now.getMonth(), 1);
     end = now;
@@ -741,6 +758,17 @@ function hoursWindow(){
 var hoursAuth = null; /* café login, after a PIN: {id, until, entries} for 15 minutes. The PIN itself is never kept. */
 async function loadHours(){
   if (!(await loadStaff())) return;
+  /* the earlier week is for a manager (owner areas open with a PIN, or the owner's login): the same reads and the same
+     PIN and reason for every change as the other weeks */
+  document.getElementById('pickTab').hidden = !canManage();
+  document.getElementById('hPick').hidden = !canManage() || hRange !== 'pick';
+  if (hRange === 'pick' && !canManage()){
+    hRange = 'thisweek';
+    document.querySelectorAll('#hoursView .tabs [data-range]').forEach(function(x){ x.classList.toggle('on', x.dataset.range === 'thisweek'); });
+  }
+  if (hRange === 'pick' && !document.getElementById('hPick').value){
+    var p0 = pickedMonday(); document.getElementById('hPick').value = p0.getFullYear() + '-' + String(p0.getMonth() + 1).padStart(2, '0') + '-' + String(p0.getDate()).padStart(2, '0');
+  }
   var w = hoursWindow();
   var r;
   if (!canManage()){
@@ -754,7 +782,7 @@ async function loadHours(){
   }
   if (r.error){ toast('Could not load the hours. Check the connection.'); return; }
   hoursEntries = r.data || [];
-  var names = {thisweek:'This week', lastweek:'Last week', month:'This month'};
+  var names = {thisweek:'This week', lastweek:'Last week', month:'This month', pick:'Earlier week'};
   document.getElementById('hoursTitle').textContent = names[hRange] + ' · from ' + fmtDay(w.start);
   renderHours();
   renderTeam();
@@ -1323,7 +1351,7 @@ function openShiftEditor(entry, staffId){
     outEl.value = entry.clock_out ? dtLocal(new Date(entry.clock_out)) : '';
   } else {
     /* prefill inside the range being viewed, so the new shift shows up after saving */
-    var base = hRange === 'lastweek' ? new Date(hoursWindow().start) : new Date();
+    var base = (hRange === 'lastweek' || hRange === 'pick') ? new Date(hoursWindow().start) : new Date();
     var d = new Date(base); d.setHours(8,0,0,0);
     inEl.value = dtLocal(d);
     var o = new Date(base); o.setHours(16,0,0,0);

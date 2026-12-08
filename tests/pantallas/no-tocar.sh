@@ -23,7 +23,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 NEW=()
 CHANGED=(website/index.html website/lang.js website/gabriel-barboza.html)
 # Version 0 of the plan after the November outage (sales noted on paper, recorded with their real date): migration 0041
-NEW+=(supabase/migrations/0041_ventas_papel.sql)
+NEW+=(supabase/migrations/0041_ventas_papel.sql website/papel.html)
+CHANGED+=(website/config.js website/sales.html website/time.html website/contabilidad.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

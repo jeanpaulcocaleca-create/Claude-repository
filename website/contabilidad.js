@@ -497,6 +497,7 @@ VIEW.ingresos = async function(){
     filters: [{key: 'status', label: 'Status', value: function(x){ return x.pending ? 'pending' : x.closed ? 'posted' : 'open'; }, options: [['posted', 'posted'], ['pending', 'to post'], ['open', 'open']]}],
     csv: function(rows){ return ['ingresos-' + r.from + '-' + r.to + '.csv', [['day', 'orders', 'collected_crc', 'net_crc', 'cash_crc', 'cash_usd_crc', 'card_crc', 'sinpe_crc', 'float_crc', 'expected_crc', 'counted_crc', 'diff_crc', 'status']].concat(rows.map(function(x){ return [x.date, x.orders, x.gross, x.net, x.cash_crc, x.cash_usd, x.card, x.sinpe, x.float_crc, x.expected_crc, x.counted_crc, x.diff_crc, x.pending ? 'to post' : x.closed ? 'posted' : 'open']; }))]; }}));
   var pa = host.querySelector('#postAll'); if (pa) pa.addEventListener('click', function(){ postDays(pend, pa); });
+  host.appendChild(paperCard());
   var og = host.querySelector('#osGo');
   if (og) og.addEventListener('click', async function(){
     var out = host.querySelector('#osOut'); out.innerHTML = '<div class="loading">Searching…</div>';
@@ -507,6 +508,94 @@ VIEW.ingresos = async function(){
   });
   return host;
 };
+
+/* ---------- Income › paper sales and late days (migration 0041; docs/ACTIVACION-VENTAS-PAPEL.md) ----------
+   The switch of the «Ventas en papel» page (papel.html): off until the owner (phone code) or the accountant switches it on
+   with the accountant's name, the date of the approval and the days allowed. And «Post from … to …»: acct_post_days over a
+   range the person picks, because a day already posted, or a day without a register that was posted before, never shows as
+   pending again when a late or paper sale arrives (only what is missing is posted, never twice). */
+var PSW_ERR = {missing_accountant: 'Write the name of the accountant who approved.', bad_approval_date: 'Write the date of the approval (not a future date).',
+  bad_range: 'Pick the first and the last day.', range_not_past: 'The days allowed end before today.', range_too_long: 'At most 28 days in a row.',
+  range_too_old: 'The first day is more than 92 days back.'};
+function closedMonthsIn(from, to){
+  return ((OV && OV.periods) || []).filter(function(p){ var a = String(p.id).slice(0, 4) + '-' + String(p.id).slice(4) + '-01'; return p.status !== 'open' && a <= to && monthEnd(a) >= from; })
+    .map(function(p){ return {month: String(p.id).slice(0, 4) + '-' + String(p.id).slice(4), status: p.status}; });
+}
+function paperCard(){
+  var t = today(), card = document.createElement('div');
+  card.className = 'card'; card.style.marginTop = '1rem'; card.id = 'paperCard';
+  card.innerHTML = '<h2>Paper sales and late days <span class="hint">· owner with the phone code or accountant</span></h2>' +
+    '<p class="hint" style="margin:0 0 .6rem">The «Paper sales» page records the notes taken on paper during an outage, each on its own day and hour. It works only while this switch is on, and only for the days allowed.</p>' +
+    '<div id="pswBox"><div class="loading">Loading…</div></div>' +
+    '<h3>Post from … to …</h3><p class="hint" style="margin:0 0 .6rem">Brings to the books what is missing in each day of the range: a day already posted gets only a «late adjustment» with the difference; nothing is posted twice. Use it after the paper notes or the late sales of those days are in.</p>' +
+    '<div class="tools"><div><label for="ppFrom">From</label><input type="date" id="ppFrom" max="' + t + '"></div><div><label for="ppTo">To</label><input type="date" id="ppTo" max="' + t + '" value="' + addDays(t, -1) + '"></div><div><button type="button" class="small" id="ppGo">Post these days</button></div></div>' +
+    '<p class="note" id="ppWarn"></p><p class="err" id="ppErr"></p><div id="ppOut"></div>';
+  var box = card.querySelector('#pswBox');
+  function warn(){
+    var f = card.querySelector('#ppFrom').value, to = card.querySelector('#ppTo').value, w = card.querySelector('#ppWarn');
+    w.textContent = '';
+    if (!f || !to || to < f) return;
+    var cm = closedMonthsIn(f, to);
+    if (cm.length) w.innerHTML = cm.map(function(m){ return '<span class="mono">' + esc(m.month) + '</span> <span>' + esc(PSTATUS[m.status] || m.status) + '</span>'; }).join(' · ') + ': <span>' +
+      esc('a closed month is never touched: what is missing in its days is posted with today\'s date, in today\'s month. To keep each day in its own month, reopen it first in Books › Periods (a locked month cannot be reopened).') + '</span>';
+  }
+  card.querySelector('#ppFrom').addEventListener('change', warn); card.querySelector('#ppTo').addEventListener('change', warn);
+  card.querySelector('#ppGo').addEventListener('click', function(){
+    var b = this, f = card.querySelector('#ppFrom').value, to = card.querySelector('#ppTo').value, out = card.querySelector('#ppOut'), err = card.querySelector('#ppErr');
+    err.textContent = ''; out.textContent = '';
+    if (!f || !to || to < f){ err.textContent = 'Pick the first and the last day.'; return; }
+    if (to > t){ err.textContent = 'The last day cannot be after today.'; return; }
+    if (daysBetween(f, to) > 92){ err.textContent = 'At most 93 days at a time.'; return; }
+    busy(b, async function(){
+      var r = await db.rpc('acct_post_days', {p_from: f, p_to: to});
+      var d = (r && r.data) || {};
+      if (!r.error && d.ok){
+        out.innerHTML = '<p class="note"><b class="mono">' + esc(String(d.entries)) + '</b> <span>' + esc(Number(d.entries) === 1 ? 'entry posted.' : 'entries posted.') + '</span> <span>' + esc(Number(d.entries) ? 'Each day got only what it was missing; see them in Books › Journal.' : 'Nothing was missing: every day of the range was already in the books.') + '</span></p>';
+        forget(); await reloadOverview(); return;
+      }
+      if (d.error === 'period_closed'){
+        err.innerHTML = '<span>' + esc('It stopped at') + '</span> <span class="mono">' + esc(d.day || '') + '</span>: <span>' + esc('its month is closed, so its entry goes to today\'s date, and today\'s month is closed too. Reopen the month in Books › Periods and post again.') + '</span> <span class="mono">' + esc(String(d.entries || 0)) + '</span> <span>' + esc('entries were posted before it.') + '</span>';
+        forget(); await reloadOverview(); return;
+      }
+      err.textContent = errText(r);
+    });
+  });
+  (async function(){
+    var r = await db.rpc('papel_interruptor_estado');
+    if (r.error && /Could not find the function|schema cache/i.test(r.error.message || '')){ box.innerHTML = '<p class="note">' + esc('The paper sales page needs migration 0041 (docs/ACTIVACION-VENTAS-PAPEL.md).') + '</p>'; return; }
+    if (r.error || !r.data || !r.data.ok){ box.innerHTML = '<p class="err">' + esc(errText(r)) + '</p>'; return; }
+    drawSwitch(r.data);
+  })();
+  function drawSwitch(sw){
+    if (sw.from && !card.querySelector('#ppFrom').value){ card.querySelector('#ppFrom').value = sw.from; warn(); }
+    if (sw.on){
+      box.innerHTML = '<p>' + pill('p-ok', 'On') + ' <span>' + esc('Days allowed:') + '</span> <span class="mono">' + esc(sw.from + ' → ' + sw.to) + '</span> · <span>' + esc('approved by the accountant') + '</span> <b data-no-translate>' + esc(sw.accountant) + '</b> · <span class="mono">' + esc(sw.approved_on) + '</span>' +
+        (sw.reference ? ' · <span data-no-translate>' + esc(sw.reference) + '</span>' : '') + '</p><p class="hint">' + esc('Switched on by') + ' <span data-no-translate>' + esc(sw.changed_by || '') + '</span> · <span class="mono">' + esc(crTime(sw.changed_at)) + '</span></p>' +
+        '<div class="tools"><div><button type="button" class="ghost small" id="pswOff">Switch off</button></div></div><p class="err" id="pswErr"></p>';
+      box.querySelector('#pswOff').addEventListener('click', function(){
+        busy(this, async function(){ var r = await db.rpc('papel_interruptor', {p_on: false}); if (r.error || !r.data || !r.data.ok){ box.querySelector('#pswErr').textContent = errText(r); return; } toast('Saved'); drawSwitch(r.data); });
+      });
+      return;
+    }
+    box.innerHTML = '<p>' + pill('p-mute', 'Off') + ' <span>' + esc('Nothing can be recorded on the paper sales page.') + '</span></p>' +
+      (sw.accountant ? '<p class="hint">' + esc('Last approval:') + ' <span data-no-translate>' + esc(sw.accountant) + '</span> · <span class="mono">' + esc((sw.approved_on || '') + ' · ' + (sw.from || '') + ' → ' + (sw.to || '')) + '</span></p>' : '') +
+      '<div class="tools"><div><label for="pswFrom">First day allowed</label><input type="date" id="pswFrom" max="' + addDays(t, -1) + '" value="' + esc(sw.from || '') + '"></div>' +
+      '<div><label for="pswTo">Last day allowed</label><input type="date" id="pswTo" max="' + addDays(t, -1) + '" value="' + esc(sw.to || '') + '"></div>' +
+      '<div class="grow"><label for="pswAcc">Accountant who approved</label><input id="pswAcc" maxlength="80" value="' + esc(sw.accountant || '') + '"></div>' +
+      '<div><label for="pswDate">Date of the approval</label><input type="date" id="pswDate" max="' + t + '" value="' + esc(sw.approved_on || '') + '"></div>' +
+      '<div class="grow"><label for="pswRef">Where it is written (optional)</label><input id="pswRef" maxlength="200" value="' + esc(sw.reference || '') + '" placeholder="e.g. e-mail of 9 Dec"></div>' +
+      '<div><button type="button" class="small" id="pswOn">Switch on</button></div></div><p class="err" id="pswErr"></p>';
+    box.querySelector('#pswOn').addEventListener('click', function(){
+      busy(this, async function(){
+        var r = await db.rpc('papel_interruptor', {p_on: true, p_from: box.querySelector('#pswFrom').value || null, p_to: box.querySelector('#pswTo').value || null,
+          p_accountant: box.querySelector('#pswAcc').value, p_approved_on: box.querySelector('#pswDate').value || null, p_reference: box.querySelector('#pswRef').value || null});
+        if (r.error || !r.data || !r.data.ok){ var e = r.data && r.data.error; box.querySelector('#pswErr').textContent = PSW_ERR[e] || errText(r); return; }
+        toast('Saved'); drawSwitch(r.data);
+      });
+    });
+  }
+  return card;
+}
 
 /* ---------- Expenses ---------- */
 var PM_SALE = {cash: 'Cash', cash_crc: 'Cash ₡', cash_usd: 'Cash $', card: 'Card', sinpe: 'SINPE', other: 'Other', split: 'Split', mixed: 'Mixed'};
