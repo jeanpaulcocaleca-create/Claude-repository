@@ -2208,7 +2208,7 @@
     'open with the PIN of': 'abierta con el PIN de',
     'The days allowed': 'Los días permitidos',
     'What the system already has for each day, apart from what came from paper. Pick a day to record its notes.': 'Lo que el sistema ya tiene de cada día, aparte de lo que vino del papel. Elija un día para registrar sus notas.',
-    'In the system': 'En el sistema', 'From paper': 'Del papel', 'register open': 'caja abierta', 'register closed': 'caja cerrada', 'not posted': 'sin asentar',
+    'In the system': 'En el sistema', 'From paper': 'Del papel', 'register open': 'caja abierta', 'register closed': 'caja cerrada', 'not posted': 'sin asentar', 'nothing to post': 'nada que asentar',
     'Open the day': 'Abrir el día',
     'Its register was closed: the notes count on this day, apart from that close (their money is in the envelopes), and enter the books when the accountant posts the day.':
       'Su caja ya se cerró: las notas cuentan en este día, aparte de ese cierre (su dinero está en los sobres), y entran a los libros cuando el contador asienta el día.',

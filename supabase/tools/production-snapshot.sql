@@ -444,7 +444,7 @@ known_fn(fn, h, ver) as (values
   ('public.pantalla_guardar(p jsonb)', '60fef34548da', '0036'),
   ('public.pantallas_estado()', '18709da47071', '0036'),
   ('public.papel_anular(p_staff_id uuid, p_pin text, p_number text, p_reason text)', 'd4b400f403f8', '0041'),
-  ('public.papel_dia(p_staff_id uuid, p_pin text, p_day date)', '4a40f38c4228', '0041'),
+  ('public.papel_dia(p_staff_id uuid, p_pin text, p_day date)', '300f1c76ece0', '0041'),
   ('public.papel_interruptor(p_on boolean, p_from date, p_to date, p_accountant text, p_approved_on date, p_reference text)', '5697f362e1eb', '0041'),
   ('public.papel_interruptor_estado()', 'd225a062d41d', '0041'),
   ('public.papel_registrar(p_staff_id uuid, p_pin text, p_nota jsonb)', 'd21841f8053a', '0041'),

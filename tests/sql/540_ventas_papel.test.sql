@@ -185,10 +185,10 @@ select test.eq(pg_temp.err(public.papel_dia(test.staff('ana'), '4826', :'d0'::da
 select test.eq(pg_temp.err(public.papel_dia(test.staff('ana'), '0000', null)), 'bad_pin', '7 nor without the manager''s PIN');
 reset role;
 update public.staff set failed_pins = 0 where id = test.staff('ana');
-select test.eq((select string_agg(d ->> 'day' || ':' || (d ->> 'register') || ':' || (d ->> 'entries') || ':' || (d #>> '{paper,total}') || ':' || (d #>> '{system,total}'), ' ' order by d ->> 'day')
+select test.eq((select string_agg(d ->> 'day' || ':' || (d ->> 'register') || ':' || (d ->> 'entries') || ':' || (d ->> 'books_ok') || ':' || (d #>> '{paper,total}') || ':' || (d #>> '{system,total}'), ' ' order by d ->> 'day')
                   from jsonb_array_elements((:'p0'::jsonb) -> 'days') d),
-               :'d0' || ':open:0:0:0 ' || :'d1' || ':closed:1:4000:1500 ' || :'d2' || ':none:0:3000:0 ' || :'d3' || ':none:0:4400:2200',
-               '7 every day of the window: register, entries, paper total apart from the system''s');
+               :'d0' || ':open:0:true:0:0 ' || :'d1' || ':closed:1:false:4000:1500 ' || :'d2' || ':none:0:false:3000:0 ' || :'d3' || ':none:0:false:4400:2200',
+               '7 every day of the window: register, entries, whether the books hold what it has now, paper total apart from the system''s');
 select test.eq((select string_agg(coalesce(s ->> 'paper', '-') || '/' || (s ->> 'time') || '/' || (s ->> 'total_crc') || '/' || (s ->> 'station'), ' ' order by s ->> 'time')
                   from jsonb_array_elements((:'p1'::jsonb) -> 'sales') s),
                '-/09:00/1500/Barra P' || :'n1' || '-001/15:00/4000/Papel', '7 a day''s sales beside its notes, for the tick-off');

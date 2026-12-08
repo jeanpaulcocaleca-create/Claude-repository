@@ -251,6 +251,12 @@ begin
            'day', d.day,
            'register', case when r.id is null then 'none' when r.closed_at is null then 'open' else 'closed' end,
            'entries', (select count(*) from acct.entries e where e.source = 'day' and e.source_key like 'day:' || d.day || ':%'),
+           -- the books hold what the day has now (as acct.post_day compares them): false while something is still to post
+           'books_ok', not exists (
+             select 1 from acct.day_target(d.day) t
+               full join (select l.account, sum(l.debit - l.credit) as amount from acct.lines l join acct.entries e on e.id = l.entry_id
+                           where e.source = 'day' and e.source_key like 'day:' || d.day || ':%' group by l.account) po on po.account = t.account
+              where coalesce(t.amount, 0) <> coalesce(po.amount, 0)),
            'paper', (select jsonb_build_object('count', count(*), 'total', coalesce(sum(o.total_crc), 0),
                                                'cash_crc', coalesce(sum(o.total_crc) filter (where o.payment_method = 'cash_crc'), 0),
                                                'card', coalesce(sum(o.total_crc) filter (where o.payment_method = 'card'), 0),

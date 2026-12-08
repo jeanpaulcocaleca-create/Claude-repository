@@ -403,7 +403,9 @@ function showDays(days){
     var tr = el('tr', d.day === DAY ? 'on' : '', []);
     tr.appendChild(el('td', 'mono', [dayLabel(d.day)]));
     tr.appendChild(el('td', '', [el('span', 'pill' + (d.register === 'open' ? ' warn' : ''), [REG[d.register] || d.register])]));
-    tr.appendChild(el('td', '', [el('span', 'pill', [Number(d.entries) > 0 ? 'posted' : 'not posted'])]));
+    /* posted = the books hold what the day has now; to post = something arrived after it was posted (a note, a late sale) */
+    tr.appendChild(el('td', '', [el('span', 'pill' + (Number(d.entries) > 0 && d.books_ok === false ? ' warn' : ''),
+      [Number(d.entries) === 0 ? (d.books_ok ? 'nothing to post' : 'not posted') : d.books_ok === false ? 'to post' : 'posted'])]));
     tr.appendChild(el('td', 'r mono', [V(d.system.count + ' · ' + fmt(d.system.total))]));
     tr.appendChild(el('td', 'r mono', [V(d.paper.count + ' · ' + fmt(d.paper.total))]));
     var b = el('button', 'ghost small', ['Open the day']); b.type = 'button'; b.dataset.day = d.day;
