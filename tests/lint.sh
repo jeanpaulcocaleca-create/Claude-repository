@@ -110,7 +110,8 @@ priv_sql() { awk '/^PRIV_SQL="/ { f = 1 } f { print } f && /q"$/ { exit }' "$1" 
 python3 "$(dirname "$0")/tools/workflow-contexts.py" .github/workflows/*.yml ops/backup/repositorio-respaldos/.github/workflows/*.yml \
   || bad "a workflow uses a context where GitHub does not allow it (see above)"
 # 13) scripts from the internet: only these libraries, pinned to one version, from these CDNs
-ALLOWED_SCRIPTS='^https://(cdn\.jsdelivr\.net/npm/@supabase/supabase-js@2\.49\.1/dist/umd/supabase\.min\.js|cdnjs\.cloudflare\.com/ajax/libs/qrcode-generator/1\.4\.4/qrcode\.min\.js)$'
+#     (supabase-js is no longer one of them: since version 1 the site serves it itself, see 17)
+ALLOWED_SCRIPTS='^https://(cdnjs\.cloudflare\.com/ajax/libs/qrcode-generator/1\.4\.4/qrcode\.min\.js)$'
 for u in $(grep -hoE "https://(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)/[^\"' <>]+" website/*.html website/*.js | sort -u); do
   echo "$u" | grep -Eq "$ALLOWED_SCRIPTS" || bad "a script from the internet is not in the pinned allowlist (tests/lint.sh 13): $u"
 done
@@ -144,5 +145,8 @@ for o in $(grep -oE 'jsonb_agg\([^;]*order by [a-z_.]+( collate "C")?' supabase/
   case "$o" in order~by~version|order~by~v|*collate~\"C\") ;;
     *) bad "supabase/tools/release-check.sql sorts a list by the server's language: ${o//\~/ } needs collate \"C\" (tests/lint.sh 16)";; esac
 done
+# 17) supabase-js 2.49.1 comes from the site itself (website/vendor/), byte for byte the npm package's UMD files, and no
+#     page loads it from the internet (version 1, «La Caja sigue vendiendo»: a page opens without jsDelivr)
+node "$(dirname "$0")/tools/vendor-check.js" || bad "website/vendor/supabase-js-2.49.1 (tests/lint.sh 17)"
 [ "$fail" -eq 0 ] && echo "  ok    lint"
 exit "$fail"
