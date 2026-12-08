@@ -1,8 +1,8 @@
 -- supabase/tools/reversion-0041.sql alone: undoes migration 0041 (sales noted on paper with their real date) and 0041 then
--- applies again. It refuses while 0041 is not applied or a later migration is; it drops the 10 functions of 0041 that pages
+-- applies again. It refuses while 0041 is not applied or a later migration is; it drops the 11 functions of 0041 that pages
 -- and the stock use, and the stock trigger, and nothing else (_papel_immutable and the two guards of the tables stay); it
 -- deletes no data (the notes, the sales they created, their stock moves at the sale's time, the switch) and takes version 41
--- off the ledger. While reverted, a new stock move of a paper sale takes the time it happens, like any other. 0041 then
+-- off the ledger. (11 functions: 5 the pages call and 6 internal.) While reverted, a new stock move of a paper sale takes the time it happens, like any other. 0041 then
 -- applies again over that: every function as the first time, no row added or changed. Twice.
 begin;
 create function test.fns545() returns table (k text, h text, acl text) language sql stable as $$
@@ -39,9 +39,9 @@ select public.papel_registrar(test.staff('ana'), '4826', jsonb_build_object('num
 reset role;
 select test.eq(:'sw' || ' ' || ((:'r0'::jsonb) ->> 'ok'), 'true true', '0 (fixture) switched on and one note recorded');
 create temp table new545 as select p.oid::regprocedure::text as sig from pg_proc p where p.pronamespace = 'public'::regnamespace
-   and p.proname in ('papel_interruptor_estado', 'papel_interruptor', 'papel_dia', 'papel_registrar', 'papel_anular', '_papel_numero', '_papel_uuid',
+   and p.proname in ('papel_interruptor_estado', 'papel_interruptor', 'papel_dia', 'papel_registrar', '_papel_registrar', 'papel_anular', '_papel_numero', '_papel_uuid',
                      '_papel_switch_json', '_papel_order_brief', '_papel_stock_move');
-select test.eq((select count(*)::int from new545), 10, '0 the 10 functions the reversal takes away');
+select test.eq((select count(*)::int from new545), 11, '0 the 11 functions the reversal takes away');
 create temp table f41 as select * from test.fns545();
 create temp table d41 as select * from test.data545();
 
@@ -67,7 +67,7 @@ select test.eq(test.diff545('f41', '(select * from test.fns545())') || test.diff
 \o
 select test.eq(public.canopy_schema_version(), 40, '2 back at version 40');
 select test.eq((select string_agg(f.k, ' ' order by f.k) from f41 f where not exists (select 1 from test.fns545() g where g.k = f.k)),
-               (select string_agg(sig, ' ' order by sig) from new545), '2 exactly the 10 functions are gone');
+               (select string_agg(sig, ' ' order by sig) from new545), '2 exactly the 11 functions are gone');
 select test.eq(test.diff545('(select * from f41 where k not in (select sig from new545))', '(select * from test.fns545())'), '',
                '2 every other one as it was (_papel_immutable included)');
 select test.eq((select string_agg(tgname, ' ' order by tgname) from pg_trigger where tgname like '%papel%' and not tgisinternal), null, '2 the stock trigger is gone');

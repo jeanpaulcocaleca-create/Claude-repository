@@ -10,7 +10,7 @@
 --     guarda dos veces, se escriba el día o en el aparato que se escriba. Guarda la venta que creó, el día y la hora
 --     reales, la forma de pago, el total, las líneas, quién cobró según la nota, quién la digitó y el encargado que la
 --     aprobó con su PIN. No se modifica ni se borra.
---   * papel_registrar: registra UNA nota. Revisa el interruptor, el PIN del encargado (los intentos fallidos cuentan y el
+--   * papel_registrar: registra UNA nota (cada nota que se niega, con el PIN correcto, queda en la bitácora con su motivo). Revisa el interruptor, el PIN del encargado (los intentos fallidos cuentan y el
 --     bloqueo se respeta), que el día sea anterior a hoy y esté entre los permitidos, que la caja de ese día no siga
 --     abierta, que el número lleve el día (P24 solo vale para el 24), que la nota no esté ya (responde con la venta que
 --     la tiene) y que no se haya digitado ya en Caja con ese número en «Nombre o mesa» (opción A de la guía del 29 de
@@ -301,7 +301,7 @@ grant execute on function public.papel_dia(uuid, text, date) to authenticated;
 -- 7) record one note ----------------------------------------------------------------------------------------------------------
 -- p_nota: {number, day 'YYYY-MM-DD', time 'HH:MM', payment_method cash_crc|card|sinpe, lines [{menu_item_id, price_crc, qty}],
 --          cashier_id (or null), entered_by_id (or null), station, confirm_similar (true once the page showed the look-alikes)}
-create or replace function public.papel_registrar(p_staff_id uuid, p_pin text, p_nota jsonb)
+create or replace function public._papel_registrar(p_staff_id uuid, p_pin text, p_nota jsonb)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare sw public.paper_sales_switch; v record; num text; d date; tm text; s timestamptz; meth text; l jsonb; mi record;
         lines jsonb := '[]'; items jsonb := '[]'; tot bigint := 0; q int; pr int; oid uuid; ex public.paper_notes; same boolean;
@@ -432,6 +432,28 @@ begin
                                'stock_already_counted', sk, 'by_login', auth.uid()));
   return jsonb_build_object('ok', true, 'number', num, 'order_id', oid, 'receipt_no', o.receipt_no, 'day', d, 'time', tm,
                             'total_crc', tot, 'payment_method', meth, 'flags', to_jsonb(o.flags), 'stock_already_counted', sk);
+end $$;
+revoke all on function public._papel_registrar(uuid, text, jsonb) from public, anon, authenticated;
+
+-- the page's call: the note as above; every refusal of a note (after the manager's PIN was right) is written to the log,
+-- so the owner and the accountant see what was tried and why it did not go in (supabase/tools/ventas-papel.sql)
+create or replace function public.papel_registrar(p_staff_id uuid, p_pin text, p_nota jsonb)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare r jsonb; e text;
+begin
+  r := public._papel_registrar(p_staff_id, p_pin, p_nota);
+  e := r ->> 'error';
+  if e is not null and e not in ('no_account', 'switch_off', 'bad_pin', 'locked', 'not_manager', 'inactive', 'unknown_staff') then
+    insert into public.audit_log (action, manager_id, manager_name, target_id, summary, details)
+      values ('papel_rechazada', p_staff_id, (select name from public.staff where id = p_staff_id),
+              coalesce(r ->> 'number', public._papel_numero(p_nota ->> 'number'), left(coalesce(p_nota ->> 'number', ''), 20)),
+              'nota en papel no registrada: ' || e,
+              jsonb_build_object('error', e, 'number', coalesce(r ->> 'number', public._papel_numero(p_nota ->> 'number')),
+                                 'typed', left(coalesce(p_nota ->> 'number', ''), 20), 'day', left(coalesce(p_nota ->> 'day', ''), 10),
+                                 'time', left(coalesce(p_nota ->> 'time', ''), 5), 'payment_method', left(coalesce(p_nota ->> 'payment_method', ''), 10),
+                                 'existing', r -> 'existing', 'similar', r -> 'similar', 'by_login', auth.uid()));
+  end if;
+  return r;
 end $$;
 revoke all on function public.papel_registrar(uuid, text, jsonb) from public, anon;
 grant execute on function public.papel_registrar(uuid, text, jsonb) to authenticated;

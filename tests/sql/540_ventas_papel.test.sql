@@ -233,10 +233,19 @@ select test.eq((select string_agg(kind || ' ' || to_char(at at time zone 'Americ
                'sale ' || :'d1' || ' 15:00 -36, void ' || :'d1' || ' 15:00 36', '9 what it gave back to stock is dated with the sale');
 select test.eq((select count(*)::int from public.audit_log where action = 'papel_anular' and target_id = :'o1'), 1, '9 in the log');
 
+-- every refusal of a note after a right PIN is in the log with its reason; a wrong PIN is not (it is counted on the person)
+select test.eq((select string_agg(details ->> 'error', ' ' order by id) from public.audit_log where action = 'papel_rechazada'),
+               'not_past not_past outside_window number_day_mismatch bad_number bad_time bad_method bad_line no_lines total_mismatch register_open already already already similar similar typed_in_caja already',
+               '9 each note refused after the PIN was right is in the log, in order, with its reason');
+select test.eq((select count(*)::int from public.audit_log where action = 'papel_rechazada' and details ->> 'error' in ('bad_pin', 'locked', 'not_manager', 'switch_off')), 0,
+               '9 a wrong PIN, a lock or the switch off are not written as refused notes');
+select test.eq((select target_id || ' ' || (details #>> '{existing,receipt_no}' is not null) from public.audit_log where action = 'papel_rechazada' and details ->> 'error' = 'typed_in_caja'),
+               'P' || :'n2' || '-002 true', '9 the refusal names the note and the sale that has it');
+
 -- 10) rights ------------------------------------------------------------------------------------------------------------------
 select test.eq((select string_agg(p.proname || ':' || has_function_privilege('anon', p.oid, 'execute') || ':' || has_function_privilege('authenticated', p.oid, 'execute'), ' ' order by p.proname)
                   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like '%papel%'),
-               '_papel_immutable:false:false _papel_numero:false:false _papel_order_brief:false:false _papel_stock_move:false:false _papel_switch_json:false:false _papel_uuid:false:false '
+               '_papel_immutable:false:false _papel_numero:false:false _papel_order_brief:false:false _papel_registrar:false:false _papel_stock_move:false:false _papel_switch_json:false:false _papel_uuid:false:false '
                || 'papel_anular:false:true papel_dia:false:true papel_interruptor:false:true papel_interruptor_estado:false:true papel_registrar:false:true',
                '10 never anon; the page functions for signed-in logins only; the helpers for nobody');
 select test.eq((select string_agg(c.relname || ':' || c.relrowsecurity || ':' || has_table_privilege('authenticated', c.oid, 'select'), ' ' order by c.relname) from pg_class c

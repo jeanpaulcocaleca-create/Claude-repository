@@ -7,7 +7,7 @@
 --
 -- Qué hace
 --   * Quita las 5 funciones que llaman las páginas (papel_interruptor_estado, papel_interruptor, papel_dia,
---     papel_registrar, papel_anular) y 4 internas (_papel_numero, _papel_uuid, _papel_switch_json,
+--     papel_registrar, papel_anular) y 5 internas (_papel_registrar, _papel_numero, _papel_uuid, _papel_switch_json,
 --     _papel_order_brief), y el disparador del inventario de las ventas en papel (stock_moves_zz_papel y su función
 --     _papel_stock_move): desde ese momento un movimiento de inventario nuevo de una venta en papel (por ejemplo, una
 --     devolución) lleva la hora en que ocurre, como el de cualquier otra venta.
@@ -39,6 +39,7 @@ drop function if exists public._papel_stock_move();
 -- 2) las funciones (primero las que llaman las páginas, después las internas) ----------------------------------------------
 drop function if exists public.papel_anular(uuid, text, text, text);
 drop function if exists public.papel_registrar(uuid, text, jsonb);
+drop function if exists public._papel_registrar(uuid, text, jsonb);
 drop function if exists public.papel_dia(uuid, text, date);
 drop function if exists public.papel_interruptor(boolean, date, date, text, date, text);
 drop function if exists public.papel_interruptor_estado();
