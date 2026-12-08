@@ -189,5 +189,5 @@ contador, fecha de su aprobación, dónde consta → «Encender». Debe decir «
 ## 12. Lo que se probó (desarrollo)
 
 Pruebas SQL `540_ventas_papel` (95), `545_reversion_0041` (20), `550_ventas_papel_herramienta` (35) y las de reversión
-anteriores encadenadas; navegador `430_ventas_papel` (4 pruebas: interruptor, PIN, una nota, «ya estaba», caja abierta,
+anteriores encadenadas; navegador `425_ventas_papel` (4 pruebas: interruptor, PIN, una nota, «ya estaba», caja abierta,
 parecida, anular, «Asentar», mes cerrado, Ventas, Reloj) y las que tocan las mismas páginas.
