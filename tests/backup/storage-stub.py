@@ -5,6 +5,8 @@ Serves the files under ROOT/<bucket>/<name> with an ETag (the md5 of the bytes s
 writes every request's path to LOG, one per line, so a test can count downloads. A file in CONTROL changes the answers:
   CONTROL/todo       a number (e.g. 402): every request gets that status and a JSON error, like a restricted project
   CONTROL/sin-etag   (any content) the answers carry no ETag header
+  CONTROL/etag/<bucket>/<name>   the ETag header sent for that file (in quotes), whatever bytes are served
+  CONTROL/lento      a number of seconds every answer waits before it is sent
 A missing file is a 404. Listens on 127.0.0.1 only.
 Usage: storage-stub.py ROOT PORT CONTROL LOG
 """
@@ -13,6 +15,7 @@ import http.server
 import json
 import os
 import sys
+import time
 import urllib.parse
 
 ROOT, PORT, CONTROL, LOG = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
@@ -36,6 +39,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         with open(LOG, 'a', encoding='utf-8') as fh:
             fh.write(urllib.parse.unquote(path) + '\n')
+        slow = os.path.join(CONTROL, 'lento')
+        if os.path.isfile(slow):
+            time.sleep(float(open(slow).read().strip() or '1'))
         forced = os.path.join(CONTROL, 'todo')
         if os.path.isfile(forced):
             code = int(open(forced).read().strip() or '402')
@@ -50,6 +56,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(404, b'{"statusCode":"404","error":"not_found","message":"Object not found"}')
         body = open(full, 'rb').read()
         etag = None if os.path.exists(os.path.join(CONTROL, 'sin-etag')) else '"%s"' % hashlib.md5(body).hexdigest()
+        fixed = os.path.join(CONTROL, 'etag', *rel.split('/'))
+        if os.path.isfile(fixed):
+            etag = '"%s"' % open(fixed).read().strip()
         return self.answer(200, body, 'image/png' if full.endswith('.png') else 'image/jpeg', etag)
 
 

@@ -168,8 +168,8 @@ if [ -d "$PACK/storage" ] && [ -n "$(find "$PACK/storage" -type f | head -1)" ];
   echo "    Esa carpeta NO está cifrada (puede traer facturas de gastos): bórrela cuando haya subido las fotos, y antes de"
   echo "    copiar la carpeta de respaldos a la memoria USB."
 else
-  echo "6/6 Este respaldo no trae fotos del menú: desde el respaldo en dos partes van en los archivos canopy-fotos-…"
-  echo "    (ops/backup/restore-fotos.sh <carpeta con esos archivos> <llave>)."
+  echo "6/6 Este respaldo no trae fotos del menú: desde el respaldo en dos partes van, con las facturas de gastos, en los"
+  echo "    archivos canopy-fotos-… (ops/backup/restore-fotos.sh <carpeta con esos archivos> <llave>)."
 fi
 cat <<'TXT'
 

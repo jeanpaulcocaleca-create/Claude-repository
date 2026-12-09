@@ -24,6 +24,7 @@
 -- Guía: docs/ACTIVACION-RESPALDO-Y-CHAT.md.
 -- =====================================================================================================
 select canopy.migration_begin(43, 'chat_preguntas_guardia');
+set local lock_timeout = '8s';   -- the index waits for the page's inserts at most this long, then the paste stops whole
 
 -- the caps below count by the time of each question
 create index if not exists chat_questions_asked_at_idx on public.chat_questions (asked_at);
@@ -37,9 +38,12 @@ begin
   new.asked_at := now();
   -- one question at a time is counted; one sent in the same instant as another is not kept
   if not pg_try_advisory_xact_lock(hashtext('public.chat_questions total guard')) then return null; end if;
-  select count(*) into n from (select 1 from public.chat_questions where asked_at > now() - interval '1 minute' limit 20) s;
+  -- the windows end at the present moment: a time later than now (written before this migration) counts in none
+  select count(*) into n from (select 1 from public.chat_questions
+                                where asked_at > now() - interval '1 minute' and asked_at <= clock_timestamp() limit 20) s;
   if n >= 20 then return null; end if;
-  select count(*) into n from (select 1 from public.chat_questions where asked_at > now() - interval '1 hour' limit 200) s;
+  select count(*) into n from (select 1 from public.chat_questions
+                                where asked_at > now() - interval '1 hour' and asked_at <= clock_timestamp() limit 200) s;
   if n >= 200 then return null; end if;
   select count(*) into n from (select 1 from public.chat_questions limit 20000) s;
   if n >= 20000 then return null; end if;

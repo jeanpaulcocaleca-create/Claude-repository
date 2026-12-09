@@ -1,8 +1,9 @@
 # Respaldo en dos partes y guardia del chat de la portada (D-0XX) · E-55 y la guardia del chat
 
-**Estado (8 de diciembre de 2026):** construido y probado en copias locales; **nada instalado, aplicado ni publicado**.
-Son dos piezas del plan del corte de noviembre (`docs/INCIDENTE-2026-11-29-PLAN.md`, «En paralelo, sin publicar el
-sitio»), independientes entre sí: puede hacer una sin la otra.
+**Estado (9 de diciembre de 2026, después de la revisión):** construido y probado en copias locales; **nada
+instalado, aplicado ni publicado**. Son dos piezas del plan del corte de noviembre
+(`docs/INCIDENTE-2026-11-29-PLAN.md`, «En paralelo, sin publicar el sitio»), independientes entre sí: puede hacer una
+sin la otra.
 
 | Pieza | Qué cambia | Dónde lo hace usted | Necesita publicar el sitio |
 |---|---|---|---|
@@ -31,10 +32,13 @@ Desde esta versión:
   el paso: …», una fila «falló» si la base contesta, y la corrida en rojo. La fila buena se anota solo cuando GitHub
   ya guardó el archivo cifrado.
 - **«Respaldo de fotos» (1:47 a. m.) copia las fotos aparte**: lee la lista por la base, baja solo las nuevas o
-  cambiadas (y cada 7 días una copia fresca de cada una), comprueba cada una (respuesta 200, tamaño y huella), las
+  cambiadas (y cada 7 días una copia fresca de cada una), comprueba cada una (respuesta 200, tamaño, huella y md5), las
   cifra en `canopy-fotos-….tar.age` y dice «fotos: completas (M de M)», «incompletas (N de M)» u «omitidas». Nunca
-  «completas» si falta una. Si no son completas, esa corrida queda en rojo y GitHub le escribe; la de la base no cambia.
-  Las facturas de gastos (cuando existan las llaves S3, E-17) van también aquí.
+  «completas» si falta una, ni la noche en que desaparecen de Storage muchas fotos de golpe. Si no son completas, esa
+  corrida queda en rojo y GitHub le escribe; la de la base no cambia. Las facturas de gastos (cuando existan las llaves
+  S3, E-17) van también aquí, cada una con su suma en la lista de la copia.
+- `ops/backup/restore-fotos.sh` devuelve las fotos y las facturas comprobadas, también de otra fecha (`--hasta`), y si
+  el archivo más nuevo está dañado usa el anterior y lo dice.
 - Bajar las fotos ya no cuesta 34 MB cada noche (unos 1,04 GB al mes): cuesta lo nuevo, más una copia fresca de todas
   por semana (unos 150 MB al mes con las fotos de hoy; menos cuando la versión 2 las reduzca).
 - La fila de cada noche lleva en su segunda línea el último estado de las fotos, en una forma fija que la tarjeta de
@@ -97,7 +101,11 @@ Si algo sale distinto:
   anota sus huellas de otra forma que la probada aquí; no es un problema de las fotos. Copie la línea en el chat: se
   ajusta la comprobación (nunca se dirá «completas» de más mientras tanto).
 - `fotos: sin dato (…)` en la fila de «Respaldo nocturno»: todavía no corrió «Respaldo de fotos», o GitHub no le guardó
-  su estado. Corra «Respaldo de fotos» y luego «Respaldo nocturno».
+  su estado, o el último tiene más de 36 horas («el último estado tiene más de 36 horas: …»: «Respaldo de fotos» dejó
+  de correr o de terminar). Corra «Respaldo de fotos» y luego «Respaldo nocturno».
+- `fotos: incompletas (…; faltan …: ya no está en Storage)`: esa noche desaparecieron de Storage muchas fotos de la
+  copia anterior (3 o más y una de cada cinco o más). Si fue a propósito, no haga nada (la noche siguiente vuelve a
+  verde). Si no: `docs/RESPALDOS.md`, «Fotos de otra fecha».
 - `ERROR en el paso: …` en «Respaldo nocturno»: la línea dice qué paso y por qué; si es `guardar la copia cifrada`,
   GitHub no guardó el archivo (por ejemplo, el espacio de 500 MB para archivos lleno: Settings → Billing). Copie la
   línea en el chat.
@@ -114,7 +122,17 @@ Si algo sale distinto:
   anterior, con su hora. La copia de la base no espera a las fotos.
 - **Si se pierde la caché** (GitHub la borra tras 7 días sin uso, o alguien la borra en Actions → Caches), la copia de
   fotos siguiente baja todas otra vez. Es seguro; solo más tráfico esa noche.
-- **Un depósito de fotos vacío** se anota «completas (0 de 0; depósito vacío)», con un aviso en el resumen.
+- **Un depósito de fotos vacío** desde el principio se anota «completas (0 de 0; depósito vacío)», con un aviso. Si la
+  copia anterior tenía fotos, esa noche es «incompletas (0 de M; …: ya no está en Storage)», en rojo, una sola noche.
+- **Las descargas se detienen a los 20 minutos** (las que falten: «no se intentó: tiempo agotado», en rojo; se piden la
+  noche siguiente). Con 37 fotos tarda segundos; solo importa si Storage contesta muy lento.
+- **La comprobación por md5**: cuando la huella que Storage anota es un md5 (la forma normal de una foto subida de una
+  vez), el contenido bajado debe tener ese md5. Si Storage anotara otra cosa con esa forma, todas saldrían «el
+  contenido no coincide con su ETag»: un «incompletas» de más, nunca un «completas» de más.
+- **Su computadora** (opcional): el script nuevo de sincronización cuenta solo los respaldos de la base en «Más nuevo»
+  y pone los archivos de fotos en su propia línea. Para tenerlo, vuelva a correr el instalador (`docs/RESPALDOS.md`,
+  paso 4.4); en Windows además busca en las subcarpetas año/mes que deja `rclone` (sin eso, con `REMOTE`, no
+  archivaba ningún respaldo). No se probó en Windows.
 - **Las facturas de gastos** pasan del trabajo de la base al de las fotos (hoy no se copian: faltan las llaves S3, E-17).
 - **Una falla pasajera de la base** ahora deja siempre la línea «ERROR en el paso», una fila «falló» y la corrida roja
   (antes, a veces, solo la corrida roja). Es lo que se quería: la tarjeta lo cuenta.
@@ -161,6 +179,7 @@ solicitudes llegan.
 2. «Respaldo inmediato» en verde (Actions → Respaldo nocturno → Run workflow).
 3. Solo lectura, en el SQL Editor: `select count(*) from public.chat_questions;`. Debe ser menor que 20 000 (si no, no
    se guardaría ninguna pregunta nueva: avíselo antes de aplicar).
+4. Solo lectura: `supabase/tools/production-snapshot.sql`; guarde el resultado para compararlo en B.3.
 
 ### B.2 Aplicar
 
@@ -174,7 +193,11 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
 2. Solo lectura:
    `select tgname from pg_trigger where tgrelid = 'public.chat_questions'::regclass and not tgisinternal order by 1;`
    Debe mostrar `chat_questions_guard` y `chat_questions_guard_total`.
-3. En un teléfono, abra la portada, pregúntele algo a la Guía: contesta como siempre.
+3. `supabase/tools/production-snapshot.sql` (solo lectura), comparado con el que guardó antes: `0043` = 1 en
+   `functions_by_version`, `functions_total` uno más, `functions_changed` y `functions_unknown` vacíos,
+   `triggers_differ` = `{}`, `chat_questions_asked_at_idx` en `indexes` → `chat_questions`; lo demás igual (en
+   `data_fingerprint` solo puede cambiar `chat_questions`, si alguien preguntó algo entretanto).
+4. En un teléfono, abra la portada, pregúntele algo a la Guía: contesta como siempre.
 
 ### B.4 Riesgos
 
@@ -200,3 +223,6 @@ publicar nada.
 3. Si una copia de fotos incompleta debe escribirle cada noche (hoy: sí, la corrida queda en rojo).
 4. Dónde vive una copia fuera de GitHub (almacenamiento externo E-17/E-12, o su computadora).
 5. Qué hacer con el registro de preguntas cuando se acerque a 20 000.
+6. Si su computadora debe retirar los archivos de fotos viejos (hoy los guarda todos: unos 150 MB por mes).
+7. Si desaparecen fotos de Storage de a poco (menos de una de cada cinco por noche), hoy solo queda un aviso en el
+   resumen: si prefiere rojo también en ese caso, avíselo.

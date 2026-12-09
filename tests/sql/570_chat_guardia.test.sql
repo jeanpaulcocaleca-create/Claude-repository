@@ -100,5 +100,20 @@ select test.ok(not has_table_privilege('anon', 'public.chat_questions', 'select'
 select test.eq((select string_agg(policyname || ':' || cmd, ' ' order by policyname) from pg_policies where tablename = 'chat_questions' and 'anon' = any (roles)),
                'visitors can ask:INSERT', '7 the only rule for visitors is to ask');
 
+-- 8) questions with a time later than now (from before 0043, when the page's time was kept) count in neither window ---------
+delete from public.chat_questions;
+select test.seed570(200, interval '-70 years');
+select test.login('anon'); set role anon;
+insert into public.chat_questions (message, session) values ('después de las de hora futura', 'futuro-1');
+reset role;
+select test.eq((select count(*)::int from public.chat_questions where session = 'futuro-1'), 1, '8 a question is kept although 200 rows carry a later time');
+select test.eq((select count(*)::int from public.chat_questions where asked_at > now()), 200, '8 those rows stay as they are');
+-- ...and the minute's cap still counts the questions of the present
+select test.seed570(19, interval '20 seconds');
+select test.login('anon'); set role anon;
+insert into public.chat_questions (message, session) values ('la vigésima primera del minuto', 'futuro-2');
+reset role;
+select test.eq((select count(*)::int from public.chat_questions where session = 'futuro-2'), 0, '8 the 21st of the minute is still not kept');
+
 select test.done();
 rollback;

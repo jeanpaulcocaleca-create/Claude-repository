@@ -11,6 +11,11 @@
 #     «completas» si falta una. No escribe nada en la base: el estado queda en la caché de GitHub de este repositorio y
 #     "Respaldo nocturno" lo lleva en su fila (la tarjeta de Inicio lo leerá desde la versión 4).
 #   * Incompletas u omitidas: la corrida queda en ROJO (GitHub le envía un correo). La copia de la base no depende de esta.
+#   * La noche en que desaparecen de Storage muchas fotos de la copia anterior (3 o más y una de cada cinco o más, o
+#     todas) tampoco es «completas»: dice «incompletas (…; faltan N: ya no está en Storage)» y esa copia las guarda con
+#     su versión anterior.
+#   * Las descargas se detienen a los 20 minutos (las que falten: «no se intentó: tiempo agotado»), para que el estado se
+#     escriba siempre antes de los 30 minutos del trabajo.
 # Usa los mismos secretos y la variable SUPABASE_URL de "Respaldo nocturno"; no pide nada nuevo. Variable opcional
 # (pestaña Variables): FOTOS_RENOVAR_DIAS, de 0 (todas cada noche, como antes) a 13.
 # Las facturas de gastos (depósito privado, E-17) se copian aquí cuando existan las llaves S3 (STORAGE_S3_KEY_ID,

@@ -116,6 +116,8 @@ jobs:
           BACKUP_PART: anotar
           BACKUP_ANOTAR_DESPUES: ${{ runner.temp }}/anotar.json
           COPIA_GUARDADA: ${{ steps.artefacto.outcome }}
+          # the photo line of a failed row, when the database copy's result cannot be read
+          FOTOS_ESTADO: .fotos-estado/estado.txt
         run: |
           set -o pipefail
           export SUPABASE_URL="${SUPABASE_URL%/}"

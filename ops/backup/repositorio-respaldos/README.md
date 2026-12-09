@@ -10,8 +10,9 @@ Contenido (copiado de `ops/backup/` del repositorio de desarrollo; actualícelo 
   botón "Run workflow". Ya no copia las fotos: una foto rechazada no deja la noche sin copia de la base.
 - `.github/workflows/respaldo-fotos.yml`: «Respaldo de fotos», las **fotos del menú** (y las facturas de gastos cuando
   existan las llaves S3) todas las noches (01:47) y con el botón. Baja solo las fotos nuevas o cambiadas, y cada 7 días
-  cada una de nuevo. Dice «fotos: completas», «incompletas (N de M)» u «omitidas»; nunca «completas» si falta una. Si
-  no son completas, la corrida queda en rojo; la de la base no cambia.
+  cada una de nuevo. Dice «fotos: completas», «incompletas (N de M)» u «omitidas»; nunca «completas» si falta una, ni
+  la noche en que desaparecen de Storage muchas fotos de golpe («ya no está en Storage»). Si no son completas, la
+  corrida queda en rojo; la de la base no cambia.
 - `.github/workflows/comprobar-conexion.yml`: "Comprobar la conexión (sin respaldo)": revisa los secretos sin
   mostrarlos y entra como `canopy_backup` para mirar sus permisos; no copia nada. Úselo después de cambiar
   `CANOPY_DB_URL`.
@@ -35,5 +36,5 @@ Cada corrida deja un **resumen** con lo verificado:
 - «Respaldo nocturno»: `restauración verificada: …`, `base: verificada (…)`, la línea `fotos: …` que lleva la fila y
   `anotado: base: verificada …`. La copia cifrada está abajo, en **Artifacts** (`respaldo-cifrado`, 14 días).
 - «Respaldo de fotos»: `fotos: completas (… de …; …)` (o `incompletas`, u `omitidas`) y `listo: canopy-fotos-….tar.age`.
-  La copia cifrada está en **Artifacts** (`fotos-cifradas`, 14 días). Las fotos se recuperan en la computadora con
-  `ops/backup/restore-fotos.sh` y la llave.
+  La copia cifrada está en **Artifacts** (`fotos-cifradas`, 14 días). Las fotos y las facturas se recuperan en la
+  computadora con `ops/backup/restore-fotos.sh` y la llave (también de otra fecha, con `--hasta AAAA-MM-DD`).

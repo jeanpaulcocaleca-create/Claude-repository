@@ -55,7 +55,7 @@ known_fn(fn, h, ver) as (values
   ('public._books_allowed()', '6d8daad1dfd0', '0017'),
   ('public._books_allowed()', 'dbdab2600c4c', '0025'),
   ('public._chat_questions_guard()', '5166dc9570a1', '0028'),
-  ('public._chat_questions_total_guard()', '17d2389563a5', '0043'),
+  ('public._chat_questions_total_guard()', '79327dbf8835', '0043'),
   ('public._discount_answer(r discount_approvals)', '5aa5bb8e63cc', '0038'),
   ('public._discount_bill_problem(p_order_id uuid, p_subtotal integer, p_expect integer, p_lock boolean)', 'f2af3a057bfe', '0038'),
   ('public._discount_clean(p_raw text)', '4985e02e61e6', '0038'),

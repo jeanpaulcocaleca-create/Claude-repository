@@ -568,7 +568,7 @@ asked() { wc -l < "$L5" | tr -d ' '; }
 rows() { psql -X -At -d canopy_prodsim${SFX} -c "select count(*) from canopy.backup_runs"; }
 last_row() { psql -X -At -d canopy_prodsim${SFX} -c "select status || '/' || restore_test from canopy.backup_runs order by id desc limit 1"; }
 last_detail() { psql -X -At -d canopy_prodsim${SFX} -c "select detail from canopy.backup_runs order by id desc limit 1"; }
-newest_photo_file() { find "$O5" -name 'canopy-fotos-*.tar.age' | sort | tail -1; }
+newest_photo_file() { find "$O5" -name 'canopy-fotos-*.tar.age' | awk -F/ '{ print $NF "\t" $0 }' | LC_ALL=C sort | tail -1 | cut -f2; }   # by name
 manifest_of() { age -d -i "$T/owner.key" "$1" | tar -xOf - --wildcards '*/manifest.json'; }
 r0="$(rows)"
 
@@ -656,7 +656,7 @@ if bash "$ROOT/ops/backup/restore-fotos.sh" "$O5" "$T/owner.key" "$T/photos5b" >
   cat "$T/restore-fotos5b.log"; echo "  FAIL  5f a restore without a file of the chain said it was complete"; exit 1; fi
 grep -q "FALTA el archivo $(basename "$FC") en la carpeta" "$T/restore-fotos5b.log" && grep -q '^FALTAN 1 de 4 fotos' "$T/restore-fotos5b.log" \
   || { cat "$T/restore-fotos5b.log"; echo "  FAIL  5f the missing file of the chain is not named"; exit 1; }
-mv "$T/aside/"* "$O5/"
+mv "$T/aside/"* "$(dirname "$FC")/"
 # ...a newest file made without the previous state (the cache lost): the photo it missed is found in an older file
 if fotos f2 FOTOS_ESTADO_NUEVO="$T/st-f2"; then cat "$T/f-f2.log"; echo "  FAIL  5f a copy with a photo missing ended green"; exit 1; fi
 bash "$ROOT/ops/backup/restore-fotos.sh" "$O5" "$T/owner.key" "$T/photos5c" > "$T/restore-fotos5c.log" 2>&1 \
@@ -680,6 +680,13 @@ if fotos g2 FOTOS_ESTADO_DIR="$T/st-c" FOTOS_ESTADO_NUEVO="$T/st-g2" FOTOS_RENOV
 grep -q 'aviso: falta menu-photos/desayunos/gallo-pinto.jpg (el contenido no coincide con su ETag)' "$T/f-g2.log" \
   || { cat "$T/f-g2.log"; echo "  FAIL  5g other bytes of the same size without an ETag header counted as copied"; exit 1; }
 rm -f "$C5/sin-etag"
+# ...and the same other bytes while the answer's ETag header is exactly the one Storage recorded: the md5 still decides
+mkdir -p "$C5/etag/menu-photos/desayunos"
+printf '%s' 'gallo pinto con huevo' | md5sum | cut -d' ' -f1 > "$C5/etag/menu-photos/desayunos/gallo-pinto.jpg"
+if fotos g2b FOTOS_ESTADO_DIR="$T/st-c" FOTOS_ESTADO_NUEVO="$T/st-g2b" FOTOS_RENOVAR_DIAS=0; then cat "$T/f-g2b.log"; echo "  FAIL  5g wrong bytes under the recorded ETag ended green"; exit 1; fi
+grep -q 'aviso: falta menu-photos/desayunos/gallo-pinto.jpg (el contenido no coincide con su ETag)' "$T/f-g2b.log" \
+  || { cat "$T/f-g2b.log"; echo "  FAIL  5g other bytes of the same size under the recorded ETag header counted as copied"; exit 1; }
+rm -rf "$C5/etag"
 put_photo desayunos/gallo-pinto.jpg 'gallo pinto con huevo'; put_photo postres/tres-leches.jpg 'tres leches de coco'; put_photo cafe/capuchino.png 'capuchino'
 # ...the database part passes on only a state line of the documented form: a «completas» with a photo missing, a line
 #    without its time, a state that is not there, each becomes «fotos: sin dato»
@@ -756,9 +763,140 @@ if CANOPY_DB_URL="$DBURL" BACKUP_PART=anotar BACKUP_ANOTAR_DESPUES="$T/anotar-k2
 grep -q 'ERROR en el paso: guardar la copia cifrada: GitHub no guardó el archivo de esta corrida (failure)' "$T/a-k2.log" && [ "$(last_row)" = failed/passed ] \
   || { cat "$T/a-k2.log"; echo "  FAIL  5k a copy GitHub did not keep is not a failed row"; exit 1; }
 if CANOPY_DB_URL="$DBURL" BACKUP_PART=anotar BACKUP_ANOTAR_DESPUES="$T/no-existe.json" COPIA_GUARDADA=success BACKUP_SOURCE=cloud \
-     bash "$ROOT/ops/backup/backup.sh" > "$T/a-k3.log" 2>&1; then cat "$T/a-k3.log"; echo "  FAIL  5k recording without a result ended green"; exit 1; fi
+     FOTOS_ESTADO="$T/st-c/estado.txt" bash "$ROOT/ops/backup/backup.sh" > "$T/a-k3.log" 2>&1; then cat "$T/a-k3.log"; echo "  FAIL  5k recording without a result ended green"; exit 1; fi
+# (its failed row carries the photo line like every row, and names no file: the database copy's is unknown)
 grep -q 'ERROR en el paso: anotar el resultado: no llegó el resultado de la copia de la base' "$T/a-k3.log" && [ "$(last_row)" = failed/skipped ] \
-  || { cat "$T/a-k3.log"; echo "  FAIL  5k recording without a result is not loud"; exit 1; }
+  && [ "$(last_detail | sed -n 2p)" = "$(cat "$T/st-c/estado.txt")" ] \
+  && [ "$(psql -X -At -d canopy_prodsim${SFX} -c "select coalesce(file_name, '') from canopy.backup_runs order by id desc limit 1")" = "" ] \
+  || { cat "$T/a-k3.log"; last_detail; echo "  FAIL  5k recording without a result is not loud, or its row lacks the photo line"; exit 1; }
+# 5l) the final record refused (EXECUTE on canopy.backup_report taken from the account): a copy that cannot be recorded is
+#     a red run with the ERROR line, never a green run without a row; immediate, and deferred through BACKUP_PART=anotar
+REPORT_FN="canopy.backup_report(text, text, timestamptz, bigint, text, text, jsonb, text)"
+psql -X -q -d canopy_prodsim${SFX} -v ON_ERROR_STOP=1 -c "revoke execute on function $REPORT_FN from canopy_backup"
+regrant() { psql -X -q -d canopy_prodsim${SFX} -v ON_ERROR_STOP=1 -c "grant execute on function $REPORT_FN to canopy_backup"; }
+r5="$(rows)"
+if base l RESTORE_TEST_URL= FOTOS_ESTADO="$T/st-c/estado.txt"; then regrant; cat "$T/b-l.log"; echo "  FAIL  5l a copy whose record was refused ended green"; exit 1; fi
+grep -q 'ERROR en el paso: anotar el resultado$' "$T/b-l.log" && grep -q 'no se pudo anotar el resultado en la base' "$T/b-l.log" && [ "$(rows)" = "$r5" ] \
+  || { regrant; cat "$T/b-l.log"; echo "  FAIL  5l a refused record is not loud"; exit 1; }
+base l2 RESTORE_TEST_URL= BACKUP_ANOTAR_DESPUES="$T/anotar-l2.json" || { regrant; cat "$T/b-l2.log"; echo "  FAIL  5l deferred run"; exit 1; }
+if CANOPY_DB_URL="$DBURL" BACKUP_PART=anotar BACKUP_ANOTAR_DESPUES="$T/anotar-l2.json" COPIA_GUARDADA=success BACKUP_SOURCE=cloud \
+     bash "$ROOT/ops/backup/backup.sh" > "$T/a-l2.log" 2>&1; then regrant; cat "$T/a-l2.log"; echo "  FAIL  5l a deferred record that was refused ended green"; exit 1; fi
+regrant
+grep -q 'ERROR en el paso: anotar el resultado en la base$' "$T/a-l2.log" && [ "$(rows)" = "$r5" ] \
+  || { cat "$T/a-l2.log"; echo "  FAIL  5l a refused deferred record is not loud"; exit 1; }
+
+# 5m) a photo state older than 36 hours (the photo job stopped, or stopped before writing it) or dated after the run is
+#     never passed on as current: the row says «sin dato» with what the old state said
+OLD_TS="$(date -u -d '-3 days' +%Y-%m-%dT%H:%M:%SZ)"
+printf 'fotos: completas (4 de 4; 0 nuevas, 4 ya copiadas) · %s\nfacturas: copiadas (2) · %s\n' "$OLD_TS" "$OLD_TS" > "$T/estado-viejo.txt"
+base m FOTOS_ESTADO="$T/estado-viejo.txt" RESTORE_TEST_URL= \
+  && [ "$(last_detail | sed -n 2p)" = "fotos: sin dato (el último estado tiene más de 36 horas: completas, del $OLD_TS)" ] && [ "$(last_detail | wc -l)" = 2 ] \
+  && grep -qE 'aviso: el estado de la copia de fotos tiene 7[0-9] horas' "$T/b-m.log" \
+  || { cat "$T/b-m.log"; last_detail; echo "  FAIL  5m a three-day-old photo state was passed on as current"; exit 1; }
+printf 'fotos: completas (4 de 4; 0 nuevas, 4 ya copiadas) · 2099-01-01T00:00:00Z\n' > "$T/estado-futuro.txt"
+base m2 FOTOS_ESTADO="$T/estado-futuro.txt" RESTORE_TEST_URL= \
+  && [ "$(last_detail | sed -n 2p)" = "fotos: sin dato (la hora del estado de la copia de fotos es posterior a esta corrida)" ] \
+  || { cat "$T/b-m2.log"; last_detail; echo "  FAIL  5m a photo state dated after the run was passed on"; exit 1; }
+
+# 5n) the private files (expense receipts, copied with Storage's S3 keys: rclone here is a stand-in) are listed in the
+#     manifest with their sha256 and restored and checked by restore-fotos.sh; a night they are not copied keeps the
+#     previous copy's list (they stay restorable), and a failed copy is red
+mkdir -p "$T/fakercl"
+cat > "$T/fakercl/rclone" <<'SH'
+#!/usr/bin/env bash
+# test stand-in for «rclone copy supastore:<bucket> <folder>»: two receipts, or a failure when FAKE_RCLONE_FALLA is set
+[ "$1" = copy ] || exit 2
+[ -z "${FAKE_RCLONE_FALLA:-}" ] || { mkdir -p "$3/2026/12" && printf 'a medias' > "$3/2026/12/f1.pdf"; exit 1; }
+mkdir -p "$3/2026/12" && printf 'factura uno' > "$3/2026/12/f1.pdf" && printf 'factura dos' > "$3/2026/12/f2.pdf"
+SH
+chmod +x "$T/fakercl/rclone"
+S3KEYS=(PATH="$T/fakercl:$PATH" STORAGE_S3_KEY_ID=test-only STORAGE_S3_SECRET=test-only STORAGE_S3_ENDPOINT=http://127.0.0.1:1)
+fotos n "${S3KEYS[@]}" FOTOS_ESTADO_DIR="$T/st-c" FOTOS_ESTADO_NUEVO="$T/st-n" \
+  && grep -qE '^facturas: copiadas \(2\) · ' "$T/st-n/estado.txt" && grep -q '^fotos: completas (4 de 4; ' "$T/st-n/estado.txt" \
+  || { cat "$T/f-n.log"; echo "  FAIL  5n the photo copy with two receipts"; exit 1; }
+FN="$(newest_photo_file)"
+manifest_of "$FN" | python3 -I -c '
+import hashlib, json, sys
+m = json.load(sys.stdin); p = m["privados"]
+assert [(e["bucket"], e["nombre"]) for e in p] == [("expense-receipts", "2026/12/f1.pdf"), ("expense-receipts", "2026/12/f2.pdf")], p
+assert p[0]["sha256"] == hashlib.sha256(b"factura uno").hexdigest() and all(e["archivo"] == m["archivo"] for e in p), p' \
+  || { echo "  FAIL  5n the receipts are not in the manifest with their sha256"; exit 1; }
+restore_n() {  # label → restore-fotos.sh on the photo folder; both receipts must come back, checked
+  bash "$ROOT/ops/backup/restore-fotos.sh" "$O5" "$T/recovery.key" "$T/photos5$1" > "$T/restore-fotos5$1.log" 2>&1 \
+    && grep -qE '^OK: 4 de 4 fotos restauradas y comprobadas \(copia del .*; además 2 facturas restauradas y comprobadas\)$' "$T/restore-fotos5$1.log" \
+    && [ "$(cat "$T/photos5$1/expense-receipts/2026/12/f1.pdf")" = 'factura uno' ] && [ "$(cat "$T/photos5$1/expense-receipts/2026/12/f2.pdf")" = 'factura dos' ] \
+    || { cat "$T/restore-fotos5$1.log"; echo "  FAIL  5n the receipts were not restored and checked ($1)"; exit 1; }
+}
+restore_n n
+# ...a night without the keys keeps the previous copy's receipts in the list (in the older file)
+fotos n2 FOTOS_ESTADO_DIR="$T/st-n" FOTOS_ESTADO_NUEVO="$T/st-n2" && grep -q 'aviso: 2 facturas de una copia anterior siguen en la lista' "$T/f-n2.log" \
+  || { cat "$T/f-n2.log"; echo "  FAIL  5n a night without the keys dropped the receipts from the list"; exit 1; }
+restore_n n2
+# ...a failed copy of the receipts: red, half a bucket never packed, the previous ones kept
+if fotos n3 "${S3KEYS[@]}" FAKE_RCLONE_FALLA=1 FOTOS_ESTADO_DIR="$T/st-n2" FOTOS_ESTADO_NUEVO="$T/st-n3"; then cat "$T/f-n3.log"; echo "  FAIL  5n a failed copy of the receipts ended green"; exit 1; fi
+grep -qE '^facturas: no se copiaron \(falló la copia por S3\) · ' "$T/st-n3/estado.txt" \
+  && age -d -i "$T/owner.key" "$(newest_photo_file)" | tar -tf - > "$T/fn3.txt" && ! grep -q 'expense-receipts' "$T/fn3.txt" \
+  || { cat "$T/f-n3.log"; echo "  FAIL  5n a failed copy of the receipts is not said, or half of it was packed"; exit 1; }
+restore_n n3
+
+# 5o) the downloads stop after FOTOS_SEGUNDOS_MAX: the rest are «no se intentó: tiempo agotado», the state is written
+#     and the run is red (never a job stopped by GitHub with no state at all)
+echo 2 > "$C5/lento"; a0="$(asked)"
+if fotos o FOTOS_ESTADO_DIR="$T/st-c" FOTOS_ESTADO_NUEVO="$T/st-o" FOTOS_RENOVAR_DIAS=0 FOTOS_SEGUNDOS_MAX=3 UPLOAD_DIR="$T/fotos5o"; then
+  rm -f "$C5/lento"; cat "$T/f-o.log"; echo "  FAIL  5o a copy that ran out of time ended green"; exit 1; fi
+rm -f "$C5/lento"
+grep -qE '^fotos: incompletas \([12] de 4; faltan [23]: no se intentó: tiempo agotado\) · ' "$T/st-o/estado.txt" \
+  && grep -q 'aviso: las descargas se detuvieron a los 3 segundos' "$T/f-o.log" && [ "$(asked)" -le "$((a0 + 2))" ] \
+  || { cat "$T/f-o.log" "$T/st-o/estado.txt"; echo "  FAIL  5o the time limit: not «tiempo agotado», or more than two downloads asked"; exit 1; }
+
+# 5p) most of the photos disappear from Storage at once: never «completas» (red); that night's copy keeps each one with its
+#     previous copy, so restoring it brings them back; the next night the copy follows Storage. restore-fotos.sh --archivo
+#     restores an earlier night; an emptied bucket is red too; a damaged newest file is named and the previous one used
+psql -X -q -d canopy_prodsim${SFX} -v ON_ERROR_STOP=1 -c "delete from storage.objects where bucket_id = 'menu-photos' and name <> 'cafe/latte.png'"
+a0="$(asked)"
+if fotos p FOTOS_ESTADO_DIR="$T/st-n3" FOTOS_ESTADO_NUEVO="$T/st-p"; then cat "$T/f-p.log"; echo "  FAIL  5p three of four photos gone ended green"; exit 1; fi
+grep -qE '^fotos: incompletas \(1 de 4; faltan 3: ya no está en Storage\) · ' "$T/st-p/estado.txt" \
+  && grep -q 'aviso: desaparecieron de Storage 3 de las 4 fotos de la copia anterior' "$T/f-p.log" && [ "$(asked)" = "$a0" ] \
+  || { cat "$T/f-p.log"; echo "  FAIL  5p the photos gone from Storage are not «incompletas», or not said"; exit 1; }
+FP="$(newest_photo_file)"
+bash "$ROOT/ops/backup/restore-fotos.sh" "$O5" "$T/owner.key" "$T/photos5p" > "$T/restore-fotos5p.log" 2>&1 \
+  && grep -qE '^OK: 4 de 4 fotos restauradas y comprobadas \(copia del .*; 3 en su versión anterior; además 2 facturas' "$T/restore-fotos5p.log" \
+  && grep -q '3 de esas fotos ya no estaban en Storage esa noche' "$T/restore-fotos5p.log" \
+  && [ "$(cat "$T/photos5p/menu-photos/desayunos/gallo-pinto.jpg")" = 'gallo pinto con huevo' ] \
+  || { cat "$T/restore-fotos5p.log"; echo "  FAIL  5p the night the photos disappeared does not restore them"; exit 1; }
+# ...the next night the copy follows Storage (green), and --archivo brings back the night before
+fotos p2 FOTOS_ESTADO_DIR="$T/st-p" FOTOS_ESTADO_NUEVO="$T/st-p2" && grep -qE '^fotos: completas \(1 de 1; 0 nuevas, 1 ya copiadas\) · ' "$T/st-p2/estado.txt" \
+  || { cat "$T/f-p2.log"; echo "  FAIL  5p the night after"; exit 1; }
+bash "$ROOT/ops/backup/restore-fotos.sh" "$O5" "$T/owner.key" "$T/photos5p2" > "$T/restore-fotos5p2.log" 2>&1 \
+  && grep -qE '^OK: 1 de 1 fotos restauradas' "$T/restore-fotos5p2.log" \
+  || { cat "$T/restore-fotos5p2.log"; echo "  FAIL  5p the newest copy after the deletion"; exit 1; }
+bash "$ROOT/ops/backup/restore-fotos.sh" --archivo "$(basename "$FN")" "$O5" "$T/owner.key" "$T/photos5p3" > "$T/restore-fotos5p3.log" 2>&1 \
+  && grep -qE '^OK: 4 de 4 fotos restauradas y comprobadas \(copia del ' "$T/restore-fotos5p3.log" && [ -f "$T/photos5p3/menu-photos/postres/tres-leches.jpg" ] \
+  || { cat "$T/restore-fotos5p3.log"; echo "  FAIL  5p --archivo did not restore that night's copy"; exit 1; }
+TODAY="$(date -u +%Y-%m-%d)"
+bash "$ROOT/ops/backup/restore-fotos.sh" --hasta "$TODAY" "$O5" "$T/owner.key" "$T/photos5p4" > "$T/restore-fotos5p4.log" 2>&1 \
+  && grep -qE '^OK: 1 de 1 fotos restauradas' "$T/restore-fotos5p4.log" \
+  || { cat "$T/restore-fotos5p4.log"; echo "  FAIL  5p --hasta today is not the newest copy"; exit 1; }
+if bash "$ROOT/ops/backup/restore-fotos.sh" --hasta 2026-01-01 "$O5" "$T/owner.key" "$T/photos5p5" > "$T/restore-fotos5p5.log" 2>&1 \
+   || ! grep -q 'hecho el 2026-01-01 o antes' "$T/restore-fotos5p5.log"; then
+  cat "$T/restore-fotos5p5.log"; echo "  FAIL  5p --hasta a day before every copy restored something"; exit 1; fi
+# ...an emptied bucket after a copy with photos: red, never «completas (0 de 0)»
+psql -X -q -d canopy_prodsim${SFX} -v ON_ERROR_STOP=1 -c "delete from storage.objects where bucket_id = 'menu-photos'"
+if fotos p3 FOTOS_ESTADO_DIR="$T/st-p2" FOTOS_ESTADO_NUEVO="$T/st-p3"; then cat "$T/f-p3.log"; echo "  FAIL  5p an emptied bucket ended green"; exit 1; fi
+grep -qE '^fotos: incompletas \(0 de 1; faltan 1: ya no está en Storage\) · ' "$T/st-p3/estado.txt" \
+  || { cat "$T/f-p3.log"; echo "  FAIL  5p an emptied bucket is not «incompletas»"; exit 1; }
+# ...a damaged newest file (cut short, no .sha256 beside it: a cancelled upload): named as damaged, not as a wrong key,
+#    and the previous file's copy restored, said as such; a key that opens none of them is named
+cp -r "$O5" "$T/o5-damaged"; NEWEST_D="$(find "$T/o5-damaged" -name 'canopy-fotos-*.tar.age' | awk -F/ '{ print $NF "\t" $0 }' | LC_ALL=C sort | tail -1 | cut -f2)"
+head -c 100 "$NEWEST_D" > "$NEWEST_D.cut"; mv "$NEWEST_D.cut" "$NEWEST_D"; rm -f "$NEWEST_D.sha256"
+bash "$ROOT/ops/backup/restore-fotos.sh" "$T/o5-damaged" "$T/owner.key" "$T/photos5p6" > "$T/restore-fotos5p6.log" 2>&1 \
+  && grep -q "DAÑADO: $(basename "$NEWEST_D") no se pudo descifrar" "$T/restore-fotos5p6.log" && ! grep -q 'Esa llave no abre' "$T/restore-fotos5p6.log" \
+  && grep -qE "^OK: 1 de 1 fotos restauradas y comprobadas \(copia del .*ATENCIÓN: no se pudo usar el archivo más nuevo \($(basename "$NEWEST_D")\)" "$T/restore-fotos5p6.log" \
+  || { cat "$T/restore-fotos5p6.log"; echo "  FAIL  5p a damaged newest file: not named as damaged, or the previous copy not used"; exit 1; }
+age-keygen -o "$T/other.key" 2>/dev/null
+if bash "$ROOT/ops/backup/restore-fotos.sh" "$O5" "$T/other.key" "$T/photos5p7" > "$T/restore-fotos5p7.log" 2>&1 \
+   || ! grep -q 'La llave no abre los archivos de fotos' "$T/restore-fotos5p7.log"; then
+  cat "$T/restore-fotos5p7.log"; echo "  FAIL  5p a key that opens none of the photo files is not named"; exit 1; fi
 kill "$WWW5_PID" 2>/dev/null || true
 
 # 3) owner computer: catch up, verify checksums, status
@@ -766,6 +904,17 @@ CANOPY_CONF=/dev/null SOURCE_DIR="$T/offsite" DEST="$T/computer" bash "$ROOT/ops
   || { cat "$T/computer/ESTADO.txt"; echo "  FAIL  computer sync"; exit 1; }
 grep -q 'Estado: BIEN' "$T/computer/ESTADO.txt" || { cat "$T/computer/ESTADO.txt"; echo "  FAIL  computer status"; exit 1; }
 cmp -s "$F" "$T/computer/archivo/$(basename "$F")" || { echo "  FAIL  computer copy differs"; exit 1; }
+# ...the photo files (canopy-fotos-…) never stand for the newest database copy: they are counted on a line of their own
+mkdir -p "$T/mixed"; cp "$F" "$F.sha256" "$T/mixed/"; find "$O5" -name 'canopy-fotos-*' -exec cp {} "$T/mixed/" \;
+CANOPY_CONF=/dev/null SOURCE_DIR="$T/mixed" DEST="$T/computer2" bash "$ROOT/ops/backup/computer/sincronizar-respaldos.sh" > /dev/null \
+  && grep -q 'Estado: BIEN' "$T/computer2/ESTADO.txt" && grep -qx "Más nuevo: $(basename "$F")" "$T/computer2/ESTADO.txt" \
+  && grep -qx 'Respaldos de la base guardados en esta computadora: 1' "$T/computer2/ESTADO.txt" \
+  && grep -qE '^Archivos de fotos: [1-9][0-9]* \(más nuevo: canopy-fotos-[0-9]{8}-[0-9]{6}Z\.tar\.age\)$' "$T/computer2/ESTADO.txt" \
+  || { cat "$T/computer2/ESTADO.txt"; echo "  FAIL  computer status with photo files"; exit 1; }
+# ...with photo files only, it says no database copy is there yet (no hours read from a photo file's name)
+if CANOPY_CONF=/dev/null SOURCE_DIR="$O5" DEST="$T/computer3" bash "$ROOT/ops/backup/computer/sincronizar-respaldos.sh" > /dev/null 2>&1 \
+   || ! grep -q 'todavía no hay ningún respaldo de la base en esta computadora' "$T/computer3/ESTADO.txt" || grep -q 'horas' "$T/computer3/ESTADO.txt"; then
+  cat "$T/computer3/ESTADO.txt"; echo "  FAIL  computer status with photo files only"; exit 1; fi
 
 # 4) the private-repository copies of the scripts are identical to the reviewed ones
 for f in backup.sh restore-stub.sql; do
@@ -774,4 +923,4 @@ done
 psql -X -q -d postgres -c "drop database if exists canopy_restored${SFX} with (force)" -c "drop database if exists canopy_prodsim${SFX} with (force)" \
   -c "drop database if exists canopy_restored${SFX}0 with (force)" -c "drop database if exists canopy_restored${SFX}0b with (force)" -c "drop database if exists canopy_restored${SFX}0c with (force)" -c "drop database if exists canopy_legacysim${SFX} with (force)" \
   -c "drop database if exists canopy_restored${SFX}_busy with (force)" >/dev/null
-echo "  ok    backup pipeline (two independent parts: the database copy made, restore-tested, encrypted and recorded while every photo is refused with 402; photos incremental by name, size and ETag, «incompletas» for a missing, changed, longer or sizeless photo and never «completas», an empty bucket, «omitidas» with the database refused; every database failure loud, also a query after connecting and after the dump; the row written once the file is stored; the photos restored from their chain of files; before 0000 and after: account self-check (trigger functions too), password tool (refused with nothing changed: a setting that would record it, a pg_tle checker, no account; 64-hex row and login, replaced on a second run, REVISAR statement by statement, a failure carries no password, gives up on a lock before the server would log it) and read-only check, the secrets checked before connecting (the owner's postgres account refused), the connection check, backup, content fingerprints, photos, no logins, encryption, offline-key restore into an en_US-sorting database, a busy backup, computer sync)"
+echo "  ok    backup pipeline (two independent parts: the database copy made, restore-tested, encrypted and recorded while every photo is refused with 402; photos incremental by name, size and ETag, «incompletas» for a missing, changed, longer or sizeless photo, other bytes under the recorded ETag, many photos gone from Storage at once or an emptied bucket, a download time limit, and never «completas»; «omitidas» with the database refused; every database failure loud, also a query after connecting and after the dump and a refused record; the row written once the file is stored, a stale or future photo state never passed on as current; the photos and the expense receipts restored and checked from their chain of files, an earlier night with --archivo/--hasta, a damaged newest file skipped and named, a wrong key named; the computer's status counts database copies only; before 0000 and after: account self-check (trigger functions too), password tool (refused with nothing changed: a setting that would record it, a pg_tle checker, no account; 64-hex row and login, replaced on a second run, REVISAR statement by statement, a failure carries no password, gives up on a lock before the server would log it) and read-only check, the secrets checked before connecting (the owner's postgres account refused), the connection check, backup, content fingerprints, photos, no logins, encryption, offline-key restore into an en_US-sorting database, a busy backup, computer sync)"

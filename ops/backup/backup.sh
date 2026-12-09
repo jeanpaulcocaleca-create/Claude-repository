@@ -12,9 +12,11 @@
 #   BACKUP_PART=fotos · the menu PHOTOS (and the private files), a second, separate, best-effort part:
 #     lists Storage's files through the database (no download for that), downloads only what the previous copy does
 #     not hold (same name, size and ETag, copied less than FOTOS_RENOVAR_DIAS days ago), checks each one (HTTP 200,
-#     size, ETag or md5), packs the new files with a manifest of the whole copy, encrypts, uploads, and writes its
-#     state: «fotos: completas (M de M)», «fotos: incompletas (N de M)» or «fotos: omitidas (motivo)»; never
-#     «completas» while one file is missing. It writes nothing in the database: the next database row carries it.
+#     size, ETag and md5), packs the new files with a manifest of the whole copy (the private files too, each with its
+#     sha256), encrypts, uploads, and writes its state: «fotos: completas (M de M)», «fotos: incompletas (N de M)» or
+#     «fotos: omitidas (motivo)»; never «completas» while one file is missing, nor on the night many of the previous
+#     copy's photos disappear from Storage (the count drops by 3 or more and by a fifth or more, or to none). It writes
+#     nothing in the database: the next database row carries it.
 #   BACKUP_PART=anotar · records a database copy that BACKUP_ANOTAR_DESPUES kept aside, once the workflow has stored
 #     the encrypted file (GitHub keeps a run's file only after this script ends): a copy nobody stored is «falló».
 # The detail text of each row (base on line 1, the last photo copy on line 2) has a fixed, documented form that the
@@ -38,12 +40,14 @@
 #                      upload, nothing recorded); url: check the secrets only, without connecting
 #  base:
 #   RESTORE_TEST_URL   optional: a THROW-AWAY Postgres server (never Supabase) for the nightly restore test
-#   FOTOS_ESTADO       optional: the photo part's last state (its estado.txt); without it the row says «fotos: sin dato»
+#   FOTOS_ESTADO       optional: the photo part's last state (its estado.txt); without it, or with a state more than 36 hours
+#                      older than this run, the row says «fotos: sin dato (…)»
 #   BACKUP_ANOTAR_DESPUES  optional: a file; the good result is written there and recorded later by BACKUP_PART=anotar
 #                      (failures are always recorded at once)
 #  anotar:
 #   BACKUP_ANOTAR_DESPUES  the file the base part wrote
 #   COPIA_GUARDADA     success when the workflow stored the run's encrypted file (a step's outcome)
+#   FOTOS_ESTADO       as in base: the photo line of a failed row when the base part's result cannot be read
 #  fotos:
 #   SUPABASE_URL       https://<ref>.supabase.co (public; the photos are downloaded from its public Storage addresses)
 #   STORAGE_BUCKETS    public buckets to copy (default: menu-photos)
@@ -55,6 +59,8 @@
 #   FOTOS_ESTADO_NUEVO the folder for this copy's state (default: inside WORK_DIR)
 #   FOTOS_RENOVAR_DIAS a file copied this many days ago or more is downloaded again (default 7; 0 = every file, every
 #                      time). Keeps every file of the copy in a file of the last few days (GitHub keeps them 14)
+#   FOTOS_SEGUNDOS_MAX the downloads stop after this many seconds (default 1200, 1 to 1500); the rest are «no se
+#                      intentó: tiempo agotado» and the state is written as usual, well before the job's 30 minutes
 # =====================================================================================================
 set -Eeuo pipefail   # -E: the ERR trap also fires inside functions and $( ): a query that fails is never silent
 umask 077
@@ -81,6 +87,7 @@ RESTORE_RESULT="skipped"
 COUNTS_JSON='{}'
 REPORT_OK=0   # report() writes to the database only once this run has logged in as canopy_backup
 FOTOS_LINES=""   # base/anotar: the last photo copy's state, the row's lines after the first
+ROW_FILE="$NAME"   # the file a failed row names (anotar: none until the base part's result is read)
 RESTORE_LINE=""
 TS_RE='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 
@@ -111,6 +118,16 @@ fotos_lines() {
     elif [ -z "$got_b" ] && [[ "$line" =~ $re_b ]]; then got_b="$line"; fi
   done < "$f"
   if [ -z "$got_f" ]; then echo "fotos: sin dato (el estado de la copia de fotos no tiene la forma esperada)"; return 0; fi
+  # a state is the photo copy of the night before: one older than 36 hours (the photo job stopped running, or stopped
+  # before writing it) is not passed on as current, nor one dated after this run
+  local ts="${got_f##* · }" word secs
+  word="${got_f#fotos: }"; word="${word%% *}"
+  secs="$(python3 -I -c 'import datetime as d, sys; f = lambda s: d.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ"); print(int((f(sys.argv[2]) - f(sys.argv[1])).total_seconds()))' "$ts" "$STARTED")"
+  if [ "$secs" -gt $((36 * 3600)) ]; then
+    log "aviso: el estado de la copia de fotos tiene $((secs / 3600)) horas ($ts): la fila dice «sin dato»"
+    echo "fotos: sin dato (el último estado tiene más de 36 horas: $word, del $ts)"; return 0
+  fi
+  if [ "$secs" -lt -600 ]; then echo "fotos: sin dato (la hora del estado de la copia de fotos es posterior a esta corrida)"; return 0; fi
   out="$got_f"; [ -z "$got_b" ] || out="$out"$'\n'"$got_b"
   printf '%s\n' "$out"
 }
@@ -148,7 +165,7 @@ fail() {
   STEP="$(printf '%s' "$STEP" | tr '\n\r' '  ')"
   log "ERROR en el paso: $STEP"
   case "$PART" in
-    base|anotar) report failed "$(detail_base "falló en: $STEP")" null "$NAME" || true ;;
+    base|anotar) report failed "$(detail_base "falló en: $STEP")" null "$ROW_FILE" || true ;;
     fotos) fotos_stopped "falló en: $STEP" ;;
   esac
   cleanup
@@ -241,11 +258,12 @@ fi
 if [ "$PART" = fotos ] && [ -z "${SUPABASE_URL:-}" ]; then
   STEP="copiar fotos: falta la variable SUPABASE_URL (Settings → Secrets and variables → Actions → pestaña Variables)"; false
 fi
-# the database part's row carries the photo part's last state (read before anything can fail)
-# (never a reason for the database part to stop: an unreadable state is «sin dato»)
+# the database part's row carries the photo part's last state (read before anything can fail; anotar reads it too, for a
+# failed row written before the base part's result is read). Never a reason to stop: an unreadable state is «sin dato»
 case "$PART" in
-  base) FOTOS_LINES="$(fotos_lines 2>/dev/null)" || FOTOS_LINES="fotos: sin dato (no se pudo leer el estado de la copia de fotos)" ;;
+  base|anotar) FOTOS_LINES="$(fotos_lines 2>/dev/null)" || FOTOS_LINES="fotos: sin dato (no se pudo leer el estado de la copia de fotos)" ;;
 esac
+[ "$PART" != anotar ] || ROW_FILE=
 
 APP_SCHEMAS_SQL="select string_agg(quote_literal(nspname), ',') from pg_namespace where nspname in ('public','canopy','acct')"
 COUNT_SQL="select coalesce(jsonb_object_agg(t, n), '{}'::jsonb) from (
@@ -388,6 +406,7 @@ PY
   FOTOS_LINES="$(python3 -I -c 'import json, sys; print(json.loads(sys.argv[1]), end="")' "$FOTOS_JSON")"
   [[ "$SIZE" =~ ^[0-9]+$ ]] && [[ "$STARTED" =~ ^$TS_RE$ ]] && [[ "$NAME" =~ ^canopy-respaldo-[0-9]{8}-[0-9]{4}Z$ ]] \
     && [[ "$RESTORE_RESULT" =~ ^(passed|skipped)$ ]] || { STEP="anotar el resultado: el resultado guardado no tiene la forma esperada"; false; }
+  ROW_FILE="$NAME"
   if [ "${COPIA_GUARDADA:-}" = success ] || [ "$OFFSITE" = 1 ]; then
     STEP="anotar el resultado en la base"
     report ok "$DETAIL" "$SIZE" "$NAME.tar.age" || false
@@ -407,6 +426,9 @@ if [ "$PART" = fotos ]; then
   RENOVAR="${FOTOS_RENOVAR_DIAS:-7}"
   STEP="copiar fotos: FOTOS_RENOVAR_DIAS debe ser un número de días (0 a 13)"
   [[ "$RENOVAR" =~ ^[0-9]{1,2}$ ]] && [ "$RENOVAR" -le 13 ] || false
+  MAXS="${FOTOS_SEGUNDOS_MAX:-1200}"
+  STEP="copiar fotos: FOTOS_SEGUNDOS_MAX debe ser un número de segundos (1 a 1500)"
+  [[ "$MAXS" =~ ^[0-9]{1,4}$ ]] && [ "$MAXS" -ge 1 ] && [ "$MAXS" -le 1500 ] || false
   # 1) what Storage holds, read through the database: names, sizes and ETags (nothing is downloaded for this)
   STEP="leer la lista de fotos (storage.objects)"
   : > "$WORK/fotos-lista.jsonl"
@@ -420,10 +442,11 @@ if [ "$PART" = fotos ]; then
   STEP="copiar fotos (Storage)"
   mkdir -p "$PACK/storage"
   python3 -I - "$WORK/fotos-lista.jsonl" "${STATE_OLD:+$STATE_OLD/manifest.json}" "$PACK" "${SUPABASE_URL%/}" "$STARTED" "$RENOVAR" \
-               "$NAME.tar.age" "$WORK/fotos-linea.txt" <<'PY'
+               "$NAME.tar.age" "$WORK/fotos-linea.txt" "$MAXS" <<'PY'
 import collections, datetime as dt, hashlib, http.client, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
-listing, prev_path, pack, base, started, renovar, archive, line_out = sys.argv[1:9]
-renovar = int(renovar)
+listing, prev_path, pack, base, started, renovar, archive, line_out, max_secs = sys.argv[1:10]
+renovar, max_secs, t0 = int(renovar), int(max_secs), time.monotonic()
+GONE = 'ya no está en Storage'
 now = dt.datetime.strptime(started, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
 HEX32 = re.compile(r'^[0-9a-f]{32}$')
 
@@ -443,7 +466,7 @@ for line in open(listing, encoding='utf-8'):
     if line.strip():
         listed.extend(json.loads(line))
 # the previous copy: only entries of the expected shape; anything unreadable means «copy everything again»
-prev, older = {}, {}
+prev, older, prev_names = {}, {}, set()
 if prev_path and os.path.isfile(prev_path):
     try:
         pm = json.load(open(prev_path, encoding='utf-8'))
@@ -452,15 +475,19 @@ if prev_path and os.path.isfile(prev_path):
                     and isinstance(e.get('tamano'), int) and re.fullmatch(r'canopy-fotos-\d{8}-\d{4}(\d\d)?Z\.tar\.age', e['archivo']) is not None)
         for e in pm.get('objetos', []):
             if ok_entry(e): prev[(e['bucket'], e['nombre'])] = e
+        prev_names = set(prev)
         for f in pm.get('faltan', []):
             a = f.get('anterior') if isinstance(f, dict) else None
             if ok_entry(a): older[(a['bucket'], a['nombre'])] = a
+            # what Storage listed that night (a photo already reported gone is not counted again)
+            if isinstance(f, dict) and isinstance(f.get('bucket'), str) and isinstance(f.get('nombre'), str) and f.get('motivo') != GONE:
+                prev_names.add((f['bucket'], f['nombre']))
     except (ValueError, AttributeError, TypeError) as ex:
         say(f'aviso: el estado de la copia anterior de fotos no se pudo leer ({type(ex).__name__}): se copian todas')
-        prev, older = {}, {}
+        prev, older, prev_names = {}, {}, set()
     if archive in {e['archivo'] for e in list(prev.values()) + list(older.values())}:
         say('aviso: la copia anterior tiene el mismo nombre de archivo que esta: se copian todas')   # never a broken chain
-        prev, older = {}, {}
+        prev, older, prev_names = {}, {}, set()
 
 STOP_CODES = {401, 402, 403, 429}
 objetos, faltan = [], []
@@ -485,6 +512,8 @@ for o in listed:
         missing('sin tamaño en Storage'); continue
     if stopped:
         missing(f'no se intentó: el servicio respondió {stopped}'); continue
+    if time.monotonic() - t0 > max_secs:   # the job must still write its state and end before GitHub stops it
+        missing('no se intentó: tiempo agotado'); continue
     # 2b) download (a refusal of the service is not retried; a dropped connection or a 5xx is, twice)
     url = f"{base}/storage/v1/object/public/{urllib.parse.quote(b, safe='')}/{urllib.parse.quote(n)}"
     body, code, hdr = None, None, ''
@@ -504,7 +533,7 @@ for o in listed:
     in_a_row = in_a_row + 1 if refused else 0
     if in_a_row >= 3:
         stopped = f'HTTP {code}' if isinstance(code, int) else code   # the service refuses: stop asking
-    # 2c) the check: answer 200, Storage's size, and the same object (ETag); the content's md5 when the ETag is one
+    # 2c) the check: answer 200, Storage's size, the same object (ETag), and the content's md5 whenever the ETag is one
     if code != 200 or body is None:
         missing(f'HTTP {code}' if isinstance(code, int) else str(code)); continue
     if len(body) != size:
@@ -513,7 +542,7 @@ for o in listed:
     got = norm_etag(hdr)
     if etag and got and got != etag:
         missing('Storage entregó otra versión [ETag distinto]'); continue
-    if HEX32.match(etag or '') and md5 != etag and not got:
+    if HEX32.match(etag or '') and md5 != etag:   # also when the answer's ETag header agrees: the bytes decide
         missing('el contenido no coincide con su ETag'); continue
     how = 'md5' if md5 == etag else ('etag' if etag and got else 'tamaño')
     dest = os.path.join(pack, 'storage', b, *n.split('/'))
@@ -523,7 +552,25 @@ for o in listed:
                     'archivo': archive, 'fecha': started, 'comprobada': how})
     new += 1   # (an entry without an ETag is never skipped: it is downloaded again on the next run)
 
-total, have = len(listed), len(objetos)
+# 2d) photos of the previous copy that Storage no longer lists: a few are dropped from the copy (they stay in the older
+#     photo files); many at once (the count drops by 3 or more and by a fifth or more) or all is never «completas»: that
+#     night they count as missing, each with its previous copy, so restoring that night's copy brings them back (and the
+#     night after, the copy follows Storage)
+listed_names = {(o.get('b'), o.get('n')) for o in listed}
+gone = sorted(prev_names - listed_names, key=lambda k: (str(k[0]), str(k[1])))
+drop = len(prev_names) - len(listed)
+alarm = bool(prev_names) and (not listed or (drop >= 3 and drop * 5 >= len(prev_names)))
+if alarm:
+    for b, n in gone:
+        a = prev.get((b, n)) or older.get((b, n))
+        if a:
+            faltan.append({'bucket': b, 'nombre': n, 'tamano': a['tamano'], 'etag': a['etag'], 'motivo': GONE, 'anterior': a})
+    say(f'aviso: desaparecieron de Storage {len(gone)} de las {len(prev_names)} fotos de la copia anterior: si no fue a propósito, '
+        'restáurelas con restore-fotos.sh [docs/RESPALDOS.md, Fotos de otra fecha]')
+elif gone:
+    say(f'aviso: {len(gone)} fotos ya no están en Storage desde la copia anterior (siguen en los archivos de fotos anteriores)')
+n_gone = sum(1 for f in faltan if f['motivo'] == GONE)
+total, have = len(listed) + n_gone, len(objetos)
 assert have + len(faltan) == total
 json.dump({'version': 1, 'archivo': archive, 'creado': started, 'renovar_dias': renovar,
            'objetos': sorted(objetos, key=lambda e: (e['bucket'], e['nombre'])),
@@ -532,6 +579,8 @@ json.dump({'version': 1, 'archivo': archive, 'creado': started, 'renovar_dias': 
 for f in faltan[:10]:
     say(f"aviso: falta {f['bucket']}/{f['nombre']} ({plain(f['motivo'])})")
 if len(faltan) > 10: say(f'aviso: y {len(faltan) - 10} más')
+if any(f['motivo'] == 'no se intentó: tiempo agotado' for f in faltan):
+    say(f'aviso: las descargas se detuvieron a los {max_secs} segundos [FOTOS_SEGUNDOS_MAX]: las que faltan se piden la próxima noche')
 weak = sum(1 for e in objetos if e.get('comprobada') == 'tamaño' and e.get('archivo') == archive)
 if weak: say(f'aviso: {weak} fotos se comprobaron solo por su tamaño (Storage no dio su ETag)')
 if not faltan:
@@ -539,15 +588,17 @@ if not faltan:
     line = f'fotos: completas ({have} de {total}; {extra}) · {started}'
     if total == 0: say('aviso: el depósito de fotos no tiene ningún archivo')
 else:
-    top = collections.Counter(plain(f['motivo']) for f in faltan).most_common(1)[0][0]
+    top = GONE if n_gone else collections.Counter(plain(f['motivo']) for f in faltan).most_common(1)[0][0]
     line = f'fotos: incompletas ({have} de {total}; faltan {len(faltan)}: {top}) · {started}'
 open(line_out, 'w', encoding='utf-8').write(line + '\n')
 PY
   FOTOS_LINE="$(cat "$WORK/fotos-linea.txt")"
-  # 3) the private files (expense receipts), with Storage's S3 keys only; never the reason this part says «completas»
+  # 3) the private files (expense receipts), with Storage's S3 keys only; never the reason this part says «completas».
+  #    Each one goes into the manifest with its sha256 (restore-fotos.sh brings them back and checks them); a bucket not
+  #    copied tonight keeps the previous copy's entries, which name the older photo file that holds them
   STEP="copiar facturas (Storage privado)"
   PRIVATE="${PRIVATE_BUCKETS:-expense-receipts}"
-  FACT_LINE=""; FACT_FAILED=0
+  FACT_LINE=""; FACT_FAILED=0; COPIED=""; CARRIED=""
   if [ -n "${STORAGE_S3_KEY_ID:-}" ] && [ -n "${STORAGE_S3_SECRET:-}" ] && [ -n "${STORAGE_S3_ENDPOINT:-}" ]; then
     export RCLONE_CONFIG_SUPASTORE_TYPE=s3 RCLONE_CONFIG_SUPASTORE_PROVIDER=Other
     export RCLONE_CONFIG_SUPASTORE_ENDPOINT="$STORAGE_S3_ENDPOINT" RCLONE_CONFIG_SUPASTORE_REGION="${STORAGE_S3_REGION:-us-east-1}"
@@ -555,10 +606,14 @@ PY
     export RCLONE_CONFIG_SUPASTORE_FORCE_PATH_STYLE=true
     nf=0
     for b in $PRIVATE; do
+      [[ "$b" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || { STEP="copiar facturas: el nombre de depósito «$(plain "$b")» no es válido"; false; }
       mkdir -p "$PACK/storage/$b"
       if rclone copy "supastore:$b" "$PACK/storage/$b" --quiet; then
-        nf=$((nf + $(find "$PACK/storage/$b" -type f | wc -l)))
-      else FACT_FAILED=1; log "aviso: no se pudieron copiar los archivos de $b (rclone)"; fi
+        nf=$((nf + $(find "$PACK/storage/$b" -type f | wc -l))); COPIED="$COPIED $b"
+      else
+        FACT_FAILED=1; CARRIED="$CARRIED $b"; rm -rf "${PACK:?}/storage/$b"   # half a bucket is never packed
+        log "aviso: no se pudieron copiar los archivos de $b (rclone)"
+      fi
     done
     if [ "$FACT_FAILED" = 1 ]; then FACT_LINE="facturas: no se copiaron (falló la copia por S3) · $STARTED"
     else FACT_LINE="facturas: copiadas ($nf) · $STARTED"; fi
@@ -567,13 +622,44 @@ PY
     for b in $PRIVATE; do
       [[ "$b" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || continue
       c="$(sql -c "select count(*) from storage.objects where bucket_id = '$b'")"
-      nf=$((nf + c))
+      nf=$((nf + c)); CARRIED="$CARRIED $b"
     done
     if [ "$nf" != 0 ]; then
       log "aviso: $nf archivos de $PRIVATE NO se copiaron (faltan las llaves S3 de Storage, docs/RESPALDOS.md)"
       FACT_LINE="facturas: sin copiar ($nf; faltan las llaves S3) · $STARTED"
     fi
   fi
+  STEP="anotar las facturas en la lista de la copia"
+  python3 -I - "$PACK" "${STATE_OLD:+$STATE_OLD/manifest.json}" "$NAME.tar.age" "$STARTED" "$COPIED" "$CARRIED" <<'PY'
+import hashlib, json, os, re, sys
+pack, prev_path, archive, started, copied, carried = sys.argv[1:7]
+copied, carried = copied.split(), carried.split()
+mpath = os.path.join(pack, 'manifest.json')
+m = json.load(open(mpath, encoding='utf-8'))
+priv = []
+for b in copied:
+    root = os.path.join(pack, 'storage', b)
+    for d, _, names in os.walk(root):
+        for n in names:
+            body = open(os.path.join(d, n), 'rb').read()
+            priv.append({'bucket': b, 'nombre': os.path.relpath(os.path.join(d, n), root).replace(os.sep, '/'), 'tamano': len(body),
+                         'sha256': hashlib.sha256(body).hexdigest(), 'archivo': archive, 'fecha': started})
+kept = 0
+if carried and prev_path and os.path.isfile(prev_path):
+    try:
+        old = json.load(open(prev_path, encoding='utf-8')).get('privados', [])
+    except (ValueError, AttributeError):
+        old = []
+    for e in old if isinstance(old, list) else []:
+        if (isinstance(e, dict) and e.get('bucket') in carried and isinstance(e.get('tamano'), int)
+                and all(isinstance(e.get(k), str) and e.get(k) for k in ('nombre', 'sha256', 'archivo', 'fecha'))
+                and re.fullmatch(r'canopy-fotos-\d{8}-\d{4}(\d\d)?Z\.tar\.age', e['archivo']) and e['archivo'] != archive):
+            priv.append(e); kept += 1
+m['privados'] = sorted(priv, key=lambda e: (e['bucket'], e['nombre']))
+json.dump(m, open(mpath, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+if kept:
+    print(f'aviso: {kept} facturas de una copia anterior siguen en la lista (esta noche no se copiaron)', flush=True)
+PY
   # 4) pack and encrypt the new files with the manifest of the whole copy, then upload
   STEP="empaquetar y cifrar las fotos"
   RECIPS=(); for k in $AGE_RECIPIENTS; do RECIPS+=(-r "$k"); done
