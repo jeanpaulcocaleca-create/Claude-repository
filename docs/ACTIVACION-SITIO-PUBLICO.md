@@ -139,9 +139,12 @@ En uno o dos minutos, abra `https://<cuenta>.github.io/canopy-publico/manifiesto
 
 ### Paso 4 · El vigía (recomendado)
 
-En el proyecto de Apps Script del vigía de caída: Configuración del proyecto → Propiedades del script → agregue
-`PUBLICADO_URL` con la dirección del paso 3, **sin** `/manifiesto.json` al final. Con Cloudflare, agregue también
-`PUBLICADO_HORAS` = `14`.
+En el proyecto de Apps Script del vigía de caída:
+
+1. Pegue primero el `vigia.gs` nuevo de esta versión (`ops/vigia/INSTALAR.md`, «Actualizar el vigía»). El anterior no
+   sabe mirar la copia.
+2. Configuración del proyecto → Propiedades del script → agregue `PUBLICADO_URL` con la dirección del paso 3, **sin**
+   `/manifiesto.json` al final. Con Cloudflare, agregue también `PUBLICADO_HORAS` = `14`.
 
 Después ejecute `instalar` otra vez (como en `ops/vigia/INSTALAR.md`):
 
