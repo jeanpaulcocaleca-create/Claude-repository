@@ -78,7 +78,7 @@ select test.eq(test.diff605('f46', '(select * from test.fns605())') || test.diff
 \o
 set local lock_timeout = 0;   -- as before the reversal (it sets its own for the transaction)
 select test.eq(public.canopy_schema_version(), :before46, '2 back at the version before 46');
-select test.eq((select string_agg(f.k, ' ' order by f.k) from f46 f where not exists (select 1 from test.fns605() g where g.k = f.k)),
+select test.eq((select string_agg(f.k, ' ' order by f.k collate "C") from f46 f where not exists (select 1 from test.fns605() g where g.k = f.k)),
                '_reloj_cadena(uuid) _reloj_dicho(uuid,boolean) _reloj_efecto(uuid) _reloj_falta(uuid) _reloj_guardar(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,text,text) '
                || '_reloj_lock(uuid) _reloj_modo() _reloj_reglas() _reloj_vivas(uuid) reloj_guardada_confirmar(uuid,text,uuid[],boolean) '
                || 'reloj_guardada_subir(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,text) reloj_guardadas_estado() reloj_guardadas_lista(date,date) '
