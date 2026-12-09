@@ -210,12 +210,20 @@
     'flagged: reject it, or enter the shift by hand': 'señalada: rechácela o pase el turno a mano',
     'no clock-in or clock-out to pair it with': 'no tiene entrada o salida con que emparejarla', 'over 16 hours': 'más de 16 horas',
     'overlaps a shift in the system': 'se cruza con un turno del sistema', 'not found': 'no encontrada',
+    'an earlier shift of this person is still open: approve its kept clock-out first, or close it by hand in Hours':
+      'un turno anterior de esta persona sigue abierto: apruebe primero su salida guardada, o ciérrelo a mano en Horas',
+    'look at the list again': 'vuelva a mirar la lista',
+    'with PIN at the clock, while an earlier shift waits for its kept clock-out': 'con PIN en el reloj, mientras un turno anterior espera la revisión de su salida guardada',
+    '{n}: clock-in kept · pending review · the earlier shift waits for its kept clock-out':
+      '{n}: entrada guardada · pendiente de revisión · el turno anterior espera la revisión de su salida guardada',
+    'shifts still open: {n} (enter their clock-out by hand in Hours)': 'turnos que siguen abiertos: {n} (ponga su salida a mano en Horas)',
+    'it changed since the list was shown (another device, or another punch of this approval): look at it again':
+      'cambió desde que se mostró la lista (otro aparato, u otra marca de esta aprobación): revísela de nuevo',
     'its pay period is approved': 'su periodo de pago está aprobado', 'a manager never reviews their own': 'un encargado nunca revisa las suyas',
     'Cannot be approved': 'No se puede aprobar', 'Approving records it as a note: no hours': 'Al aprobarla queda como nota: sin horas',
     'Approving adds the shift {x}': 'Al aprobarla se agrega el turno {x}', 'Approving closes the open shift at {x}': 'Al aprobarla se cierra el turno abierto a las {x}',
     'No kept punches in the last 14 days.': 'No hay marcas guardadas en los últimos 14 días.',
     'with PIN at the clock, after a kept clock-in': 'con PIN en el reloj, después de una entrada guardada',
-    'another punch approved at the same time changed it: look at it again': 'otra marca aprobada al mismo tiempo la cambió: revísela de nuevo',
     'over 12 hours: check it with the person': 'más de 12 horas: verifíquelo con la persona',
     'The switch is off: reject it, or enter the shift by hand': 'El interruptor está apagado: rechácela o pase el turno a mano',
     'None of those can be approved: look at what each one says.': 'Ninguna de esas se puede aprobar: vea lo que dice cada una.',
@@ -225,8 +233,6 @@
     'This tablet kept a clock-out for you at {t}. Is it yours? Type your PIN again. OK: it is mine. «Not mine»: it is not.':
       'Esta tableta guardó una salida a su nombre a las {t}. ¿Es suya? Escriba su PIN otra vez. OK: es mía. «No es mía»: no lo es.',
     '{n}: nothing was recorded. Punch again when you are ready.': '{n}: no se registró nada. Marque otra vez cuando quiera.',
-    '{n} clocked in at {t} · a new shift: the earlier one waits for its kept clock-out to be reviewed':
-      '{n} marcó entrada a las {t} · un turno nuevo: el anterior espera que se revise su salida guardada',
     '{n} open shifts whose clock-out is a kept punch: review it in Time clock, or close the shift by hand':
       '{n} turnos abiertos cuya salida es una marca guardada: revísela en Reloj de marcas o cierre el turno a mano',
     'Decision: approved': 'Decisión: aprobada', 'Decision: rejected': 'Decisión: rechazada', 'its hours count': 'sus horas cuentan',

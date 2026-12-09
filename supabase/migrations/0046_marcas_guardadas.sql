@@ -22,13 +22,19 @@
 --     mía»). Una marca con PIN (reloj_marcar) es clock_punch salvo en tres casos: si la última marca guardada de la
 --     persona es una entrada de menos de 16 horas, la marca con PIN es su salida y queda guardada con ella, con la hora
 --     del servidor y ya confirmada; si su turno del sistema sigue abierto pero después de su inicio hay una salida
---     guardada, la marca con PIN abre un turno nuevo (no cierra el viejo con horas equivocadas); y si esa última marca
---     guardada vino de la tableta y la persona no dijo si es suya, el reloj le pregunta primero («¿es suya?»).
+--     guardada, la marca con PIN queda guardada como su entrada (hora del servidor, ya confirmada) y el turno viejo
+--     sigue abierto hasta que se revise su salida guardada: la 0046 nunca deja dos turnos abiertos de una persona ni
+--     cierra el viejo con horas equivocadas (revisión de integración 2026-12-09: abría un turno nuevo, y la Caja o la
+--     marca siguiente cerraban después el viejo con horas que se cruzaban); y si esa última marca guardada vino de la
+--     tableta y la persona no dijo si es suya, el reloj le pregunta primero («¿es suya?»).
 --   * Un encargado con su PIN (nunca para sí mismo) o el dueño con el código aprueba o rechaza, de a una o varias a la vez
 --     (reloj_guardadas_revisar; rechazar pide motivo). Solo se aprueba lo confirmado por la persona, sin marcas de
 --     alerta, en pareja entrada–salida con su vecina inmediata (o la salida que le falta a su turno abierto), de 16 horas
---     o menos y sin cruzarse con otro turno: nunca las mismas horas dos veces; y solo lo que la lista mostraba como
---     aprobable antes de aprobar. Con «hours», aprobar crea un turno NUEVO o pone la salida que faltaba (lo mismo que
+--     o menos y sin cruzarse con otro turno (ni con uno abierto: primero se revisa su salida): nunca las mismas horas
+--     dos veces; y solo lo que la lista mostraba: la página manda lo que mostró de cada marca y, si al aprobar ya no es
+--     eso (otro aparato rechazó o aprobó algo entretanto), no se aprueba («cambio»). Rechazar la salida guardada de un
+--     turno que sigue abierto lo dice: ese turno se cierra a mano en Horas. Con «hours», aprobar crea un turno NUEVO o
+--     pone la salida que faltaba (lo mismo que
 --     hace una marca normal; ninguna hora ya registrada cambia); con «note», queda solo como nota y no suma horas, salvo
 --     lo marcado con PIN en el reloj. Cada marca se decide una sola vez (dos índices únicos lo aseguran).
 --   * Lecturas: reloj_guardadas_estado (la tableta), reloj_guardadas_lista (el encargado, con las áreas del dueño
@@ -174,12 +180,14 @@ $$;
 --   salida       the last kept punch is a clock-in of the last 16 hours: the punch with the PIN is its clock-out, kept
 --                with it (confirmed by the PIN, the server's time) so the two are reviewed together
 --   entrada      the person's shift in the system is open, but a kept punch after its start is a clock-out (or a clock-in
---                older than 16 hours): the punch with the PIN opens a NEW shift (an ordinary punch, it counts); the open
---                one waits for its kept clock-out to be reviewed (clock_punch would close it now, with the wrong hours)
+--                older than 16 hours): the punch with the PIN is KEPT as a clock-in (confirmed by the PIN, the server's
+--                time), and the open shift waits for its kept clock-out to be reviewed (clock_punch would close it now,
+--                with the wrong hours). It never opens a second shift: with two open, the till's «End my turn → also
+--                clock out» or a later clock_punch closed the old one over the new one (integration review 2026-12-09)
 --   preguntar    that last kept punch is of the last 16 hours, came from the tablet without a PIN and the person has not
 --                said whether it is theirs: the clock asks first (it may be somebody else's tap)
--- At most one punch with a PIN is kept per chain (salida); a kept clock-in older than 16 hours no longer counts (a new
--- day). Not looked at: the denied, the rejected, the copies and those with a time in the future
+-- A punch with a PIN is kept only by these two (entrada, salida); a kept clock-in older than 16 hours no longer counts
+-- (a new day). Not looked at: the denied, the rejected, the copies and those with a time in the future
 create or replace function public._reloj_cadena(p_staff uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare o public.time_entries; base timestamptz; l public.clock_kept_punches; reciente boolean; acc text; sig text;
@@ -222,7 +230,8 @@ $$;
 --   {tipo: cierra, out, entry_id, desde, hasta, horas, pin, aviso}   a kept out with no kept in right before it: the
 --                                                  missing clock-out of the person's shift in the system begun last before it
 --   {motivo: …, marca}                             why it cannot be approved: revisada, negada, sin_confirmar, marcada,
---                                                  sin_pareja, largo (over 16 h), traslape (crosses a shift in the system)
+--                                                  sin_pareja, largo (over 16 h), traslape (crosses a shift in the system),
+--                                                  abierto (an earlier shift of the person is still open)
 -- pin: every kept punch in it came with the person's PIN at the clock (it counts in «note» mode too); aviso: over 12 h
 create or replace function public._reloj_efecto(p_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -238,7 +247,15 @@ begin
     a := p;
     select * into q from public._reloj_vivas(p.staff_id) v where (v.device_at, v.arrived_at, v.id) > (p.device_at, p.arrived_at, p.id)
      order by v.device_at, v.arrived_at, v.id limit 1;
-    if q.id is null or q.kind <> 'out' then return jsonb_build_object('motivo', 'sin_pareja', 'marca', p.id); end if;
+    if q.id is null or q.kind <> 'out' then
+      -- no kept out after it yet: an earlier shift of the person still open is said first (it is what waits)
+      select * into e from public.time_entries t where t.staff_id = p.staff_id and t.clock_out is null and t.clock_in < p.device_at
+       order by t.clock_in desc limit 1;
+      if e.id is not null then
+        return jsonb_build_object('motivo', 'abierto', 'marca', p.id, 'entry_id', e.id, 'abierto_desde', e.clock_in);
+      end if;
+      return jsonb_build_object('motivo', 'sin_pareja', 'marca', p.id);
+    end if;
     b := q;
   else
     b := p;
@@ -250,9 +267,16 @@ begin
     m := public._reloj_falta(case when p.kind = 'in' then b.id else a.id end);
     if m is not null then return jsonb_build_object('motivo', m, 'marca', case when p.kind = 'in' then b.id else a.id end); end if;
     if b.device_at - a.device_at > lim then return jsonb_build_object('motivo', 'largo', 'marca', p.id, 'in', a.id, 'out', b.id); end if;
-    if exists (select 1 from public.time_entries t where t.staff_id = p.staff_id
-                 and tstzrange(t.clock_in, coalesce(t.clock_out, 'infinity'::timestamptz)) && tstzrange(a.device_at, b.device_at)) then
+    if exists (select 1 from public.time_entries t where t.staff_id = p.staff_id and t.clock_out is not null
+                 and tstzrange(t.clock_in, t.clock_out) && tstzrange(a.device_at, b.device_at)) then
       return jsonb_build_object('motivo', 'traslape', 'marca', p.id, 'in', a.id, 'out', b.id);
+    end if;
+    -- an earlier shift of the person still open (its clock-out is a kept punch, or was lost): it is reviewed or closed
+    -- by hand first, then this pair can be approved
+    select * into e from public.time_entries t where t.staff_id = p.staff_id and t.clock_out is null and t.clock_in < b.device_at
+     order by t.clock_in desc limit 1;
+    if e.id is not null then
+      return jsonb_build_object('motivo', 'abierto', 'marca', p.id, 'in', a.id, 'out', b.id, 'entry_id', e.id, 'abierto_desde', e.clock_in);
     end if;
     return jsonb_build_object('tipo', 'turno', 'in', a.id, 'out', b.id, 'desde', a.device_at, 'hasta', b.device_at,
                               'horas', round((extract(epoch from b.device_at - a.device_at) / 3600)::numeric, 2),
@@ -379,7 +403,7 @@ end $$;
 create or replace function public.reloj_marcar(p_staff_id uuid, p_pin text, p_client_id uuid default null, p_station text default null,
                                               p_marca uuid default null, p_es_mia boolean default null)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare v record; c jsonb; r jsonb; e public.time_entries; st text := nullif(left(trim(coalesce(p_station, '')), 40), '');
+declare v record; c jsonb; r jsonb; st text := nullif(left(trim(coalesce(p_station, '')), 40), '');
 begin
   if not public.is_cafe() then return jsonb_build_object('ok', false, 'error', 'no_account'); end if;
   if public._reloj_modo() = 'off' then return public.clock_punch(p_staff_id, p_pin); end if;
@@ -402,16 +426,16 @@ begin
   if c ->> 'accion' = 'preguntar' then
     return jsonb_build_object('ok', false, 'error', 'por_confirmar', 'marca', c -> 'marca', 'siguiente', c ->> 'siguiente');
   end if;
-  if c ->> 'accion' = 'entrada' then
-    insert into public.time_entries (staff_id, clock_in) values (p_staff_id, now()) returning * into e;
-    return jsonb_build_object('ok', true, 'action', 'in', 'clock_in', e.clock_in, 'abierto', c -> 'abierto', 'abierto_desde', c -> 'abierto_desde');
-  end if;
-  if c ->> 'accion' = 'salida' then
-    r := public._reloj_guardar(coalesce(p_client_id, gen_random_uuid()), p_staff_id, 'out', now(), now(), 'pin', p_station,
-                               'marca con PIN después de una entrada guardada');
+  if c ->> 'accion' in ('entrada', 'salida') then
+    r := public._reloj_guardar(coalesce(p_client_id, gen_random_uuid()), p_staff_id, c ->> 'siguiente', now(), now(), 'pin', p_station,
+                               case c ->> 'accion' when 'salida' then 'marca con PIN después de una entrada guardada'
+                                    else 'marca con PIN con el turno anterior abierto y su salida guardada' end);
     if coalesce((r->>'ok')::boolean, false) and not coalesce((r->>'ya_estaba')::boolean, false) then
       insert into public.clock_kept_reviews (punch_id, action, by_staff_id, by_name, reason, mode, station)
         values ((r->>'id')::uuid, 'confirmada', v.sid, v.sname, 'PIN al marcar', public._reloj_modo(), st);
+    end if;
+    if c ->> 'accion' = 'entrada' then
+      return r || jsonb_build_object('action', 'in', 'at', now(), 'abierto', c -> 'abierto', 'abierto_desde', c -> 'abierto_desde');
     end if;
     return r || jsonb_build_object('action', 'out', 'at', now(), 'after', 'in', 'after_at', c -> 'marca' -> 'device_at');
   end if;
@@ -474,18 +498,24 @@ end $$;
 
 -- approve or reject kept punches, one or many. A manager's PIN (never for their own punches) or, with no PIN, the owner
 -- areas open by the owner. Rejecting needs a reason and is always possible; approving is refused with the switch off
--- («apagado»: reject them, and enter the hours by hand). Approving takes each punch's pair with it, and only what
--- approving each one would have done BEFORE this call (what the list showed): a punch that could not be approved then
--- is not approved because an earlier one in the same call changed things («cambio»). Hours mode: a new shift or the
+-- («apagado»: reject them, and enter the hours by hand). Approving takes each punch's pair with it, and only what the
+-- list showed: p_vistos carries, for each punch, the «efecto» the page displayed (reloj_guardadas_lista); a punch is
+-- approved only when what approving it does as things are BEFORE this call is exactly that (same kind, same punches,
+-- same shift, same times), else «cambio» (integration review 2026-12-09: after a rejection on another device, a clock-in
+-- listed as a 4-hour shift was approved as an 8-hour one, with a clock-out the list showed as not approvable). Nor is a
+-- punch approved because an earlier one in the same call changed things («cambio»). Hours mode: a new shift or the
 -- missing clock-out; note mode: the decision only, except punches all made with the person's PIN at the clock (they
--- count, as any punch with a PIN). Each result says what happened to each punch
+-- count, as any punch with a PIN). Rejecting the kept clock-out of a shift still open says so (abierto: that shift is
+-- closed by hand in Hours). Each result says what happened to each punch
+-- (an earlier build had no p_vistos: never two versions side by side)
+drop function if exists public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text);
 create or replace function public.reloj_guardadas_revisar(p_ids uuid[], p_decision text, p_motivo text default null,
                                                           p_manager_id uuid default null, p_manager_pin text default null,
-                                                          p_station text default null)
+                                                          p_station text default null, p_vistos jsonb default null)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare v record; u record; msid uuid; msname text; m text; ids uuid[]; sid uuid; k public.clock_kept_punches; ef jsonb; ef0 jsonb := '{}';
         pid uuid; nid uuid; cnt boolean; res jsonb := '[]'; done uuid[] := '{}'; n_ok int := 0; n_sh int := 0; hrs numeric := 0;
-        names text[] := '{}'; st text;
+        names text[] := '{}'; st text; sv jsonb; ab public.time_entries;
 begin
   if not public.is_cafe() then return jsonb_build_object('ok', false, 'error', 'no_account'); end if;
   if p_decision is null or p_decision not in ('aprobar', 'rechazar') then return jsonb_build_object('ok', false, 'error', 'datos'); end if;
@@ -501,6 +531,10 @@ begin
     select * into v from public._verify_pin(p_manager_id, p_manager_pin, true);
     if v.err is not null then return jsonb_build_object('ok', false, 'error', v.err); end if;
     msid := v.sid; msname := v.sname;
+  end if;
+  -- approving needs what the list showed of each punch
+  if p_decision = 'aprobar' and (p_vistos is null or jsonb_typeof(p_vistos) <> 'object') then
+    return jsonb_build_object('ok', false, 'error', 'sin_vista');
   end if;
   -- the people concerned, one at a time and always in the same order (never the reviewer: their own are refused)
   for sid in select distinct p.staff_id from public.clock_kept_punches p where p.id = any(ids) and p.staff_id is distinct from msid order by 1 loop
@@ -523,11 +557,25 @@ begin
         values (k.id, 'rechazada', msid, msname, left(trim(p_motivo), 200), m, st);
       done := done || k.id; n_ok := n_ok + 1;
       if not (k.staff_name = any(names)) then names := names || k.staff_name; end if;
-      res := res || jsonb_build_object('id', k.id, 'ok', true, 'decision', 'rechazada');
+      -- a kept clock-out after the start of the person's shift still open: that shift stays open (its clock-out by hand)
+      ab := null;
+      if k.kind = 'out' then
+        select * into ab from public.time_entries t where t.staff_id = k.staff_id and t.clock_out is null and t.clock_in < k.device_at
+         order by t.clock_in desc limit 1;
+      end if;
+      res := res || (jsonb_build_object('id', k.id, 'ok', true, 'decision', 'rechazada')
+                     || case when ab.id is not null then jsonb_build_object('abierto', ab.id, 'abierto_desde', ab.clock_in) else '{}'::jsonb end);
       continue;
     end if;
     if (ef0 -> (k.id::text)) ? 'motivo' then
       res := res || jsonb_build_object('id', k.id, 'ok', false, 'error', ef0 -> (k.id::text) ->> 'motivo', 'marca', ef0 -> (k.id::text) -> 'marca'); continue;
+    end if;
+    -- not what the page showed (or nothing shown for it): look again
+    sv := p_vistos -> (k.id::text);
+    if sv is null or jsonb_typeof(sv) <> 'object'
+       or exists (select 1 from unnest(array['tipo', 'in', 'out', 'entry_id', 'desde', 'hasta']) f
+                   where (sv ->> f) is distinct from (ef0 -> (k.id::text) ->> f)) then
+      res := res || jsonb_build_object('id', k.id, 'ok', false, 'error', 'cambio'); continue;
     end if;
     ef := public._reloj_efecto(k.id);
     if ef ? 'motivo' then res := res || jsonb_build_object('id', k.id, 'ok', false, 'error', ef->>'motivo', 'marca', ef->'marca'); continue; end if;
@@ -615,12 +663,12 @@ end $$;
 
 revoke all on function public.reloj_guardadas_estado(), public.reloj_guardada_subir(uuid, uuid, text, timestamptz, timestamptz, text, text),
                        public.reloj_marcar(uuid, text, uuid, text, uuid, boolean), public.reloj_guardada_confirmar(uuid, text, uuid[], boolean),
-                       public.reloj_guardadas_lista(date, date), public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text),
+                       public.reloj_guardadas_lista(date, date), public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text, jsonb),
                        public.reloj_guardadas_periodo(uuid)
   from public, anon;
 grant execute on function public.reloj_guardadas_estado(), public.reloj_guardada_subir(uuid, uuid, text, timestamptz, timestamptz, text, text),
                           public.reloj_marcar(uuid, text, uuid, text, uuid, boolean), public.reloj_guardada_confirmar(uuid, text, uuid[], boolean),
-                          public.reloj_guardadas_lista(date, date), public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text),
+                          public.reloj_guardadas_lista(date, date), public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text, jsonb),
                           public.reloj_guardadas_periodo(uuid)
   to authenticated;
 

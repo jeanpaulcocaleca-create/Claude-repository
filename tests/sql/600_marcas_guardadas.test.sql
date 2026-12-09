@@ -20,8 +20,16 @@ create function pg_temp.sube(n int, s uuid, kind text, at timestamptz, dev_now t
   select public.reloj_guardada_subir(pg_temp.k(n), s, kind, at, dev_now, 'Tableta 600', 'sin conexión') $$;
 create function pg_temp.conf(s uuid, pin text, ns int[], si boolean default true) returns jsonb language sql as $$
   select public.reloj_guardada_confirmar(s, pin, array(select pg_temp.k(x) from unnest(ns) x), si) $$;
-create function pg_temp.rev(ns int[], decision text, motivo text default null, mgr uuid default 'a1000000-0000-4000-8000-000000000001', pin text default '4826') returns jsonb language sql as $$
-  select public.reloj_guardadas_revisar(array(select pg_temp.k(x) from unnest(ns) x), decision, motivo, mgr, pin, 'Tableta 600') $$;
+-- what the manager's list shows of each punch right now (reloj_guardadas_lista › efecto), as the page sends it back
+create function pg_temp.vistos(ids uuid[]) returns jsonb language sql stable security definer as $$
+  select coalesce(jsonb_object_agg(x::text, public._reloj_efecto(x)), '{}'::jsonb) from unnest(ids) x $$;
+create function pg_temp.vistos(ns int[]) returns jsonb language sql stable as $$
+  select pg_temp.vistos(array(select pg_temp.k(x) from unnest(ns) x)) $$;
+-- a review as the page makes it: approving sends what the list showed (looked at just before)
+create function pg_temp.rev(ns int[], decision text, motivo text default null, mgr uuid default 'a1000000-0000-4000-8000-000000000001', pin text default '4826',
+                            shown jsonb default null) returns jsonb language sql as $$
+  select public.reloj_guardadas_revisar(array(select pg_temp.k(x) from unnest(ns) x), decision, motivo, mgr, pin, 'Tableta 600',
+                                        case when decision = 'aprobar' then coalesce(shown, pg_temp.vistos(ns)) end) $$;
 -- what happened to one punch in a review's answer
 create function pg_temp.res(r jsonb, n int) returns text language sql immutable as $$
   select coalesce(x ->> 'error', x ->> 'decision') from jsonb_array_elements(r -> 'resultados') x where (x ->> 'id')::uuid = pg_temp.k(n) $$;
@@ -392,12 +400,12 @@ reset role;
 select test.eq((public._reloj_efecto(pg_temp.k(204)) ->> 'motivo') || ' ' || (public._reloj_efecto(pg_temp.k(204)) ->> 'marca'), 'marcada ' || pg_temp.k(205),
                '19 D9 the 15:00 in pairs only with the out right after it (23:00, over the cap): not approvable, never with the next morning''s out');
 select test.eq(public._reloj_efecto(pg_temp.k(206)) ->> 'motivo', 'sin_pareja', '19 D9 the next morning''s out comes after an out: no pair');
-select test.eq(public._reloj_efecto(pg_temp.k(202)) ->> 'motivo', 'traslape', '19 the 10:30-14:00 pair crosses the shift still open since 06:00');
+select test.eq(public._reloj_efecto(pg_temp.k(202)) ->> 'motivo', 'abierto', '19 the 10:30-14:00 pair waits for the shift still open since 06:00 («abierto»: its clock-out first)');
 select test.eq(public._reloj_efecto(pg_temp.k(201)) ->> 'tipo', 'cierra', '19 the 10:00 out closes that shift');
 select test.login('cafe'); set role authenticated;
 select pg_temp.rev(array[201, 202, 203, 204, 205, 206], 'aprobar') as r19 \gset
 select test.eq(pg_temp.res(:'r19', 201) || ' ' || pg_temp.res(:'r19', 202) || ' ' || pg_temp.res(:'r19', 203) || ' ' || pg_temp.res(:'r19', 204) || ' ' ||
-               pg_temp.res(:'r19', 205) || ' ' || pg_temp.res(:'r19', 206), 'aprobada traslape traslape marcada marcada sin_pareja',
+               pg_temp.res(:'r19', 205) || ' ' || pg_temp.res(:'r19', 206), 'aprobada abierto abierto marcada marcada sin_pareja',
                '19 D9 «Select all» + approve: the 10:00 out only; every other one as the list showed it before the call (the 10:30 pair too, although the 06:00 shift is closed now)');
 select test.eq((:'r19'::jsonb ->> 'hechas') || ' ' || (:'r19'::jsonb ->> 'turnos') || ' ' || (:'r19'::jsonb ->> 'horas'), '1 1 4.00', '19 D9 one punch, one shift, 4 hours');
 reset role;
@@ -409,7 +417,8 @@ reset role;
 select test.eq(pg_temp.entries(:'nora'), to_char(:'t'::date - 10, 'DD') || ' 06:00-' || to_char(:'t'::date - 10, 'DD') || ' 10:00 ' ||
                to_char(:'t'::date - 10, 'DD') || ' 10:30-' || to_char(:'t'::date - 10, 'DD') || ' 14:00', '19 7.50 hours in all, each once');
 
--- 20) D10 a kept punch never holds the person's PIN punches for days, never reverses them, and keeps at most one ---------
+-- 20) D10 a kept punch never holds the person's PIN punches for days, never reverses them; a PIN punch is kept only when a
+--     kept punch decides it (the clock-out of a kept clock-in; a clock-in while the open shift waits for its kept clock-out)
 -- Raúl: an old kept clock-out, never confirmed, after his last shift (closed): his punches with a PIN are ordinary
 insert into public.time_entries (staff_id, clock_in, clock_out) values (:'raul', pg_temp.cr(:'t'::date - 8, '07:00'), pg_temp.cr(:'t'::date - 8, '15:00'));
 select test.login('cafe'); set role authenticated;
@@ -421,26 +430,37 @@ reset role;
 select test.eq((select count(*)::int || ' ' || count(*) filter (where clock_out is null) from public.time_entries where staff_id = :'raul') || ' ' ||
                (select count(*) from public.clock_kept_punches where staff_id = :'raul' and via = 'pin'), '2 0 0', '20 D10 two shifts in the system, none open, no PIN punch kept');
 -- Elsa: her shift in the system is open since 07:00 seven days ago, its clock-out is a kept punch: her PIN punch today
--- opens a NEW shift (clock_punch would have closed the old one now, with seven days in it)
+-- is KEPT as her clock-in, never a second open shift (clock_punch would have closed the old one now, with seven days in
+-- it; a second open shift was closed later by the till or the next punch over the first: integration review 2026-12-09)
 insert into public.time_entries (staff_id, clock_in) values (:'elsa', pg_temp.cr(:'t'::date - 7, '07:00'));
 select test.login('cafe'); set role authenticated;
 select test.eq(pg_temp.sube(212, :'elsa', 'out', pg_temp.cr(:'t'::date - 7, '15:00')) ->> 'ok', 'true', '20 (Elsa''s clock-out was kept)');
 reset role;
-select test.eq(public._reloj_cadena(:'elsa') ->> 'accion', 'entrada', '20 D10 what her next PIN punch does: a new shift');
+select test.eq(public._reloj_cadena(:'elsa') ->> 'accion', 'entrada', '20 D10 what her next PIN punch does: «entrada»');
 select test.login('cafe'); set role authenticated;
-select public.reloj_marcar(:'elsa', '4703') as r20 \gset
+select public.reloj_marcar(:'elsa', '4703', pg_temp.k(213)) as r20 \gset
 select test.eq((:'r20'::jsonb ->> 'action') || ' ' || coalesce(:'r20'::jsonb ->> 'guardada', '-') || ' ' || (select (id::text = :'r20'::jsonb ->> 'abierto')::text from public.time_entries where staff_id = :'elsa' order by clock_in limit 1),
-               'in - true', '20 D10 an ordinary clock-in that counts; the old shift named as still open');
-select test.eq(public.reloj_marcar(:'elsa', '4703') ->> 'action', 'out', '20 D10 her next punch closes today''s shift');
+               'in true true', '20 D10 her clock-in is kept (confirmed by her PIN, the server''s time); the old shift named as still open');
+select test.eq((public.reloj_marcar(:'elsa', '4703', pg_temp.k(214)) ->> 'action') || ' ' || (select count(*) from public.time_entries where staff_id = :'elsa'),
+               'out 1', '20 D10 her next punch is its clock-out, kept with it: still one shift in the system');
 reset role;
+select test.eq((select string_agg(via || ':' || kind || ':' || coalesce(public._reloj_dicho(id, false), '-'), ' ' order by device_at, arrived_at) from public.clock_kept_punches where staff_id = :'elsa' and via = 'pin'),
+               'pin:in:confirmada pin:out:confirmada', '20 the two kept with her PIN, each confirmed');
 select test.eq((select string_agg(to_char(clock_in at time zone 'America/Costa_Rica', 'DD') || ':' || (clock_out is null), ' ' order by clock_in) from public.time_entries where staff_id = :'elsa'),
-               to_char(:'t'::date - 7, 'DD') || ':true ' || to_char(now() at time zone 'America/Costa_Rica', 'DD') || ':false', '20 D10 the old shift still open, waiting for its kept clock-out; today''s closed');
+               to_char(:'t'::date - 7, 'DD') || ':true', '20 D10 only the old shift, still open, waiting for its kept clock-out: never two open');
+select test.eq((public._reloj_efecto(pg_temp.k(213)) ->> 'motivo') || ' ' || (public._reloj_efecto(pg_temp.k(213)) ->> 'entry_id' = (select id::text from public.time_entries where staff_id = :'elsa'))::text,
+               'abierto true', '20 today''s kept pair waits for the open shift («abierto»): never the same hours twice');
 select test.login('cafe'); set role authenticated;
 select test.eq(pg_temp.conf(:'elsa', '4703', array[212]) ->> 'hechas', '1', '20 (she confirms the kept out)');
-select test.eq(pg_temp.res(pg_temp.rev(array[212], 'aprobar'), 212), 'aprobada', '20 approving it closes the old shift');
+select test.eq(pg_temp.res(pg_temp.rev(array[212, 213], 'aprobar'), 212), 'aprobada', '20 approving it closes the old shift (today''s pair, «abierto» on the list, is not approved in the same call)');
 reset role;
-select test.eq((select string_agg(coalesce(to_char(clock_out at time zone 'America/Costa_Rica', 'HH24:MI'), 'open'), ' ' order by clock_in) from public.time_entries where staff_id = :'elsa')
-               ~ '^15:00 \d\d:\d\d$', true, '20 at 15:00, with its own hours; today''s shift untouched');
+select test.eq(pg_temp.final(213), '-', '20 (today''s pair still waiting)');
+select test.login('cafe'); set role authenticated;
+select test.eq(pg_temp.res(pg_temp.rev(array[213], 'aprobar'), 213), 'aprobada', '20 a fresh look: today''s pair is approvable now, and approved');
+reset role;
+select test.eq((select string_agg(to_char(clock_in at time zone 'America/Costa_Rica', 'DD HH24:MI') || '-' || coalesce(to_char(clock_out at time zone 'America/Costa_Rica', 'HH24:MI'), 'open'), ' ' order by clock_in) from public.time_entries where staff_id = :'elsa'),
+               to_char(:'t'::date - 7, 'DD') || ' 07:00-15:00 ' || to_char(now() at time zone 'America/Costa_Rica', 'DD HH24:MI-HH24:MI'),
+               '20 the old shift at 15:00 with its own hours, then today''s from the kept pair: each once');
 -- Gabi, in «note» mode: somebody kept a clock-in for her on the tablet. Her PIN asks first; «no es mía», and her punches
 -- with the PIN are ordinary ones (they count in «note» mode too)
 update public.settings set value = '"note"' where key = 'clock_offline';
@@ -561,6 +581,106 @@ reset role;
 select test.eq((public._reloj_efecto(pg_temp.k(295)) ->> 'tipo') || ' ' || (public._reloj_efecto(pg_temp.k(295)) ->> 'horas') || ' ' || (public._reloj_efecto(pg_temp.k(295)) ->> 'aviso'),
                'turno 13.00 mas_de_12h', '24 13 hours: a shift, «more than 12 h»');
 select test.eq(public._reloj_efecto(pg_temp.k(201)) ->> 'aviso', null, '24 (none on a decided one)');
+
+-- 25) integration review 2026-12-09: a person never has two open shifts, so no existing path closes one over the other;
+--     a review approves only what the list showed. The people of this section (staff)
+insert into public.staff (id, name, role, active, pin_hash) values
+  ('58a00000-0000-4000-8000-000000000019', 'Mía 600', 'staff', true, extensions.crypt('4692', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000020', 'Noé 600', 'staff', true, extensions.crypt('5703', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000021', 'Ulises 600', 'staff', true, extensions.crypt('6814', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000022', 'Lucas 600', 'staff', true, extensions.crypt('7925', extensions.gen_salt('bf')));
+select '58a00000-0000-4000-8000-000000000019' as mia, '58a00000-0000-4000-8000-000000000020' as noe,
+       '58a00000-0000-4000-8000-000000000021' as ulises, '58a00000-0000-4000-8000-000000000022' as lucas \gset
+-- a person's shifts that cross another of theirs, and their open ones: «crossing open»
+create function pg_temp.cruces(s uuid) returns text language sql stable as $$
+  select (select count(*) from public.time_entries a join public.time_entries b on a.staff_id = b.staff_id and a.id < b.id
+           where a.staff_id = s and tstzrange(a.clock_in, coalesce(a.clock_out, 'infinity')) && tstzrange(b.clock_in, coalesce(b.clock_out, 'infinity')))
+         || ' ' || (select count(*) from public.time_entries where staff_id = s and clock_out is null) $$;
+update public.settings set value = '"hours"' where key = 'clock_offline';
+-- Mía: online clock-in 18 hours ago (open); her clock-out 8 hours later was kept by the tablet and confirmed. Her PIN
+-- punch now is kept; then at the till, «End my turn → Also clock out». The till closes her open shift as it always does
+-- (pos_operator_end, unchanged: one long shift, as with a clock-out lost without version 6), never a second one over it
+insert into public.time_entries (staff_id, clock_in) values (:'mia', now() - interval '18 hours');
+select test.login('cafe'); set role authenticated;
+select test.eq(pg_temp.sube(451, :'mia', 'out', now() - interval '10 hours') ->> 'ok', 'true', '25 (Mía''s clock-out kept 10 hours ago)');
+select test.eq(pg_temp.conf(:'mia', '4692', array[451]) ->> 'hechas', '1', '25 (she confirms it)');
+select public.reloj_marcar(:'mia', '4692', pg_temp.k(452)) as r25m \gset
+select test.eq((:'r25m'::jsonb ->> 'guardada') || ' ' || pg_temp.cruces(:'mia'), 'true 0 1', '25 her PIN punch is kept: still one open shift, none crossing');
+select public.pos_operator_start(:'mia', '4692', 'Caja 600') as op25 \gset
+select public.pos_operator_end((:'op25'::jsonb) ->> 'token', true) as e25 \gset
+select test.eq((:'e25'::jsonb ->> 'clocked_out') || ' ' || pg_temp.cruces(:'mia'), 'true 0 0',
+               '25 «Also clock out» at the till: her one open shift closed, no shift crossing another');
+reset role;
+select test.eq((select count(*)::int || ' ' || round(sum(extract(epoch from clock_out - clock_in)) / 3600, 2) from public.time_entries where staff_id = :'mia'), '1 18.00',
+               '25 one shift (the till''s close, as without version 6): her hours are never counted twice');
+select test.eq((public._reloj_efecto(pg_temp.k(451)) ->> 'motivo') || ' ' || (public._reloj_efecto(pg_temp.k(452)) ->> 'motivo'), 'sin_pareja sin_pareja',
+               '25 the kept punches cannot add those hours again: the manager corrects the shift by hand, as with a lost clock-out');
+-- Noé: open shift 30 hours old, its kept clock-out (confirmed) 22 hours ago. Two PIN punches today are kept (in, out);
+-- a manager rejects the kept clock-out («no coincide con la hoja»): the answer says the shift stays open; his next PIN
+-- punch is kept again, the old shift is never closed with the wrong hours
+insert into public.time_entries (staff_id, clock_in) values (:'noe', now() - interval '30 hours');
+select test.login('cafe'); set role authenticated;
+select pg_temp.sube(461, :'noe', 'out', now() - interval '22 hours');
+select test.eq(pg_temp.conf(:'noe', '5703', array[461]) ->> 'hechas', '1', '25 (Noé confirms his kept clock-out)');
+select public.reloj_marcar(:'noe', '5703', pg_temp.k(462)) as r25a \gset
+select public.reloj_marcar(:'noe', '5703', pg_temp.k(463)) as r25b \gset
+select test.eq((:'r25a'::jsonb ->> 'action') || (:'r25a'::jsonb ->> 'guardada') || ' ' || (:'r25b'::jsonb ->> 'action') || (:'r25b'::jsonb ->> 'guardada') || ' ' || pg_temp.cruces(:'noe'),
+               'intrue outtrue 0 1', '25 his two PIN punches are kept (in, out): one open shift, none crossing');
+select pg_temp.rev(array[461], 'rechazar', 'no coincide con la hoja') as r25n \gset
+select test.eq((:'r25n'::jsonb -> 'resultados' -> 0 ->> 'decision') || ' ' || (:'r25n'::jsonb -> 'resultados' -> 0 ->> 'abierto' = (select id::text from public.time_entries where staff_id = :'noe'))::text,
+               'rechazada true', '25 rejecting the kept clock-out of an open shift says so (its clock-out goes in by hand)');
+select public.reloj_marcar(:'noe', '5703', pg_temp.k(464)) as r25c \gset
+select test.eq((:'r25c'::jsonb ->> 'guardada') || ' ' || pg_temp.cruces(:'noe'), 'true 0 1',
+               '25 the next morning''s PIN punch: kept again; the old shift is not closed with 30 hours in it');
+reset role;
+select test.eq((public._reloj_efecto(pg_temp.k(462)) ->> 'motivo'), 'abierto', '25 today''s pair waits until the old shift is closed by hand: never the same hours twice');
+select test.eq((public._reloj_efecto(pg_temp.k(464)) ->> 'motivo') || ' ' || (public._reloj_efecto(pg_temp.k(464)) ->> 'entry_id' = (select id::text from public.time_entries where staff_id = :'noe'))::text,
+               'abierto true', '25 a kept clock-in with no clock-out yet names the open shift it waits for (not «no pair»)');
+select test.eq((select count(*)::int from public.time_entries where staff_id = :'noe' and clock_out is not null), 0, '25 no shift closed by version 6');
+-- Ulises: the same start; then the owner switches the clock off (the normal way back). His next punch is clock_punch:
+-- it closes his one open shift as the clock always did (a long shift, as any open shift without version 6); nothing kept
+-- can add those hours again
+insert into public.time_entries (staff_id, clock_in) values (:'ulises', now() - interval '30 hours');
+select test.login('cafe'); set role authenticated;
+select pg_temp.sube(471, :'ulises', 'out', now() - interval '22 hours');
+select test.eq(pg_temp.conf(:'ulises', '6814', array[471]) ->> 'hechas', '1', '25 (Ulises confirms his kept clock-out)');
+select test.eq(public.reloj_marcar(:'ulises', '6814', pg_temp.k(472)) ->> 'guardada', 'true', '25 (his PIN punch is kept)');
+reset role;
+update public.settings set value = '"off"' where key = 'clock_offline';
+select test.login('cafe'); set role authenticated;
+select public.reloj_marcar(:'ulises', '6814') as r25u \gset
+select test.eq((:'r25u'::jsonb ->> 'action') || ' ' || pg_temp.cruces(:'ulises'), 'out 0 0', '25 off: clock_punch closes his one open shift; nothing crosses');
+select test.eq(pg_temp.err(pg_temp.rev(array[471, 472], 'aprobar')), 'apagado', '25 off: nothing kept can be approved into hours');
+reset role;
+select test.eq((select count(*)::int from public.time_entries where staff_id = :'ulises'), 1, '25 one shift, never two over the same hours');
+update public.settings set value = '"hours"' where key = 'clock_offline';
+-- Lucas: kept in 07:00, out 11:00, out 15:00 yesterday, all confirmed. The list shows the clock-in as a 4-hour shift with
+-- the 11:00 out and the 15:00 out as not approvable. Another device rejects the 11:00 out; approving the clock-in with
+-- what the list showed is «cambio», never an 8-hour shift with the 15:00 out
+select test.login('cafe'); set role authenticated;
+select pg_temp.sube(481, :'lucas', 'in', pg_temp.cr(:'t'::date - 1, '07:00')), pg_temp.sube(482, :'lucas', 'out', pg_temp.cr(:'t'::date - 1, '11:00')),
+       pg_temp.sube(483, :'lucas', 'out', pg_temp.cr(:'t'::date - 1, '15:00'));
+select test.eq(pg_temp.conf(:'lucas', '7925', array[481, 482, 483]) ->> 'hechas', '3', '25 (Lucas confirms the three)');
+reset role;
+select pg_temp.vistos(array[481, 482, 483]) as v25 \gset
+select test.eq((:'v25'::jsonb -> pg_temp.k(481)::text ->> 'horas') || ' ' || (:'v25'::jsonb -> pg_temp.k(483)::text ->> 'motivo'), '4.00 sin_pareja',
+               '25 (what the list shows: the clock-in a 4-hour shift, the 15:00 out not approvable)');
+select test.login('cafe'); set role authenticated;
+select test.eq(pg_temp.res(pg_temp.rev(array[482], 'rechazar', 'no coincide', 'a1000000-0000-4000-8000-000000000001', '4826'), 482), 'rechazada', '25 (another device rejects the 11:00 out)');
+select test.eq(pg_temp.res(pg_temp.rev(array[481], 'aprobar', null, '58a00000-0000-4000-8000-000000000003', '5179', :'v25'::jsonb), 481), 'cambio',
+               '25 approving the clock-in with what the list showed: «cambio», nothing approved');
+select test.eq(pg_temp.err(public.reloj_guardadas_revisar(array[pg_temp.k(481)], 'aprobar', null, '58a00000-0000-4000-8000-000000000003', '5179', 'Tableta 600')), 'sin_vista',
+               '25 approving without what the list showed: refused («sin_vista»)');
+select test.eq(pg_temp.res(public.reloj_guardadas_revisar(array[pg_temp.k(481)], 'aprobar', null, '58a00000-0000-4000-8000-000000000003', '5179', 'Tableta 600', '{}'), 481), 'cambio',
+               '25 a punch the page did not show: «cambio»');
+reset role;
+select test.eq(pg_temp.final(481) || ' ' || pg_temp.final(483), '- -', '25 the 15:00 out the list showed as not approvable is not approved');
+select test.eq((select count(*)::int from public.time_entries where staff_id = :'lucas'), 0, '25 no hours from a stale list');
+select test.login('cafe'); set role authenticated;
+select test.eq(pg_temp.res(pg_temp.rev(array[481], 'aprobar', null, '58a00000-0000-4000-8000-000000000003', '5179'), 481), 'aprobada',
+               '25 a fresh look shows the 8-hour shift; approved as shown');
+reset role;
+select test.eq(pg_temp.entries(:'lucas'), to_char(:'t'::date - 1, 'DD') || ' 07:00-' || to_char(:'t'::date - 1, 'DD') || ' 15:00', '25 exactly the shift the fresh list showed');
 
 select test.done();
 rollback;

@@ -43,7 +43,10 @@ select public.reloj_guardada_subir(pg_temp.k(1), 'a1000000-0000-4000-8000-000000
        public.reloj_guardada_subir(pg_temp.k(2), 'a1000000-0000-4000-8000-000000000002', 'out', now() - interval '1 hour', now(), 'Tableta 605', 'sin conexión'),
        public.reloj_guardada_subir(pg_temp.k(3), 'a1000000-0000-4000-8000-000000000003', 'in', now() - interval '3 hours', now(), 'Tableta 605', 'sin conexión');
 select test.eq(public.reloj_guardada_confirmar('a1000000-0000-4000-8000-000000000002', '5284', array[pg_temp.k(1), pg_temp.k(2)], true) ->> 'hechas', '2', '0 (fixture) Luis confirms his two');
-select test.eq(public.reloj_guardadas_revisar(array[pg_temp.k(1)], 'aprobar', null, 'a1000000-0000-4000-8000-000000000001', '4826') ->> 'turnos', '1', '0 (fixture) Ana approves them: one shift');
+reset role;
+select jsonb_build_object(pg_temp.k(1)::text, public._reloj_efecto(pg_temp.k(1))) as v605 \gset
+select test.login('cafe'); set role authenticated;
+select test.eq(public.reloj_guardadas_revisar(array[pg_temp.k(1)], 'aprobar', null, 'a1000000-0000-4000-8000-000000000001', '4826', null, :'v605'::jsonb) ->> 'turnos', '1', '0 (fixture) Ana approves them, as her list showed: one shift');
 select test.eq(public.reloj_guardadas_revisar(array[pg_temp.k(3)], 'rechazar', 'no vino', 'a1000000-0000-4000-8000-000000000001', '4826') ->> 'hechas', '1', '0 (fixture) and rejects Marta''s');
 reset role;
 select test.eq(public._reloj_modo(), 'hours', '0 (fixture) the switch is on');
@@ -79,7 +82,7 @@ select test.eq((select string_agg(f.k, ' ' order by f.k) from f46 f where not ex
                '_reloj_cadena(uuid) _reloj_dicho(uuid,boolean) _reloj_efecto(uuid) _reloj_falta(uuid) _reloj_guardar(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,text,text) '
                || '_reloj_lock(uuid) _reloj_modo() _reloj_reglas() _reloj_vivas(uuid) reloj_guardada_confirmar(uuid,text,uuid[],boolean) '
                || 'reloj_guardada_subir(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,text) reloj_guardadas_estado() reloj_guardadas_lista(date,date) '
-               || 'reloj_guardadas_periodo(uuid) reloj_guardadas_revisar(uuid[],text,text,uuid,text,text) reloj_marcar(uuid,text,uuid,text,uuid,boolean)',
+               || 'reloj_guardadas_periodo(uuid) reloj_guardadas_revisar(uuid[],text,text,uuid,text,text,jsonb) reloj_marcar(uuid,text,uuid,text,uuid,boolean)',
                '2 exactly the 16 functions of 0046 are gone');
 select test.eq(test.diff605('(select * from f46 where k !~ ''^_?reloj_'' or k = ''_reloj_inmutable()'')', '(select * from test.fns605())'), '', '2 every other function as it was (_reloj_inmutable stays)');
 select test.eq(test.diff605('t46', '(select * from test.trg605())') || test.diff605('i46', '(select * from test.idx605())'), '', '2 no trigger and no index changed: the two tables stay protected');

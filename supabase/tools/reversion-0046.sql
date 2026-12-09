@@ -44,6 +44,7 @@ update public.settings set value = '"off"'::jsonb, updated_at = now(), updated_b
 
 -- 1) las funciones (primero las que llaman las páginas, después las internas) ----------------------------------------------
 drop function if exists public.reloj_guardadas_periodo(uuid);
+drop function if exists public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text, jsonb);
 drop function if exists public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text);
 drop function if exists public.reloj_guardadas_lista(date, date);
 drop function if exists public.reloj_guardada_confirmar(uuid, text, uuid[], boolean);

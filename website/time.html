@@ -1118,8 +1118,12 @@ document.getElementById('pinPad').addEventListener('click', function(e){
   document.getElementById('pinErr').textContent = '';
 });
 document.getElementById('startAddBtn').addEventListener('click', function(){ openStaffEditor(null); });
-/* version 6: the number of a punch with a PIN that got no answer is kept for 2 minutes, so that tapping again (or the
-   copy this tablet keeps) is the same punch: if the system saved it, it answers «ya estaba» instead of a second punch */
+/* version 6: the number of a punch with a PIN that got no answer is kept for 2 minutes. The system knows that number
+   only when it KEPT the punch (a clock-out after a kept clock-in, or a clock-in while an earlier shift waits for its
+   kept clock-out) or when this tablet kept its copy: tapping again is then the same punch («ya estaba»). An ordinary
+   punch (clock_punch) does not keep it: tapping again is a new punch and turns the first one around (in, then out), so
+   after a lost answer the person looks at their name (green = on the clock) before punching again (integration review
+   2026-12-09) */
 var pinRetry = null, PIN_RETRY_MS = 120000;
 document.getElementById('pinForm').addEventListener('submit', function(e){
   e.preventDefault();
@@ -1189,15 +1193,16 @@ async function pinPunch(esMia){
   document.getElementById('pinModal').hidden = true; pinModeSet('punch');
   document.getElementById('pinInput').value = '';
   if (keep) keptAt = 0;
-  if (r.data.guardada){
+  if (r.data.guardada && r.data.abierto){
+    /* version 6: the open shift has a kept clock-out waiting for review: this clock-in is kept too (confirmed by the
+       PIN), never a second open shift; both are reviewed by a manager */
+    toast(who.name + ': clock-in kept · pending review · the earlier shift waits for its kept clock-out', true);
+  } else if (r.data.guardada){
     /* version 6: the clock-out of the person's kept clock-in, kept with it (confirmed by the PIN) for the manager */
     toast(who.name + (r.data.action === 'out' ? ': clock-out kept · pending review' : ': clock-in kept · pending review'), true);
   } else if (r.data.action === 'out'){
     var ms = new Date(r.data.clock_out).getTime() - new Date(r.data.clock_in).getTime();
     toast(who.name + ' clocked out · ' + dur(ms) + ' this shift', true);
-  } else if (r.data.abierto){
-    /* version 6: the open shift has a kept clock-out waiting for review, so this punch opened a new shift */
-    toast(who.name + ' clocked in at ' + fmtTime(new Date()) + ' · a new shift: the earlier one waits for its kept clock-out to be reviewed', true);
   } else {
     toast(who.name + ' clocked in at ' + fmtTime(new Date()), true);
   }
@@ -1605,8 +1610,11 @@ var KP_FLAG = {tope: 'over the daily cap', reloj: "the tablet's clock was off", 
 var KP_WHY = {revisada: 'already reviewed', negada: 'the person says it is not theirs', sin_confirmar: 'waiting for the person to confirm it',
               marcada: 'flagged: reject it, or enter the shift by hand', sin_pareja: 'no clock-in or clock-out to pair it with',
               largo: 'over 16 hours', traslape: 'overlaps a shift in the system', no_existe: 'not found',
+              abierto: 'an earlier shift of this person is still open: approve its kept clock-out first, or close it by hand in Hours',
+              sin_vista: 'look at the list again',
               periodo_aprobado: 'its pay period is approved', propia: 'a manager never reviews their own',
-              cambio: 'another punch approved at the same time changed it: look at it again', apagado: 'the switch is off'};
+              cambio: 'it changed since the list was shown (another device, or another punch of this approval): look at it again',
+              apagado: 'the switch is off'};
 function kpWhen(iso){ var d = crAt(iso); return d ? EN_DAY[d.getUTCDay()] + ' ' + crDate(iso) : ''; }
 function kpEffect(m, modo){
   var e = m.efecto || {}, warn = e.aviso === 'mas_de_12h' ? 'over 12 hours: check it with the person' : null;
@@ -1617,7 +1625,8 @@ function kpEffect(m, modo){
   if (e.tipo === 'cierra') return ['Approving closes the open shift at ' + crHHMM(e.hasta), Number(e.horas).toFixed(2) + ' h', warn];
   return [];
 }
-/* approvable now: what the list shows (the server approves only that, as it was before the call) */
+/* approvable now: what the list shows. The page sends what it showed of each one (p_vistos) and the server approves it
+   only if approving still does exactly that («cambio» otherwise: integration review 2026-12-09) */
 function kpCan(m, modo){ return modo !== 'off' && !m.final && !!(m.efecto && m.efecto.tipo); }
 async function kpLoad(){
   var block = document.getElementById('kpBlock'), run = ++kpRun;
@@ -1644,7 +1653,9 @@ function kpRender(){
     var l = document.createElement('div'); l.className = 'dtl';
     var b = document.createElement('b'); lgParts(b, [{v: m.name}, (m.kind === 'in' ? 'Clock-in at ' : 'Clock-out at ') + kpWhen(m.device_at)]); l.appendChild(b);
     var s = document.createElement('span'); s.className = 'dts';
-    lgParts(s, [m.persona ? KP_WORD[m.persona.action] : 'not confirmed by the person yet', m.via === 'pin' ? 'with PIN at the clock, after a kept clock-in' : null, {v: m.station}]
+    lgParts(s, [m.persona ? KP_WORD[m.persona.action] : 'not confirmed by the person yet',
+                m.via !== 'pin' ? null : m.kind === 'in' ? 'with PIN at the clock, while an earlier shift waits for its kept clock-out' : 'with PIN at the clock, after a kept clock-in',
+                {v: m.station}]
       .concat((m.flags || []).map(function(f){ return KP_FLAG[f] || f; })));
     l.appendChild(s);
     var e = document.createElement('span'); e.className = 'dts' + (m.final || kpCan(m, d.modo) ? '' : ' bad');
@@ -1668,25 +1679,33 @@ function kpSay(text, good){ var m = document.getElementById('kpMsg'); m.classNam
 function kpReview(ids, decision, anchor){
   var why = document.getElementById('kpReason').value.trim(), left = 0;
   kpSay('');
+  var shown = null;
   if (decision === 'aprobar'){
-    /* only the ones the list shows as approvable go; the others are named and left for a rejection or a later look */
-    var can = {}; ((kpData && kpData.marcas) || []).forEach(function(m){ if (kpCan(m, kpData.modo)) can[m.id] = 1; });
+    /* only the ones the list shows as approvable go, each with what the list showed; the others are named and left
+       for a rejection or a later look */
+    var can = {}; ((kpData && kpData.marcas) || []).forEach(function(m){ if (kpCan(m, kpData.modo)) can[m.id] = m.efecto; });
     left = ids.filter(function(id){ return !can[id]; }).length;
     ids = ids.filter(function(id){ return can[id]; });
     if (!ids.length && left){ kpSay('None of those can be approved: look at what each one says.'); return; }
+    shown = {}; ids.forEach(function(id){ shown[id] = can[id]; });
   }
   if (!ids.length){ kpSay('Pick at least one kept punch.'); return; }
   if (decision === 'rechazar' && !why){ kpSay('Write the reason to reject.'); document.getElementById('kpReason').focus(); return; }
   lgAsk(anchor, (decision === 'aprobar' ? 'Approve kept punches: ' : 'Reject kept punches: ') + ids.length, async function(a){
-    var r; try { r = await db.rpc('reloj_guardadas_revisar', Object.assign({p_ids: ids, p_decision: decision, p_motivo: why || null, p_station: posStation()}, a)); } catch (x){ r = {error: x}; }
+    var args = {p_ids: ids, p_decision: decision, p_motivo: why || null, p_station: posStation()};
+    if (shown) args.p_vistos = shown;
+    var r; try { r = await db.rpc('reloj_guardadas_revisar', Object.assign(args, a)); } catch (x){ r = {error: x}; }
     if (!lgAnswer(r, 'kept')) return;
     lgPark();
     var d = r.data, miss = (d.resultados || []).filter(function(x){ return !x.ok; }).length;
+    /* a rejected kept clock-out of a shift still open: that shift stays open; its clock-out goes in by hand in Hours */
+    var open = (d.resultados || []).filter(function(x){ return x.ok && x.abierto; }).length;
     document.getElementById('kpReason').value = '';
     var said = decision === 'rechazar' ? 'Rejected: ' + d.hechas
       : d.modo === 'hours' ? 'Approved: ' + d.hechas + ' · shifts: ' + d.turnos + ' · hours: ' + Number(d.horas).toFixed(2)
       : 'Approved as a note (no hours): ' + d.hechas;
-    kpSay(said + (miss ? ' · not done: ' + miss : '') + (left ? ' · left out (cannot be approved): ' + left : ''), !miss && !left);
+    kpSay(said + (miss ? ' · not done: ' + miss : '') + (left ? ' · left out (cannot be approved): ' + left : '')
+      + (open ? ' · shifts still open: ' + open + ' (enter their clock-out by hand in Hours)' : ''), !miss && !left && !open);
     loadHours();                                    /* the hours, the log and this list again */
   });
 }

@@ -47,6 +47,12 @@ const ES = {
   nothing: (n) => n + ': no se registró nada. Marque otra vez cuando quiera.',
   clockedIn: (n) => new RegExp('^' + n + ' marcó entrada a las \\d\\d:\\d\\d$'),
   waitConfirm: 'No se puede aprobar · espera que la persona la confirme',
+  keptInOpen: (n) => n + ': entrada guardada · pendiente de revisión · el turno anterior espera la revisión de su salida guardada',
+  waitOpen: 'No se puede aprobar · un turno anterior de esta persona sigue abierto: apruebe primero su salida guardada, o ciérrelo a mano en Horas',
+  shift4: /^Al aprobarla se agrega el turno \d\d:\d\d → \d\d:\d\d · 4\.00 h$/,
+  shift7: /^Al aprobarla se agrega el turno \d\d:\d\d → \d\d:\d\d · 7\.00 h$/,
+  staleNone: 'Aprobadas: 0 · turnos: 0 · horas: 0.00 · no hechas: 1',
+  rejectOpen: 'Rechazadas: 1 · turnos que siguen abiertos: 1 (ponga su salida a mano en Horas)',
   approved: 'Aprobadas: 2 · turnos: 1 · horas: 4.00',
   rejected: 'Rechazadas: 2',
   fromKept: 'de marcas guardadas',
@@ -595,6 +601,54 @@ module.exports.tests = [
       await until(() => sql(`select status from pay_periods`) === 'approved', 8000, 'approved with Luis\'s punches waiting');
       assert.strictEqual(sql(`select string_agg(staff_name || ' ' || hours, ', ' order by staff_name) from pay_period_hours`), 'Ana 8.00, Marta 8.00', 'only the approved hours, once');
       noErrors(own);
+    }
+  },
+  {
+    name: 'integration review 2026-12-09: a punch with a PIN while the open shift waits for its kept clock-out is kept, never a second open shift; rejecting that kept clock-out says the shift stays open; an approval does only what the list showed (a rejection on another device in between: nothing approved)',
+    run: async ({ browser }) => {
+      switchOn('hours');
+      // Luis: on the clock in the system since 18 hours ago; his clock-out 10 hours ago was kept by the tablet, and confirmed
+      sql(`insert into time_entries (staff_id, clock_in) values ('${STAFF.luis}', date_trunc('minute', now()) - interval '18 hours')`);
+      kept(K(71), 'luis', 'out', `date_trunc('minute', now()) - interval '10 hours'`); word(K(71), 'luis');
+      // Marta: kept clock-in 8 hours ago, clock-outs 4 hours and 1 hour ago, all confirmed
+      kept(K(61), 'marta', 'in', `date_trunc('minute', now()) - interval '8 hours'`); word(K(61), 'marta');
+      kept(K(62), 'marta', 'out', `date_trunc('minute', now()) - interval '4 hours'`); word(K(62), 'marta');
+      kept(K(63), 'marta', 'out', `date_trunc('minute', now()) - interval '1 hour'`); word(K(63), 'marta');
+      const tc = await clock(browser);
+      await card(tc, 'Luis').click();
+      await tc.waitForSelector('#pinModal:not([hidden])');
+      await typePin(tc, 'luis');
+      await tc.click('#pinGo');
+      await until(async () => (await text(tc, '#toast')) === ES.keptInOpen('Luis'), 8000, 'kept: ' + await text(tc, '#toast'));
+      assert.strictEqual(sql(`select count(*) || ':' || count(*) filter (where clock_out is null) from time_entries where staff_id = '${STAFF.luis}'`), '1:1', 'one shift, still open: never a second one');
+      const pinIn = sql(`select id from clock_kept_punches where staff_id = '${STAFF.luis}' and via = 'pin' and kind = 'in'`);
+      assert.ok(/^[0-9a-f-]{36}$/.test(pinIn), 'his clock-in kept with his PIN: ' + pinIn);
+      assert.ok(tc.rpcs.includes('reloj_marcar') && !tc.rpcs.includes('clock_punch'), tc.rpcs.join(','));
+      const pg = await page(browser, { login: 'cafe', lang: 'es' });
+      await goto(pg, '/time');
+      await until(async () => (await pg.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
+      await settle(pg);
+      await openHours(pg);
+      await until(async () => await pg.isVisible('#kpBlock'), 10000, 'the kept punches in the log');
+      const effect = (id) => pg.locator(`#kpList .kprow[data-id="${id}"] .dtl > .dts`).nth(1);
+      const eff = async (id) => ((await effect(id).textContent()) || '').replace(/\s+/g, ' ').trim();
+      await until(async () => (await eff(pinIn)) === ES.waitOpen, 8000, 'his kept clock-in waits for the open shift: ' + await eff(pinIn));
+      await until(async () => ES.shift4.test(await eff(K(61))), 8000, 'the list: a 4-hour shift: ' + await eff(K(61)));
+      // another device rejects the 11:00-like clock-out in between; approving with what this list showed does nothing
+      sql(`insert into clock_kept_reviews (punch_id, action, by_staff_id, by_name, reason, mode) values ('${K(62)}', 'rechazada', null, 'Dueño', 'no coincide', 'hours')`);
+      await pg.locator(`#kpList .kprow[data-id="${K(61)}"] button`, { hasText: /^Aprobar$/ }).click();
+      await approveBox(pg);
+      await until(async () => (await text(pg, '#kpMsg')) === ES.staleNone, 10000, 'nothing approved: ' + await text(pg, '#kpMsg'));
+      assert.strictEqual(sql(`select count(*) from time_entries where staff_id = '${STAFF.marta}'`), '0', 'no shift from a list that changed');
+      assert.strictEqual(sql(`select count(*) from clock_kept_reviews where punch_id in ('${K(61)}', '${K(63)}') and action = 'aprobada'`), '0', 'the 1-hour-ago clock-out the list showed as not approvable: not approved');
+      await until(async () => ES.shift7.test(await eff(K(61))), 8000, 'the list again: what approving does now: ' + await eff(K(61)));
+      // Luis's kept clock-out rejected: the answer says his shift stays open (its clock-out by hand in Hours)
+      await pg.fill('#kpReason', 'no coincide con la hoja');
+      await pg.locator(`#kpList .kprow[data-id="${K(71)}"] button`, { hasText: /^Rechazar$/ }).click();
+      await approveBox(pg);
+      await until(async () => (await text(pg, '#kpMsg')) === ES.rejectOpen, 10000, 'still open: ' + await text(pg, '#kpMsg'));
+      assert.strictEqual(sql(`select count(*) || ':' || count(*) filter (where clock_out is null) from time_entries where staff_id = '${STAFF.luis}'`), '1:1', 'his one shift, open: never closed with the wrong hours');
+      noErrors(tc, pg);
     }
   }
 ];

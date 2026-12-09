@@ -72,10 +72,13 @@ k() { printf '58600000-0000-4000-8000-%012d' "$1"; }
 sube() {  # n, person, kind, at: the page's upload of a kept punch, answering «false» (kept now) or «true …» (it was there)
   echo "select 'R:' || coalesce(r ->> 'error', (r ->> 'ya_estaba') || coalesce(' ' || (r ->> 'igual'), '')) from (select public.reloj_guardada_subir('$(k "$1")', '$2', '$3', '$4', now(), 'Tableta C46', 'sin conexión') r) x;"
 }
-rev() {  # decision, motivo, manager, pin, ids...: a review, answering «done:what happened to the first one»
+rev() {  # decision, motivo, manager, pin, ids...: a review, answering «done:what happened to the first one». Approving
+          # sends what the manager's list showed of each punch, read when the review is written (before the tabs start)
   local d="$1" m="$2" g="$3" p="$4"; shift 4
   local ids; ids="$(for n in "$@"; do printf "'%s'::uuid," "$(k "$n")"; done)"; ids="array[${ids%,}]"
-  echo "select 'R:' || (r ->> 'hechas') || ':' || coalesce(r -> 'resultados' -> 0 ->> 'error', r -> 'resultados' -> 0 ->> 'decision', r ->> 'error') from (select public.reloj_guardadas_revisar($ids, '$d', $m, $g, $p, 'Tableta C46') r) x;"
+  local v="null"
+  [ "$d" = aprobar ] && v="'$(q -c "select coalesce(jsonb_object_agg(x::text, public._reloj_efecto(x)), '{}') from unnest($ids) x")'::jsonb"
+  echo "select 'R:' || (r ->> 'hechas') || ':' || coalesce(r -> 'resultados' -> 0 ->> 'error', r -> 'resultados' -> 0 ->> 'decision', r ->> 'error') from (select public.reloj_guardadas_revisar($ids, '$d', $m, $g, $p, 'Tableta C46', $v) r) x;"
 }
 
 # fixture (committed): the accountant's confirmation recorded, the switch on «hours»; two times of the day for Luis and Marta
