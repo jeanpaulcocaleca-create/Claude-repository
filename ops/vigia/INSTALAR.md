@@ -15,9 +15,18 @@ la **llave pública** (la misma que cualquier visitante del menú ya usa). Si do
   error HTTP (llave rechazada, proyecto pausado, error del servidor), **no contestó a tiempo** y **sin respuesta**.
 - **Cada 7 días** manda «el vigía sigue vigilando», con el resumen de la semana. **Si un correo semanal no llega, el
   vigía está detenido**: vea «Si el vigía se detiene».
-- Como mucho **8 correos al día** (16 destinatarios de los 100 que Google regala por día a una cuenta personal). Un
-  aviso de caída que no cupo ese día sale apenas se pueda (el día siguiente) si la caída sigue; un aviso de vuelta que no
-  cupo, también, salvo que para entonces se haya caído otra vez.
+- Cuida los **100 destinatarios al día** que Google regala a una cuenta personal **sin callar lo importante**
+  (revisión del 2026-12-09):
+  - un **402 (URGENTE)** sale **siempre**, aunque ese día ya hubo otros avisos: solo lo detiene que Google diga que no
+    queda cupo; si una caída que empezó como «no contestó a tiempo» pasa a ser un 402, llega un segundo correo,
+    **URGENTE**, una vez;
+  - una caída de **30 minutos o más** sale siempre, y la vuelta de una caída avisada también (deja 20 destinatarios de
+    reserva para los 402);
+  - solo las caídas **cortas** (menos de 30 minutos, sin 402) tienen tope: **3 al día**; después llega **un** correo
+    «Canopy: el sistema del café sube y baja» y hasta el día siguiente no se avisa cada caída corta (sí una que llegue
+    a 30 minutos, y siempre un 402). Un día así son como mucho 7 a 8 correos (unos 16 destinatarios).
+  - Un aviso que Google no dejó mandar se intenta otra vez en cada revisión mientras la caída siga; un aviso de vuelta,
+    también, salvo que para entonces se haya caído otra vez. Los avisos no enviados se cuentan en el correo semanal.
 
 Qué **no** hace: no entra a la base, no ve ventas ni datos, no usa contraseñas ni llaves secretas, no arregla nada.
 Solo avisa. Tampoco reemplaza a la tarjeta de Inicio ni a los correos de GitHub de los respaldos.
@@ -30,8 +39,9 @@ Solo avisa. Tampoco reemplaza a la tarjeta de Inicio ni a los correos de GitHub 
    distintos.
 3. La **dirección** y la **llave pública** del sistema del café. Están en el repositorio público, en
    `website/config.js`, en la línea `production:` → `url: '…'` y `key: '…'` (la llave larga que empieza con `eyJ`).
-   **Nunca** use la llave `service_role` ni una que empiece con `sb_secret_`: el vigía las rechaza. Si en Supabase
-   cambian las llaves a `sb_publishable_…`, use esa.
+   **Nunca** use la llave `service_role` ni una que empiece con `sb_secret_`: el vigía lee dentro de la llave qué es
+   y las rechaza («es una llave SECRETA»); también rechaza una llave pública de **otro proyecto** que el de
+   `SUPABASE_URL`. Si en Supabase cambian las llaves a `sb_publishable_…`, use esa.
 
 ## Instalación (una vez)
 
@@ -60,8 +70,10 @@ Solo avisa. Tampoco reemplaza a la tarjeta de Inicio ni a los correos de GitHub 
      número que corresponda) y **las dos personas reciben** «Canopy: vigía de caída instalado». Si una no lo recibe,
      que busque en spam y lo marque «No es spam»: si no, los avisos también irán a spam.
 5. **Simulacro** (obligatorio la primera vez; luego, una vez al año). En la lista de funciones elija
-   **simulacroCompleto** → **Ejecutar**. Durante 16 minutos el vigía pregunta a una dirección que nunca contesta (no
-   toca nada del café; el vigía real sigue):
+   **simulacroCompleto** → **Ejecutar**. Durante 16 minutos el vigía pregunta **además** a una dirección que nunca
+   contesta, con su propio estado (no toca nada del café). **El vigía real sigue revisando el sistema cada 5 minutos
+   durante y después del simulacro**: si de verdad se cae en ese rato, llega su propio aviso (un 402, su URGENTE) aparte
+   de los del simulacro:
    - a los **10 minutos más o menos**, las dos personas reciben **«Canopy: el sistema del café NO responde
      (SIMULACRO)»**;
    - unos **15 minutos después**, **«Canopy: el sistema del café VOLVIÓ a responder (SIMULACRO)»**.
@@ -84,6 +96,15 @@ Está en docs/ACTIVACION-AVISOS.md, «Qué hacer con un aviso». En corto:
   rechazada (401), alguien cambió las llaves en Supabase: hay que publicar el sitio con la nueva y cambiar
   `SUPABASE_ANON_KEY` aquí.
 - **VOLVIÓ**: abra la Caja en cada aparato y revise que suba sus ventas pendientes.
+- **sube y baja**: hoy hubo varias caídas cortas. No hace falta hacer nada si la Caja está «en línea»; si se repite
+  varios días, mire <https://status.supabase.com> y la conexión del café.
+
+## Actualizar el vigía
+
+Cuando cambie `ops/vigia/vigia.gs` (por ejemplo, la versión 2 del 2026-12-09): abra **Vigía Canopy**, borre el
+contenido de `Código.gs`, pegue el archivo nuevo y guarde. No hace falta volver a ejecutar `instalar` (el activador
+sigue siendo el mismo). Si la versión cambió, el vigía empieza su estado de cero (el próximo correo semanal llega 7
+días después). Haga el simulacro otra vez.
 
 ## Si el vigía se detiene
 
@@ -101,8 +122,9 @@ Señales: no llegó el correo semanal, o Google le escribió «Summary of failur
 ## Cuotas de Google (gratis)
 
 Cada revisión es una petición pequeña (unos cientos de bytes): 288 al día, muy por debajo de las 20 000 diarias de una
-cuenta personal. Cada correo cuenta dos destinatarios; el vigía manda como mucho 8 al día (16 de 100). Los activadores
-pueden correr unos minutos antes o después: es normal.
+cuenta personal (durante un simulacro, dos por revisión). Cada correo cuenta dos destinatarios; un día normal no manda
+ninguno, y un día que «sube y baja» todo el día, unos 7 a 8 (16 de 100): el resto del cupo queda para los avisos
+importantes (vea «Qué es»). Los activadores pueden correr unos minutos antes o después: es normal.
 
 Lo que el vigía cuesta al **cupo de Supabase**: 288 consultas pequeñas al día (unos 0,3 MB de salida al día,
 unos 9 MB al mes, menos del 0,2 % del cupo gratuito de 5 GB). Cuenta como cualquier visitante del menú.

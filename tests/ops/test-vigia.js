@@ -28,8 +28,21 @@ const MIN = 60000;
   eq([c.url, c.para, c.problemas], [URL, ['dueno@example.com', 'segunda@example.com'], []], 'A1 the settings: the address without its slash, two addresses');
   ok(V.vigiaConfig({}).problemas.length === 4, 'A1 nothing pasted: four problems named');
   ok(V.vigiaConfig(Object.assign({}, GOOD, { SUPABASE_ANON_KEY: 'sb_secret_abcdefghijklmnop' })).problemas.some((p) => /SECRETA/.test(p)), 'A1 a secret key is refused by name');
-  ok(V.vigiaConfig(Object.assign({}, GOOD, { SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.x'.replace('eyJyb2xlIjoic2VydmljZV9yb2xlIn0', 'service_role') })).problemas.some((p) => /SECRETA/.test(p)),
-     'A1 a key that says service_role is refused');
+  /* a real key is a JWT: its role is inside the base64url middle part, never as plain text (review 2026-12-09) */
+  const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const jwt = (pl) => b64u({ alg: 'HS256', typ: 'JWT' }) + '.' + b64u(pl) + '.' + 'c2lnbmF0dXJlLWZha2UtZmFrZS1mYWtl';
+  const conLlave = (k) => V.vigiaConfig(Object.assign({}, GOOD, { SUPABASE_ANON_KEY: k })).problemas;
+  const REF = 'abcdefghijklmnopqrst';
+  ok(conLlave(jwt({ iss: 'supabase', ref: REF, role: 'service_role', iat: 1700000000, exp: 2000000000 })).some((p) => /SECRETA/.test(p)),
+     'A1 a service_role JWT exactly as Supabase shows it (role only inside the base64url part) is refused as SECRETA');
+  eq(conLlave(jwt({ iss: 'supabase', ref: REF, role: 'anon', iat: 1700000000, exp: 2000000000 })), [], 'A1 the anon JWT of the same project is accepted');
+  ok(conLlave(jwt({ iss: 'supabase', ref: 'zyxwvutsrqponmlkjihg', role: 'anon', iat: 1, exp: 2 })).some((p) => /otro proyecto/.test(p)), 'A1 an anon key of another project is refused');
+  ok(conLlave(jwt({ iss: 'supabase', ref: REF, role: 'authenticated' })).some((p) => /no es la llave pública/.test(p)), 'A1 a key with another role is refused');
+  ok(conLlave('eyJhbGciOiJIUzI1NiJ9.%%%.x').some((p) => /no parece la llave pública/.test(p))
+     && conLlave('eyJhbGciOiJIUzI1NiJ9.' + Buffer.from('not json').toString('base64url') + '.x').some((p) => /no parece la llave pública/.test(p)),
+     'A1 a key whose middle part is not base64url JSON is refused');
+  eq(V.vigiaB64url(Buffer.from('{"role":"anon"}').toString('base64url')), '{"role":"anon"}', 'A1 the base64url decoder');
+  ok(conLlave(jwt({ role: 'service_role' })).every((p) => p.indexOf('eyJ') < 0), 'A1 the key is never repeated in a problem');
   ok(V.vigiaConfig(Object.assign({}, GOOD, { CORREO_2: 'DUENO@example.com' })).problemas.some((p) => /segunda persona/.test(p)), 'A1 the same address twice: asks for a second person');
   ok(V.vigiaConfig(Object.assign({}, GOOD, { SUPABASE_URL: 'http://abc.supabase.co' })).problemas.length === 1, 'A1 an address without https is refused');
   ok(V.vigiaConfig(Object.assign({}, GOOD, { SUPABASE_ANON_KEY: 'sb_publishable_abcdefghijk' })).problemas.length === 0, 'A1 the new publishable key is accepted');
@@ -83,34 +96,67 @@ const MIN = 60000;
     let d = V.vigiaDecidir(e, { clase: 'cuota', detalle: 'HTTP 402' }, T0 + 21 * 24 * 60 * MIN);
     ok(d.correos.some((c) => c.tipo === 'semanal' && /AHORA MISMO el sistema NO responde/.test(c.cuerpo)), 'A6 a weekly during an outage says so');
   }
-  /* quota */
+  /* quota: Google gives 100 recipients a day; a 402 is never silenced by this script's own limits (review 2026-12-09) */
   {
-    const st = V.vigiaEstadoNuevo(T0);
-    const many = Array.from({ length: 12 }, (_, i) => ({ tipo: 'caida', asunto: 'x' + i, cuerpo: '' }));
-    const f = V.vigiaFiltrarCupo(st, many, 100, 2);
-    eq([f.enviar.length, f.retener.length, st.correosDia.n, st.correosDia.retenidos], [8, 4, 8, 4], 'A7 at most 8 e-mails a day; the rest held and counted');
+    const caida = (i, o) => Object.assign({ tipo: 'caida', prioridad: 'normal', corta: true, asunto: 'x' + i, cuerpo: '' }, o || {});
+    const st = V.vigiaEstadoNuevo(T0); st.episodio = { desde: T0, avisado: true, urgente: false, clases: ['tiempo'], ultimoDetalle: 'tiempo' };
+    const f = V.vigiaFiltrarCupo(st, [0, 1, 2, 3, 4].map((i) => caida(i)), 100, 2);
+    eq([f.enviar.map((c) => c.tipo), f.retener.length, st.correosDia.cortos, st.correosDia.intermitente],
+       [['caida', 'caida', 'caida', 'intermitente'], 2, 3, true], 'A7 short outages: 3 a day, then ONE «sube y baja» e-mail, the rest held');
+    ok(/sube y baja/.test(f.enviar[3].asunto) && /402/.test(f.enviar[3].cuerpo) && /30 minutos/.test(f.enviar[3].cuerpo), 'A7 the «sube y baja» e-mail says what still comes (30 minutes, a 402)');
+    const st1 = V.vigiaEstadoNuevo(T0); st1.correosDia.cortos = 3; st1.correosDia.intermitente = true;
+    eq(V.vigiaFiltrarCupo(st1, [caida(0, { corta: false }), caida(1, { prioridad: 'cuota', corta: false })], 100, 2).enviar.map((c) => c.prioridad + '/' + c.corta),
+       ['cuota/false', 'normal/false'], 'A7 after the short cap: a long outage and a 402 still go, the 402 first');
     const st2 = V.vigiaEstadoNuevo(T0);
-    eq(V.vigiaFiltrarCupo(st2, many.slice(0, 1), 1, 2).enviar.length, 0, 'A7 never more recipients than Google says are left');
-    /* the cap must not leave the owner believing the wrong thing */
+    eq(V.vigiaFiltrarCupo(st2, [caida(0, { corta: false })], 1, 2).enviar.length, 0, 'A7 never more recipients than Google says are left');
+    eq(V.vigiaFiltrarCupo(V.vigiaEstadoNuevo(T0), [caida(0, { corta: false }), caida(1, { prioridad: 'cuota' })], 21, 2).enviar.map((c) => c.prioridad), ['cuota'],
+       'A7 a reserve of 20 recipients is kept for a 402: other e-mails stop before it');
+    eq(V.vigiaFiltrarCupo(V.vigiaEstadoNuevo(T0), [caida(1, { prioridad: 'cuota' })], 2, 2).enviar.length, 1, 'A7 a 402 uses the last room Google gives');
+    eq(V.vigiaFiltrarCupo(V.vigiaEstadoNuevo(T0), Array.from({ length: 30 }, (_, i) => caida(i, { prioridad: 'cuota', corta: false })), null, 2).enviar.length, 30,
+       'A7 no limit of its own on 402s (when Google does not say how many are left)');
+
+    /* step by step: decide, then filter, as vigilar() does */
     const step = (e, clase, t, quedan) => { const d = V.vigiaDecidir(e, { clase, detalle: clase }, t); const f = V.vigiaFiltrarCupo(d.estado, d.correos, quedan === undefined ? 100 : quedan, 2); return { e: d.estado, f }; };
-    let e = V.vigiaEstadoNuevo(T0); e.correosDia.n = 8;   // today's 8 are gone
-    let t = T0, sent = [], held = 0;
-    for (const c of ['cuota', 'cuota', 'cuota', 'cuota']) { t += 5 * MIN; const r = step(e, c, t); e = r.e; r.f.enviar.forEach((x) => sent.push(x.tipo)); held += r.f.retener.length; }
-    ok(sent.length === 0 && held === 3 && e.correosDia.retenidos === 1 && e.episodio.avisado === false, 'A7 a «NO responde» held by the cap is tried again on each probe and counted once', JSON.stringify(e));
+    /* the reviewer's day: four short timeouts in the morning, then a 402 from 10:00 Costa Rica: mailed within 10 minutes */
+    let e = V.vigiaEstadoNuevo(T0), t = Date.UTC(2026, 11, 14, 12, 0, 0), sent = [];
+    const seq = (clases) => clases.forEach((c) => { t += 5 * MIN; const r = step(e, c, t); e = r.e; r.f.enviar.forEach((x) => sent.push(x.tipo + (x.prioridad === 'cuota' ? '!' : ''))); });
+    for (let i = 0; i < 4; i++) seq(['tiempo', 'tiempo', 'ok', 'ok']);
+    eq(sent.join(','), 'caida,vuelta,caida,vuelta,caida,vuelta,intermitente', 'A7 four short outages: three alerts and their «back», then one «sube y baja»');
+    sent = []; t = Date.UTC(2026, 11, 14, 16, 0, 0) - 5 * MIN;
+    seq(['cuota', 'cuota']);
+    eq(sent, ['caida!'], 'A7 then a 402 from 10:00 Costa Rica: the URGENTE e-mail goes at 10:05, the short cap does not hold it');
+    seq(['ok', 'ok']);
+    eq(sent, ['caida!', 'vuelta'], 'A7 and its «back»');
+    /* a held short outage that lasts 30 minutes goes out */
+    sent = []; t = Date.UTC(2026, 11, 14, 18, 0, 0);
+    seq(['tiempo', 'tiempo', 'tiempo', 'tiempo', 'tiempo', 'tiempo']);
+    eq([sent, e.episodio.avisado], [[], false], 'A7 a fifth short outage (cap reached, «sube y baja» already sent): held and asked again each probe');
+    seq(['tiempo']);
+    eq(sent, ['caida'], 'A7 at 30 minutes it is a long outage: the alert goes');
+    ok(e.episodio.avisado === true && e.episodio.urgente === false, 'A7 the episode is now alerted (not urgent)', JSON.stringify(e.episodio));
+    /* a timeout outage that becomes a 402: URGENTE escalation, once */
+    sent = []; seq(['cuota']);
+    eq(sent, [], 'A7 one 402 inside an alerted timeout outage: not yet');
+    seq(['cuota', 'cuota', 'cuota']);
+    eq(sent, ['escalada!'], 'A7 two 402s in a row inside an alerted outage: one URGENTE escalation');
+    seq(['ok', 'ok']);
+    eq(sent, ['escalada!', 'vuelta'], 'A7 then one «back»');
+    /* Google's own limit: a held alert is tried again on each probe, counted once, and goes the next day */
+    e = V.vigiaEstadoNuevo(T0); t = T0; sent = []; let held = 0;
+    for (const c of ['cuota', 'cuota', 'cuota', 'cuota']) { t += 5 * MIN; const r = step(e, c, t, 0); e = r.e; r.f.enviar.forEach((x) => sent.push(x.tipo)); held += r.f.retener.length; }
+    ok(sent.length === 0 && held === 3 && e.correosDia.retenidos === 1 && e.episodio.avisado === false, 'A7 a 402 held by Google\'s limit is tried again on each probe and counted once', JSON.stringify(e));
     const nextDay = Date.UTC(2026, 11, 15, 6, 5, 0);
     let r = step(e, 'cuota', nextDay); e = r.e;
-    eq(r.f.enviar.map((x) => x.tipo), ['caida'], 'A7 the next Costa Rica day it goes out');
-    e.correosDia.n = 8;
-    r = step(e, 'ok', nextDay + 5 * MIN); e = r.e; r = step(e, 'ok', nextDay + 10 * MIN); e = r.e;
-    ok(r.f.enviar.length === 0 && e.vueltaPendiente && e.vueltaPendiente.tipo === 'vuelta', 'A7 a «VOLVIÓ» held by the cap waits in the state');
-    r = step(e, 'ok', nextDay + 15 * MIN); e = r.e;
-    ok(r.f.enviar.length === 0 && e.correosDia.retenidos === 2, 'A7 still held the same day, counted once', e.correosDia.retenidos);
+    eq(r.f.enviar.map((x) => x.tipo), ['caida'], 'A7 the next probe with room, it goes out');
+    r = step(e, 'ok', nextDay + 5 * MIN, 0); e = r.e; r = step(e, 'ok', nextDay + 10 * MIN, 0); e = r.e;
+    ok(r.f.enviar.length === 0 && e.vueltaPendiente && e.vueltaPendiente.tipo === 'vuelta', 'A7 a «VOLVIÓ» held by Google\'s limit waits in the state');
+    r = step(e, 'ok', nextDay + 15 * MIN, 0); e = r.e;
+    ok(r.f.enviar.length === 0 && e.correosDia.retenidos === 2, 'A7 still held, counted once', e.correosDia.retenidos);
     r = step(e, 'ok', Date.UTC(2026, 11, 16, 6, 5, 0)); e = r.e;
-    ok(r.f.enviar.length === 1 && /Estuvo sin responder/.test(r.f.enviar[0].cuerpo) && !e.vueltaPendiente, 'A7 and goes out the next day');
-    e.correosDia.n = 8;
-    r = step(e, 'cuota', Date.UTC(2026, 11, 16, 7, 0, 0)); e = r.e; r = step(e, 'cuota', Date.UTC(2026, 11, 16, 7, 5, 0)); e = r.e;
-    r = step(e, 'ok', Date.UTC(2026, 11, 16, 7, 10, 0)); e = r.e; r = step(e, 'ok', Date.UTC(2026, 11, 16, 7, 15, 0)); e = r.e;
-    ok(!e.vueltaPendiente && !e.episodio, 'A7 an episode never alerted (cap) sends no «VOLVIÓ» either');
+    ok(r.f.enviar.length === 1 && /Estuvo sin responder/.test(r.f.enviar[0].cuerpo) && !e.vueltaPendiente, 'A7 and goes out when there is room');
+    r = step(e, 'cuota', Date.UTC(2026, 11, 16, 7, 0, 0), 0); e = r.e; r = step(e, 'cuota', Date.UTC(2026, 11, 16, 7, 5, 0), 0); e = r.e;
+    r = step(e, 'ok', Date.UTC(2026, 11, 16, 7, 10, 0), 0); e = r.e; r = step(e, 'ok', Date.UTC(2026, 11, 16, 7, 15, 0), 0); e = r.e;
+    ok(!e.vueltaPendiente && !e.episodio, 'A7 an episode never alerted (no room) sends no «VOLVIÓ» either');
     r = step(e, 'cuota', Date.UTC(2026, 11, 16, 7, 20, 0)); e = r.e;
     e.vueltaPendiente = { tipo: 'vuelta', asunto: 'x', cuerpo: 'x', reintento: true };
     r = step(e, 'cuota', Date.UTC(2026, 11, 16, 7, 25, 0)); e = r.e;
@@ -134,6 +180,7 @@ function google(answers, props0) {
     MailApp: { sendEmail: (m) => { g.mails.push(m); g.quota -= m.to.split(',').length; }, getRemainingDailyQuota: () => g.quota },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: (k) => (k in g.props ? g.props[k] : null), setProperty: (k, v) => { g.props[k] = String(v); },
+      deleteProperty: (k) => { delete g.props[k]; },
       getProperties: () => Object.assign({}, g.props) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => g.lockFree, releaseLock: () => {} }) },
     ScriptApp: {
@@ -181,24 +228,39 @@ function google(answers, props0) {
   g3.ctx.instalar(); g3.mails.length = 0; g3.tick(3);
   ok(g3.mails.length === 1 && /NO responde/.test(g3.mails[0].subject) && /no contestó a tiempo/.test(g3.mails[0].body), 'B3 a timeout alert', g3.mails.map((m) => m.subject).join(' | '));
 
-  /* B4 the worst flapping (2 failures, 2 good answers, again and again) for a day: capped, far under Google's 100 recipients */
+  /* B4 the worst flapping (2 failures, 2 good answers, again and again) for a day: capped, far under Google's 100
+     recipients; and a 402 at the end of that day still goes (review 2026-12-09) */
   let n = 0;
-  const g4 = google(() => (n++ % 4 < 2 ? { code: 503, body: '' } : { code: 200, body: '44' }));
+  const g4 = google((gg) => (gg.now >= Date.UTC(2026, 11, 16, 4, 0, 0) ? { code: 402, body: '' } : n++ % 4 < 2 ? { code: 503, body: '' } : { code: 200, body: '44' }));
   g4.ctx.instalar(); g4.mails.length = 0; g4.quota = 100;
-  g4.now = Date.UTC(2026, 11, 15, 6, 0, 0); g4.tick(287);   // one Costa Rica day (00:00 to 23:55)
+  g4.now = Date.UTC(2026, 11, 15, 6, 0, 0); g4.tick(263);   // one Costa Rica day, 00:05 to 21:55
   const rcpt = g4.mails.reduce((s, m) => s + m.to.split(',').length, 0);
-  ok(g4.mails.length === 8 && rcpt === 16, 'B4 a day of flapping: 8 e-mails (16 recipients), the rest held', g4.mails.length + ' e-mails');
+  eq([g4.mails.length, rcpt, g4.mails.filter((m) => /sube y baja/.test(m.subject)).length], [7, 14, 1],
+     'B4 a day of flapping: 3 alerts, their 3 «back» and one «sube y baja» (14 recipients), the rest held');
   ok(JSON.parse(g4.props.ESTADO).correosDia.retenidos > 60, 'B4 the held alerts are counted (once per outage) for the weekly e-mail', JSON.parse(g4.props.ESTADO).correosDia.retenidos);
+  g4.mails.length = 0; g4.now = Date.UTC(2026, 11, 16, 4, 0, 0) - 5 * MIN; g4.tick(3);   // 22:00: a real 402
+  eq(g4.mails.map((m) => m.subject), ['URGENTE Canopy: Supabase cortó el servicio por CUOTA (402)'], 'B4 the same evening a 402 is still mailed within 10 minutes');
 
-  /* B5 the drill: 12 minutes against an address that never answers; the café's address untouched */
+  /* B5 the drill: 16 minutes against an address that never answers, BESIDE the real watch (review 2026-12-09) */
   const g5 = google((gg, url) => (/simulacro\.invalid/.test(url) ? { error: 'DNS error: ' + url } : { code: 200, body: '44' }));
   g5.ctx.instalar(); g5.mails.length = 0; g5.fetches.length = 0;
   g5.ctx.simulacroCompleto();
   g5.tick(8);
   eq(g5.mails.map((m) => m.subject), ['Canopy: el sistema del café NO responde (SIMULACRO)', 'Canopy: el sistema del café VOLVIÓ a responder (SIMULACRO)'],
      'B5 the drill: the alert and the return, both marked SIMULACRO');
-  eq(g5.fetches.map((f) => (/simulacro\.invalid/.test(f.url) ? 's' : 'c')).join(''), 'sssccccc', 'B5 three probes to the drill address, then the café again');
+  eq(g5.fetches.map((f) => (/simulacro\.invalid/.test(f.url) ? 's' : 'c')).join(''), 'cscscsccccc', 'B5 the café is probed on every run; the drill address three times beside it');
   ok(g5.fetches.filter((f) => /simulacro/.test(f.url)).every((f) => !/supabase/.test(f.url)), 'B5 the drill never sends the key to the café with another path');
+  ok(!('SIMULACRO_ESTADO' in g5.props) && !('SIMULACRO_HASTA' in g5.props) && JSON.parse(g5.props.ESTADO).sondeos === 8, 'B5 after the drill its state is gone; the real state counted every probe');
+  /* B5b the reviewer's case: a real 402 starts while the drill runs: the URGENTE e-mail is not masked */
+  const g5b = google((gg, url) => (/simulacro\.invalid/.test(url) ? { error: 'DNS error: ' + url } : gg.now > T0 + 5 * MIN ? { code: 402, body: '' } : { code: 200, body: '44' }));
+  g5b.ctx.instalar(); g5b.mails.length = 0;
+  g5b.ctx.simulacroCompleto();
+  g5b.tick(8);
+  eq(g5b.mails.map((m) => m.subject).sort(), ['Canopy: el sistema del café NO responde (SIMULACRO)', 'Canopy: el sistema del café VOLVIÓ a responder (SIMULACRO)',
+                                             'URGENTE Canopy: Supabase cortó el servicio por CUOTA (402)'].sort(),
+     'B5 a real 402 during the drill: its URGENTE e-mail goes, beside the drill\'s two');
+  ok(g5b.mails.findIndex((m) => /URGENTE/.test(m.subject)) <= 1, 'B5 the URGENTE goes within 10 minutes of the 402', g5b.mails.map((m) => m.subject).join(' | '));
+  ok(JSON.parse(g5b.props.ESTADO).episodio && JSON.parse(g5b.props.ESTADO).episodio.urgente, 'B5 the real state keeps the 402 outage after the drill');
 
   /* B6 fail loud: settings missing or wrong stop the run with an error (Google e-mails the owner about failed runs) */
   const g6 = google({ code: 200, body: '44' }, { SUPABASE_URL: URL });

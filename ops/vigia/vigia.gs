@@ -12,23 +12,58 @@
    Escribe a DOS correos (propiedades CORREO_1 y CORREO_2) tras 2 fallas seguidas (10 minutos), UNA vez por episodio;
    otro correo cuando vuelve (2 respuestas buenas seguidas); y uno cada semana, «sigo vigilando», que prueba que el vigía
    sigue vivo (si pasan 8 días sin él, el vigía está detenido). Guarda su estado en las propiedades del script.
-   Cuida los cupos gratuitos de Apps Script (100 destinatarios de correo al día en una cuenta personal): como mucho
-   MAX_CORREOS_DIA correos al día por su cuenta, y nunca más de lo que MailApp dice que queda.
-   No se conecta a nada más, no guarda contraseñas y no usa ninguna llave secreta.
-   Lo que se prueba en la computadora (tests/ops/test-vigia.js) son las funciones puras: clasificar, decidir y los textos.
+   Cuida los cupos gratuitos de Apps Script (100 destinatarios de correo al día en una cuenta personal) SIN callar lo
+   importante (revisión del 2026-12-09):
+     * un 402 (URGENTE) sale siempre: solo lo detiene el cupo que Google dice que queda;
+     * una caída de 30 minutos o más sale siempre, y la vuelta de una caída avisada también, dejando una reserva de
+       RESERVA_DESTINATARIOS en el cupo de Google para los 402;
+     * solo las caídas CORTAS (menos de 30 minutos, sin 402) tienen un tope propio: MAX_AVISOS_CORTOS_DIA al día; después,
+       un solo correo «sube y baja» ese día, y una caída corta que se alarga a 30 minutos sale igual.
+   No se conecta a nada más, no guarda contraseñas y no usa ninguna llave secreta (revisa que la llave sea la pública).
+   El simulacro corre APARTE: mientras dura, el vigía sigue revisando el sistema de verdad cada 5 minutos.
+   Lo que se prueba en la computadora (tests/ops/test-vigia.js) son las funciones puras: clasificar, decidir y los textos,
+   y el programa entero con dobles de Google.
    ===================================================================================================== */
 
 var VIGIA = {
-  version: 1,
+  version: 2,
   fallasParaAvisar: 2,        // fallas seguidas antes del correo de caída (2 × 5 min = 10 min)
   okParaVolver: 2,            // respuestas buenas seguidas antes del correo de vuelta
   semanaMs: 7 * 24 * 3600000, // «sigo vigilando» cada 7 días
-  maxCorreosDia: 8,           // por día de Costa Rica (2 destinatarios cada uno: 16 de los 100 del cupo de Google)
+  largaMs: 30 * 60000,        // una caída de 30 minutos o más se avisa siempre (aunque el día ya tuvo caídas cortas)
+  maxAvisosCortosDia: 3,      // caídas cortas (sin 402) avisadas por día de Costa Rica; después, un «sube y baja»
+  reservaDestinatarios: 20,   // lo que se deja del cupo de Google para los 402 (10 correos de 2 destinatarios)
   simulacroMs: 16 * 60000,    // el simulacro: 16 minutos contra una dirección que nunca contesta (3 sondeos; 2 bastan)
   crMs: -6 * 3600000          // Costa Rica: UTC-6 todo el año
 };
 
 /* ---------------------------------------------------------------- puras (se prueban en node) */
+
+/* base64url → text (only ASCII matters: a Supabase key's middle part is JSON); null when it is not base64url */
+function vigiaB64url(s) {
+  var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', out = '', buf = 0, bits = 0;
+  s = String(s).replace(/=+$/, '');
+  for (var i = 0; i < s.length; i++) {
+    var v = abc.indexOf(s.charAt(i));
+    if (v < 0) return null;
+    buf = (buf << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; out += String.fromCharCode((buf >> bits) & 255); buf &= (1 << bits) - 1; }
+  }
+  return out;
+}
+/* what a key says it is, read from the key itself (a JWT carries its role in its middle part, base64url-encoded: the
+   text «service_role» never appears in it as such) */
+function vigiaLlave(key) {
+  if (/^sb_secret_/.test(key)) return { tipo: 'secreta' };
+  if (/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(key)) return { tipo: 'publica' };
+  var p = String(key).split('.');
+  if (p.length !== 3 || !/^eyJ/.test(p[0])) return { tipo: 'rara' };
+  var txt = vigiaB64url(p[1]), j = null;
+  try { j = txt === null ? null : JSON.parse(txt); } catch (e) { j = null; }
+  if (!j || typeof j !== 'object') return { tipo: 'rara' };
+  if (j.role === 'anon') return { tipo: 'publica', ref: typeof j.ref === 'string' ? j.ref : null };
+  return { tipo: j.role === 'service_role' ? 'secreta' : 'otra', rol: String(j.role).slice(0, 40) };
+}
 
 /* the settings the owner pasted, checked; never the key in a message */
 function vigiaConfig(p) {
@@ -38,8 +73,14 @@ function vigiaConfig(p) {
   var c1 = String(p.CORREO_1 || '').trim(), c2 = String(p.CORREO_2 || '').trim();
   var problemas = [];
   if (!/^https:\/\/[a-z0-9][a-z0-9.-]*[a-z0-9]$/i.test(url)) problemas.push('SUPABASE_URL debe ser https://<proyecto>.supabase.co');
-  if (!/^(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|sb_publishable_[A-Za-z0-9_-]{10,})$/.test(key)) problemas.push('SUPABASE_ANON_KEY no parece la llave pública (empieza con eyJ o sb_publishable_)');
-  if (/service_role/.test(key) || /^sb_secret_/.test(key)) problemas.push('SUPABASE_ANON_KEY es una llave SECRETA: bórrela de aquí y use la pública');
+  var ll = key ? vigiaLlave(key) : { tipo: 'rara' };
+  if (ll.tipo === 'secreta') problemas.push('SUPABASE_ANON_KEY es una llave SECRETA: bórrela de aquí y use la pública');
+  else if (ll.tipo === 'otra') problemas.push('SUPABASE_ANON_KEY no es la llave pública (dice ser «' + ll.rol + '»): use la de website/config.js');
+  else if (ll.tipo === 'rara') problemas.push('SUPABASE_ANON_KEY no parece la llave pública (empieza con eyJ o sb_publishable_; péguela completa)');
+  else if (ll.ref) {
+    var m = /^https:\/\/([a-z0-9]+)\.supabase\.co$/i.exec(url);
+    if (m && m[1].toLowerCase() !== ll.ref.toLowerCase()) problemas.push('SUPABASE_ANON_KEY es de otro proyecto que SUPABASE_URL');
+  }
   var correo = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
   if (!correo.test(c1)) problemas.push('CORREO_1 no es un correo');
   if (!correo.test(c2)) problemas.push('CORREO_2 no es un correo');
@@ -81,28 +122,39 @@ function vigiaDuracion(ms) {
   return h < 48 ? h + ' h ' + r + ' min' : Math.floor(h / 24) + ' días ' + (h % 24) + ' h';
 }
 
+function vigiaCorreosDia(ahora, antes) {
+  return { dia: vigiaDiaCR(ahora), n: 0, cortos: 0, intermitente: false, retenidos: (antes && antes.retenidos) || 0 };
+}
 function vigiaEstadoNuevo(ahora) {
-  return { v: VIGIA.version, desde: ahora, sondeos: 0, fallasSeguidas: 0, okSeguidos: 0, ultimoOk: null, ultimaFalla: null,
-           episodio: null, semanal: ahora, semana: { sondeos: 0, fallas: 0, episodios: 0 }, correosDia: { dia: vigiaDiaCR(ahora), n: 0, retenidos: 0 } };
+  return { v: VIGIA.version, desde: ahora, sondeos: 0, fallasSeguidas: 0, cuotaSeguidas: 0, okSeguidos: 0, ultimoOk: null, ultimaFalla: null,
+           episodio: null, semanal: ahora, semana: { sondeos: 0, fallas: 0, episodios: 0 }, correosDia: vigiaCorreosDia(ahora) };
+}
+
+function vigiaTextoCuota_() {
+  return 'Es el mismo corte del 24 al 29 de noviembre: Supabase rechaza TODO por cuota. Con la versión 1 publicada, las cajas siguen vendiendo'
+       + ' con lo guardado; sin ella, notas en papel (docs/RECUPERACION-CORTE-2026-11.md). El Reloj NO guarda marcas: use la hoja de papel.'
+       + ' Para quitarlo ya: Supabase → Billing → Upgrade a Pro (si está en el plan gratuito),'
+       + ' o revise el tope de gasto (Spend Cap) si ya está en Pro.';
 }
 
 /* THE decision. estado: what PropertiesService kept (or null); s: vigiaClasificar(...); ahora: ms; opts: {simulacro: bool}.
-   Returns { estado, correos: [{tipo, asunto, cuerpo}] }. Never sends: the caller does, within the quota. */
+   Returns { estado, correos: [{tipo, asunto, cuerpo, prioridad, corta, simulacro}] }. Never sends: the caller does, after
+   vigiaFiltrarCupo. prioridad 'cuota' = a 402 (only Google's own limit stops it); corta = a caída under 30 minutes. */
 function vigiaDecidir(estado, s, ahora, opts) {
   opts = opts || {};
   var e = estado && estado.v === VIGIA.version ? JSON.parse(JSON.stringify(estado)) : vigiaEstadoNuevo(ahora);
   var correos = [];
-  var marca = opts.simulacro ? ' (SIMULACRO)' : '';
-  if (!e.correosDia || e.correosDia.dia !== vigiaDiaCR(ahora)) e.correosDia = { dia: vigiaDiaCR(ahora), n: 0, retenidos: (e.correosDia && e.correosDia.retenidos) || 0 };
+  var sim = !!opts.simulacro, marca = sim ? ' (SIMULACRO)' : '';
+  if (!e.correosDia || e.correosDia.dia !== vigiaDiaCR(ahora)) e.correosDia = vigiaCorreosDia(ahora, e.correosDia);
   e.sondeos++; e.semana.sondeos++;
-  if (e.vueltaPendiente && s.clase === 'ok') { correos.push(e.vueltaPendiente); e.vueltaPendiente = null; }   // held yesterday by the cap
+  if (e.vueltaPendiente && s.clase === 'ok') { correos.push(e.vueltaPendiente); e.vueltaPendiente = null; }   // held by Google's limit
   if (s.clase === 'ok') {
-    e.fallasSeguidas = 0; e.okSeguidos++; e.ultimoOk = ahora;
+    e.fallasSeguidas = 0; e.cuotaSeguidas = 0; e.okSeguidos++; e.ultimoOk = ahora;
     if (e.episodio && e.okSeguidos === 1) e.episodio.primerOk = ahora;
     if (e.episodio && e.okSeguidos >= VIGIA.okParaVolver) {
       var ep = e.episodio, volvio = ep.primerOk || ahora;
       if (ep.avisado) {
-        correos.push({ tipo: 'vuelta', asunto: 'Canopy: el sistema del café VOLVIÓ a responder' + (ep.simulacro ? ' (SIMULACRO)' : ''),
+        correos.push({ tipo: 'vuelta', prioridad: 'normal', simulacro: sim, asunto: 'Canopy: el sistema del café VOLVIÓ a responder' + marca,
           cuerpo: ['El sistema del café (Supabase) responde otra vez desde ' + vigiaHoraCR(volvio) + '.',
                    'Estuvo sin responder unos ' + vigiaDuracion(volvio - ep.desde) + ', desde ' + vigiaHoraCR(ep.desde) + '.',
                    'Lo que se vio: ' + ep.clases.join(', ') + '. Última falla: ' + ep.ultimoDetalle + '.',
@@ -115,57 +167,92 @@ function vigiaDecidir(estado, s, ahora, opts) {
     }
   } else {
     e.okSeguidos = 0; e.fallasSeguidas++; e.ultimaFalla = ahora; e.semana.fallas++;
-    if (!e.episodio) { e.episodio = { desde: ahora, avisado: false, clases: [], ultimoDetalle: '', simulacro: !!opts.simulacro }; e.semana.episodios++; }
+    e.cuotaSeguidas = s.clase === 'cuota' ? (e.cuotaSeguidas || 0) + 1 : 0;
+    if (!e.episodio) { e.episodio = { desde: ahora, avisado: false, urgente: false, clases: [], ultimoDetalle: '' }; e.semana.episodios++; }
     e.episodio.primerOk = null;
-    e.vueltaPendiente = null;   // a «back» e-mail held by the cap is no longer true: it is down again
+    e.vueltaPendiente = null;   // a «back» e-mail held is no longer true: it is down again
     var epi = e.episodio;
     if (epi.clases.indexOf(s.clase) < 0) epi.clases.push(s.clase);
     epi.ultimoDetalle = s.detalle;
+    var cuota = s.clase === 'cuota';
     if (!epi.avisado && e.fallasSeguidas >= VIGIA.fallasParaAvisar) {
-      epi.avisado = true;
-      var cuota = s.clase === 'cuota';
-      correos.push({ tipo: 'caida', asunto: (cuota ? 'URGENTE Canopy: Supabase cortó el servicio por CUOTA (402)' : 'Canopy: el sistema del café NO responde') + marca,
+      epi.avisado = true; epi.urgente = cuota;
+      correos.push({ tipo: 'caida', prioridad: cuota ? 'cuota' : 'normal', corta: !cuota && ahora - epi.desde < VIGIA.largaMs, simulacro: sim,
+        asunto: (cuota ? 'URGENTE Canopy: Supabase cortó el servicio por CUOTA (402)' : 'Canopy: el sistema del café NO responde') + marca,
         cuerpo: ['El vigía no recibe respuesta buena del sistema del café desde ' + vigiaHoraCR(epi.desde) + ' (' + e.fallasSeguidas + ' intentos seguidos, cada 5 minutos).',
                  'Lo que ve: ' + s.detalle + '.',
                  e.ultimoOk ? 'La última respuesta buena fue a las ' + vigiaHoraCR(e.ultimoOk) + '.' : 'Todavía no hubo ninguna respuesta buena desde que se instaló.',
                  '',
-                 cuota ? 'Es el mismo corte del 24 al 29 de noviembre: Supabase rechaza TODO por cuota. Con la versión 1 publicada, las cajas siguen vendiendo'
-                       + ' con lo guardado; sin ella, notas en papel (docs/RECUPERACION-CORTE-2026-11.md). El Reloj NO guarda marcas: use la hoja de papel.'
-                       + ' Para quitarlo ya: Supabase → Billing → Upgrade a Pro (si está en el plan gratuito),'
-                       + ' o revise el tope de gasto (Spend Cap) si ya está en Pro.'
+                 cuota ? vigiaTextoCuota_()
                        : 'Puede ser Supabase, internet de Google o la llave pública. Revise status.supabase.com y abra la Caja en un aparato.',
+                 cuota ? 'No se mandará otro correo por esta caída; sí uno cuando vuelva.'
+                       : 'No se mandará otro correo por esta caída, salvo si pasa a ser un 402 (cuota); sí uno cuando vuelva.',
+                 'Guía: docs/ACTIVACION-AVISOS.md («Qué hacer con un aviso»).'].join('\n') });
+    } else if (epi.avisado && !epi.urgente && cuota && e.cuotaSeguidas >= VIGIA.fallasParaAvisar) {
+      /* an outage first seen as a timeout or an HTTP error became a 402: that one is URGENTE, once */
+      epi.urgente = true;
+      correos.push({ tipo: 'escalada', prioridad: 'cuota', simulacro: sim, asunto: 'URGENTE Canopy: Supabase cortó el servicio por CUOTA (402)' + marca,
+        cuerpo: ['La caída avisada desde ' + vigiaHoraCR(epi.desde) + ' ahora es un 402: Supabase restringió el servicio por cuota (' + e.cuotaSeguidas + ' intentos seguidos).',
+                 '',
+                 vigiaTextoCuota_(),
                  'No se mandará otro correo por esta caída; sí uno cuando vuelva.',
                  'Guía: docs/ACTIVACION-AVISOS.md («Qué hacer con un aviso»).'].join('\n') });
     }
   }
-  /* the weekly «still watching» */
-  if (ahora - e.semanal >= VIGIA.semanaMs) {
+  /* the weekly «still watching» (the real watch only, never the drill's state) */
+  if (!sim && ahora - e.semanal >= VIGIA.semanaMs) {
     var w = e.semana, lineas = ['El vigía de caída sigue funcionando. Esta semana: ' + w.sondeos + ' revisiones, ' + w.fallas + ' sin respuesta buena, '
                + w.episodios + (w.episodios === 1 ? ' caída.' : ' caídas.'),
                e.episodio ? 'AHORA MISMO el sistema NO responde, desde ' + vigiaHoraCR(e.episodio.desde) + ' (' + e.episodio.ultimoDetalle + ').'
                           : 'Última respuesta buena: ' + vigiaHoraCR(e.ultimoOk) + '.'];
-    if (e.correosDia.retenidos) lineas.push('Correos no enviados por el tope diario desde el último resumen: ' + e.correosDia.retenidos + '.');
+    if (e.correosDia.retenidos) lineas.push('Avisos no enviados (caídas cortas de días que «subían y bajaban», o el cupo de Google agotado) desde el último resumen: ' + e.correosDia.retenidos + '.');
     lineas.push('', 'Llega cada 7 días. Si no llega, el vigía está detenido: ops/vigia/INSTALAR.md, «Si el vigía se detiene».');
-    correos.push({ tipo: 'semanal', asunto: 'Canopy: el vigía sigue vigilando', cuerpo: lineas.join('\n') });
+    correos.push({ tipo: 'semanal', prioridad: 'normal', asunto: 'Canopy: el vigía sigue vigilando', cuerpo: lineas.join('\n') });
     e.semanal = ahora; e.semana = { sondeos: 0, fallas: 0, episodios: 0 }; e.correosDia.retenidos = 0;
   }
   return { estado: e, correos: correos };
 }
 
-/* how many of these e-mails may go today: our own daily cap and what Google says is left (2 recipients each).
-   What is held must not leave the owner believing the wrong thing: a held «NO responde» is tried again on every probe
-   while the outage lasts (it goes out as soon as the cap allows, the next Costa Rica day); a held «VOLVIÓ» waits in the
-   state and goes out then, unless it is down again by that time; a held weekly is only counted (next week's comes). */
-function vigiaFiltrarCupo(estado, correos, quedanDestinatarios, destinatarios) {
-  var enviar = [], retener = [];
-  correos.forEach(function (c) {
-    var puede = estado.correosDia.n < VIGIA.maxCorreosDia && (quedanDestinatarios === null || quedanDestinatarios >= destinatarios);
-    if (puede) { enviar.push(c); estado.correosDia.n++; if (quedanDestinatarios !== null) quedanDestinatarios -= destinatarios; return; }
+/* which of these e-mails go now. estado: the REAL watch's state (its daily counters; a held caída is tried again on the
+   next probe); quedan: the recipients Google says are left today (null if unknown); destinatarios: 2.
+   * a 402 (prioridad 'cuota'): whenever Google has room for it — never held by this script's own limits;
+   * a short caída (under 30 minutes, no 402): up to maxAvisosCortosDia a day; the first one held that day sends instead a
+     single «sube y baja» e-mail, and the held one is tried again on each probe: once the outage lasts 30 minutes it goes;
+   * everything else (a long caída, a «back» of an alerted caída, the weekly, the drill): whenever Google has room
+     beyond the reserve kept for 402s.
+   What is held must not leave the owner believing the wrong thing: a held «VOLVIÓ» waits in the state and goes out with
+   the next good answer, unless it is down again by then; a held weekly is only counted (next week's comes). */
+function vigiaFiltrarCupo(estado, correos, quedan, destinatarios) {
+  var enviar = [], retener = [], cd = estado.correosDia;
+  function cabe(conReserva) {
+    return quedan === null || quedan === undefined || quedan - destinatarios >= (conReserva ? VIGIA.reservaDestinatarios : 0);
+  }
+  function mandar(c) { enviar.push(c); cd.n++; if (quedan !== null && quedan !== undefined) quedan -= destinatarios; }
+  correos.slice().sort(function (a, b) { return (a.prioridad === 'cuota' ? 0 : 1) - (b.prioridad === 'cuota' ? 0 : 1); }).forEach(function (c) {
+    var puede = c.prioridad === 'cuota' ? cabe(false)
+              : c.tipo === 'caida' && c.corta && !c.simulacro ? cabe(true) && (cd.cortos || 0) < VIGIA.maxAvisosCortosDia
+              : cabe(true);
+    if (puede) { mandar(c); if (c.tipo === 'caida' && c.corta && !c.simulacro) cd.cortos = (cd.cortos || 0) + 1; return; }
     retener.push(c);
+    if (c.simulacro) { cd.retenidos++; return; }   // a drill that did not fit: the owner runs it again another day
     var nuevo = !c.reintento;
-    if (c.tipo === 'caida' && estado.episodio) { nuevo = !estado.episodio.retenido; estado.episodio.retenido = true; estado.episodio.avisado = false; }
+    if ((c.tipo === 'caida' || c.tipo === 'escalada') && estado.episodio) {
+      nuevo = !estado.episodio.retenido; estado.episodio.retenido = true;
+      if (c.tipo === 'caida') estado.episodio.avisado = false; else estado.episodio.urgente = false;   // asked again on the next probe
+      /* the first short outage held today: one «sube y baja» e-mail instead, once a day */
+      if (c.tipo === 'caida' && c.corta && !cd.intermitente && cabe(true)) {
+        cd.intermitente = true;
+        mandar({ tipo: 'intermitente', prioridad: 'normal', asunto: 'Canopy: el sistema del café sube y baja',
+          cuerpo: ['Hoy el sistema del café dejó de responder ' + ((cd.cortos || 0) + 1) + ' veces por ratos cortos (la última desde '
+                   + vigiaHoraCR(estado.episodio.desde) + ': ' + estado.episodio.ultimoDetalle + ').',
+                   'Ya se avisaron ' + (cd.cortos || 0) + '. Hasta mañana NO se avisa cada caída corta: solo una que dure 30 minutos o más,'
+                   + ' y siempre un 402 (cuota).',
+                   'Puede ser la conexión de Google o de Supabase. Revise status.supabase.com y abra la Caja en un aparato.',
+                   'Guía: docs/ACTIVACION-AVISOS.md («Qué hacer con un aviso»).'].join('\n') });
+      }
+    }
     if (c.tipo === 'vuelta') { c.reintento = true; estado.vueltaPendiente = c; }
-    if (nuevo) estado.correosDia.retenidos++;
+    if (nuevo) cd.retenidos++;
   });
   return { enviar: enviar, retener: retener };
 }
@@ -173,26 +260,24 @@ function vigiaFiltrarCupo(estado, correos, quedanDestinatarios, destinatarios) {
 /* ---------------------------------------------------------------- Apps Script (lo que corre en Google) */
 
 function vigiaPropiedades_() { return PropertiesService.getScriptProperties(); }
-function vigiaLeerEstado_(props) {
-  try { var v = JSON.parse(props.getProperty('ESTADO') || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+function vigiaLeerEstado_(props, nombre) {
+  try { var v = JSON.parse(props.getProperty(nombre || 'ESTADO') || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
 }
-function vigiaSondear_(cfg, ahora, props) {
-  var hasta = Number(props.getProperty('SIMULACRO_HASTA') || 0);
-  var url = ahora < hasta ? 'https://simulacro.invalid/rest/v1/rpc/canopy_schema_version'      // the drill: an address that never answers
-                          : cfg.url + '/rest/v1/rpc/canopy_schema_version';
+function vigiaSondear_(cfg, url) {
   try {
     var res = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true, followRedirects: false, validateHttpsCertificates: true,
                                        headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key, Accept: 'application/json' } });
-    return { simulacro: ahora < hasta, r: { code: res.getResponseCode(), body: String(res.getContentText()).slice(0, 200) } };
+    return { code: res.getResponseCode(), body: String(res.getContentText()).slice(0, 200) };
   } catch (err) {
-    return { simulacro: ahora < hasta, r: { error: err } };
+    return { error: err };
   }
 }
 function vigiaEnviar_(cfg, c) {
   MailApp.sendEmail({ to: cfg.para.join(','), subject: c.asunto, body: c.cuerpo + '\n\n— Vigía de caída de Canopy OS (cuenta de Google del dueño)' });
 }
 
-/* every 5 minutes (the trigger instalar() creates) */
+/* every 5 minutes (the trigger instalar() creates). The real system is probed EVERY time, also during a drill: the drill
+   runs beside it, with its own state (SIMULACRO_ESTADO) and an address that never answers. */
 function vigilar() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;   // the previous run is still going: skip this one
@@ -200,16 +285,27 @@ function vigilar() {
     var props = vigiaPropiedades_(), cfg = vigiaConfig(props.getProperties());
     if (cfg.problemas.length) { console.error('Vigía sin configurar: ' + cfg.problemas.join('; ')); throw new Error('Vigía sin configurar: ' + cfg.problemas.join('; ')); }
     var ahora = Date.now();
-    var p = vigiaSondear_(cfg, ahora, props);
-    var s = vigiaClasificar(p.r);
-    var d = vigiaDecidir(vigiaLeerEstado_(props), s, ahora, { simulacro: p.simulacro });
+    var s = vigiaClasificar(vigiaSondear_(cfg, cfg.url + '/rest/v1/rpc/canopy_schema_version'));
+    var d = vigiaDecidir(vigiaLeerEstado_(props), s, ahora, {});
+    var correos = d.correos.slice(), log = 'sondeo: ' + s.clase + ' · ' + s.detalle;
+    /* the drill, if one is running: its own probe and its own state */
+    var hasta = Number(props.getProperty('SIMULACRO_HASTA') || 0), est = vigiaLeerEstado_(props, 'SIMULACRO_ESTADO'), ds = null;
+    if (ahora < hasta || (est && est.episodio)) {
+      var ss = ahora < hasta ? vigiaClasificar(vigiaSondear_(cfg, 'https://simulacro.invalid/rest/v1/rpc/canopy_schema_version'))
+                             : { clase: 'ok', detalle: 'fin del simulacro' };
+      ds = vigiaDecidir(est, ss, ahora, { simulacro: true });
+      correos = correos.concat(ds.correos);
+      log += ' · simulacro: ' + ss.clase;
+    }
     var quedan = null;
     try { quedan = MailApp.getRemainingDailyQuota(); } catch (e) { quedan = null; }
-    var f = vigiaFiltrarCupo(d.estado, d.correos, quedan, cfg.para.length);
+    var f = vigiaFiltrarCupo(d.estado, correos, quedan, cfg.para.length);
     f.enviar.forEach(function (c) { vigiaEnviar_(cfg, c); });
     props.setProperty('ESTADO', JSON.stringify(d.estado));
-    console.log('sondeo: ' + s.clase + ' · ' + s.detalle + (f.enviar.length ? ' · correos: ' + f.enviar.map(function (c) { return c.tipo; }).join(',') : '')
-                + (f.retener.length ? ' · retenidos por el tope: ' + f.retener.length : ''));
+    if (ds && (ahora < hasta || ds.estado.episodio)) props.setProperty('SIMULACRO_ESTADO', JSON.stringify(ds.estado));
+    else if (ds || est || hasta) { props.deleteProperty('SIMULACRO_ESTADO'); props.deleteProperty('SIMULACRO_HASTA'); }
+    console.log(log + (f.enviar.length ? ' · correos: ' + f.enviar.map(function (c) { return c.tipo + (c.simulacro ? '(simulacro)' : ''); }).join(',') : '')
+                + (f.retener.length ? ' · retenidos: ' + f.retener.length : ''));
   } finally { lock.releaseLock(); }
 }
 
@@ -219,7 +315,7 @@ function instalar() {
   if (cfg.problemas.length) throw new Error('Corrija las propiedades del script: ' + cfg.problemas.join('; '));
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'vigilar') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('vigilar').timeBased().everyMinutes(5).create();
-  var ahora = Date.now(), p = vigiaSondear_(cfg, ahora, props), s = vigiaClasificar(p.r);
+  var ahora = Date.now(), s = vigiaClasificar(vigiaSondear_(cfg, cfg.url + '/rest/v1/rpc/canopy_schema_version'));
   props.setProperty('ESTADO', JSON.stringify(vigiaEstadoNuevo(ahora)));
   vigiaEnviar_(cfg, { asunto: 'Canopy: vigía de caída instalado', cuerpo:
     ['El vigía de caída quedó instalado: revisa el sistema del café cada 5 minutos.',
@@ -229,14 +325,16 @@ function instalar() {
   console.log('Instalado. Primera revisión: ' + s.clase + ' · ' + s.detalle);
 }
 
-/* the drill: for the next 16 minutes the probe asks an address that never answers (not the café's), so the real path
-   runs: 2 failures → the «NO responde» e-mail (SIMULACRO) → back → the «VOLVIÓ» e-mail (SIMULACRO). Nothing of the café
-   is touched; the real watch goes on during and after. */
+/* the drill: for the next 16 minutes a SECOND probe asks an address that never answers (not the café's), with its own
+   state, so the real path runs: 2 failures → the «NO responde» e-mail (SIMULACRO) → back → the «VOLVIÓ» e-mail
+   (SIMULACRO). Nothing of the café is touched, and the real watch goes on during and after: a real outage that starts
+   during the drill gets its own e-mail (a 402 its URGENTE). */
 function simulacroCompleto() {
   var props = vigiaPropiedades_(), cfg = vigiaConfig(props.getProperties());
   if (cfg.problemas.length) throw new Error('Corrija las propiedades del script: ' + cfg.problemas.join('; '));
+  props.deleteProperty('SIMULACRO_ESTADO');
   props.setProperty('SIMULACRO_HASTA', String(Date.now() + VIGIA.simulacroMs));
-  console.log('Simulacro en marcha hasta ' + vigiaHoraCR(Date.now() + VIGIA.simulacroMs) + ': en unos 10 minutos llega «NO responde (SIMULACRO)» y unos 15 minutos después «VOLVIÓ a responder (SIMULACRO)».');
+  console.log('Simulacro en marcha hasta ' + vigiaHoraCR(Date.now() + VIGIA.simulacroMs) + ': en unos 10 minutos llega «NO responde (SIMULACRO)» y unos 15 minutos después «VOLVIÓ a responder (SIMULACRO)». El vigía de verdad sigue revisando.');
 }
 
 /* removes the trigger (to stop the watch); its state stays */
@@ -246,4 +344,5 @@ function desinstalar() {
 }
 
 if (typeof module !== 'undefined') module.exports = { VIGIA: VIGIA, vigiaConfig: vigiaConfig, vigiaClasificar: vigiaClasificar, vigiaDecidir: vigiaDecidir,
-  vigiaFiltrarCupo: vigiaFiltrarCupo, vigiaEstadoNuevo: vigiaEstadoNuevo, vigiaHoraCR: vigiaHoraCR, vigiaDuracion: vigiaDuracion };
+  vigiaFiltrarCupo: vigiaFiltrarCupo, vigiaEstadoNuevo: vigiaEstadoNuevo, vigiaHoraCR: vigiaHoraCR, vigiaDuracion: vigiaDuracion,
+  vigiaLlave: vigiaLlave, vigiaB64url: vigiaB64url };
