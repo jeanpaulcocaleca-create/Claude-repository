@@ -7,14 +7,15 @@
 --   * los interruptores (ajustes) y las confirmaciones registradas;
 --   * las funciones que la página necesita y no existen;
 --   * funciones de la API que cualquiera sin iniciar sesión podría ejecutar (debe estar vacío salvo las públicas
---     del menú, los pedidos de habitación y lo que leen las pantallas de los clientes, pantalla_datos);
+--     del menú, los pedidos de habitación y lo que leen las pantallas de los clientes, pantalla_datos y, desde la 0044,
+--     su sello «¿cambió algo?», pantalla_sello);
 --   * tablas expuestas sin RLS (debe estar vacío);
 --   * Storage (storage_buckets_missing y storage_policies_missing deben estar vacíos, receipt_upload_rule_current en
 --     true): el depósito de facturas de gastos y sus dos reglas (desde la 0015), la regla de subida de la 0025, y las
 --     reglas de fotos del menú solo si existe ese depósito (menu_photos_bucket; un proyecto de PRUEBAS no lo tiene).
 -- Las listas van en orden de bytes (collate "C"): el mismo resultado en cualquier servidor, sea cual sea su idioma.
 -- =====================================================================================================
-with expected as (select generate_series(0, 43) as v),
+with expected as (select generate_series(0, 44) as v),
 applied as (select version from canopy.migrations),
 needed(fn) as (values
   ('pos_record_sale'), ('pos_record_tender'), ('register_open'), ('register_close'), ('register_expected'), ('register_today'),

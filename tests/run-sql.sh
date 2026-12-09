@@ -11,10 +11,17 @@ if [ -z "${SKIP_BUILD:-}" ]; then "$HERE/build-db.sh" "$DB" >/dev/null; fi
 psql -q -X -d "$DB" -v ON_ERROR_STOP=1 -f "$HERE/sql/_helpers.sql" >/dev/null
 
 pass=0; fail=0; failed=()
+# A file that makes a cluster-wide account (roles are not per database) says so in a line «-- cluster-lock: <name>»: it then
+# runs holding a lock file of this machine, so two worktrees sharing the test cluster never make the same account at once
+# (tests/ops/test-consumo.sh takes the same lock)
+con_candado() {  # file, command...
+  local name; name="$(grep -m1 -Eo '^-- cluster-lock: [a-z_]+' "$1" | sed 's/^-- cluster-lock: //' || true)"; shift
+  if [ -n "$name" ] && command -v flock >/dev/null; then flock -w 900 "/tmp/canopy-cluster-$name.lock" "$@"; else "$@"; fi
+}
 for t in $(ls "$HERE"/sql/*.test.sql | sort); do
   name="$(basename "$t" .test.sql)"
   if [ -n "${1:-}" ] && [[ "$name" != *"$1"* ]]; then continue; fi
-  if out=$(psql -X -q -d "$DB" -v ON_ERROR_STOP=1 -c "truncate test.results restart identity" -f "$t" 2>&1); then
+  if out=$(con_candado "$t" psql -X -q -d "$DB" -v ON_ERROR_STOP=1 -c "truncate test.results restart identity" -f "$t" 2>&1); then
     n=$(echo "$out" | grep -Eo '[0-9]+ passed' | tail -1 || true)
     echo "  ok    $name ${n:+($n)}"; pass=$((pass+1))
   else

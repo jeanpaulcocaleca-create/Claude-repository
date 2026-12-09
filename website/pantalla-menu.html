@@ -10,6 +10,10 @@
   Canopy OS · SCREEN A: the menu with prices for the guests (docs/PANTALLAS.md, migrations 0036 and 0037).
   * Read only: GET menu_categories (+ items) and GET rpc/pantalla_datos (this TV's settings, the server time and, when
     the owner intercalates promotions, this TV's slides), both with the public key. Nothing is written, nobody signs in.
+  * Version 4 (0044): every 30 s it first asks GET rpc/pantalla_sello («¿cambió algo?», 110 to 150 bytes) and downloads
+    only the part whose stamp changed, and everything at least once an hour. An unchanged stamp, asked again after the
+    downloads (the same answer before and after), confirms the prices from the moment the question started. A stamp
+    that fails or does not exist (404: not asked again for an hour) means behaving as before: download everything.
   * Prices only from a verified read of this session, with its age measured (the larger of the monotonic clock and the
     wall clock, counted from the moment the read STARTED); never stored on the device:
       up to 2 min -> shown; 2 to 10 min -> shown with «Precios por confirmar en caja»;
@@ -273,7 +277,7 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
      between a zone's photos (as on Screen B); limite and corte: a zone's wait for a photo and how long its download
      may take (as on Screen B) */
   var T = { fresco: 2 * 60000, vencido: 10 * 60000, cada: 30000, revisar: 1000, pagina: 0, copiaMax: 3 * 86400000, limite: 12000, reintento: 60000, corte: 5 * 60000, promoCada: 0, promoSeg: 0,
-            zona: 1000, fundido: 1000 };
+            zona: 1000, fundido: 1000, completo: 3600000, selloPausa: 3600000 };
   try {
     var over = window.PANTALLA_TEST || {};
     Object.keys(over).forEach(function (k) { if (k in T && Number(over[k]) > 0) T[k] = Number(over[k]); });
@@ -418,7 +422,15 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
   var okPerfDatos = null, okRelojDatos = null; /* the same for the last good pantalla_datos read (the slides' prices) */
   var conEs = true, leyendo = false, leyendoDesde = 0, ultimoIntento = -1e12, lecturaN = 0, otraVez = false;
   var dudoso = false, dudaN = 0;     /* after a pause or a resume: no price until a read that started after it */
-  var info = { estado: 'sin-verificar', maquetas: 0, categorias: 'todas', productos: 'todos' };
+  /* version 4 (migration 0044, docs/PANTALLAS.md): before downloading, ask «¿cambió algo?» (rpc/pantalla_sello: a few
+     bytes). The stamp of the menu and of this TV's pantalla_datos is held only when the question asked before and after
+     a download agree (nothing changed while it was read). An unchanged stamp is a verified answer: it confirms the
+     prices from the moment the question STARTED, the same rule as a read. Each list is still downloaded at least once an
+     hour (T.completo). Without the function (404: 0044 not applied) or when the question fails: everything as before,
+     and a missing function is asked again only after T.selloPausa. */
+  var sello = { menu: null, datos: null }, bajadoMenu = -1e12, bajadoDatos = -1e12, selloNo = -1e12;
+  var info = { estado: 'sin-verificar', maquetas: 0, categorias: 'todas', productos: 'todos',
+               sello: { ultimo: 'sin-preguntar', preguntas: 0, iguales: 0, bajadasMenu: 0, bajadasDatos: 0 } };
 
   function plano(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
   function clave(s) {
@@ -513,6 +525,20 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
     if (!TV_OK) return null;
     return pedir(CFG.url + '/rest/v1/rpc/pantalla_datos?p_tv=' + encodeURIComponent(TV));
   }
+  /* «¿cambió algo?»: the stamps, or null (no function, a failure, the demonstration): then everything is read */
+  async function leerSello() {
+    if (DEMO) return null;
+    if (performance.now() - selloNo < T.selloPausa) return null;
+    info.sello.preguntas++;
+    var r;
+    try { r = await pedir(CFG.url + '/rest/v1/rpc/pantalla_sello?p_pagina=menu' + (TV_OK ? '&p_tv=' + encodeURIComponent(TV) : '')); }
+    catch (e) { info.sello.ultimo = 'fallo'; return null; }   /* no answer (no connection, the time limit) */
+    if (r.status === 404) { selloNo = performance.now(); info.sello.ultimo = 'sin-funcion'; return null; }   /* 0044 not applied */
+    var b = r.ok ? r.body : null;
+    if (!b || typeof b !== 'object' || b.v !== 1 || typeof b.menu !== 'string' || (TV_OK && typeof b.datos !== 'string')) { info.sello.ultimo = 'fallo'; return null; }
+    b.p1 = performance.now(); b.r1 = Date.now();   /* when it arrived: the server's clock is taken from then */
+    return b;
+  }
   function usarDatos(r, p0, r0) {
     if (!r) return;
     if (r.ok && r.body && typeof r.body === 'object') {
@@ -578,26 +604,50 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
   }
   function asentar(p) { return p.then(function (v) { return { ok: true, v: v }; }, function (e) { return { ok: false, e: e }; }); }
 
-  /* both reads at once; prices count from the moment they STARTED */
+  /* the stamp first (version 4), then only the reads whose stamp changed, both at once; prices count from the moment
+     the question or the read STARTED */
   async function refrescar() {
     var p0 = performance.now(), r0 = Date.now();
     if (leyendo && p0 - leyendoDesde < 30000) { otraVez = true; return; }
     var n = ++lecturaN, d0 = dudaN;
     leyendo = true; leyendoDesde = p0; ultimoIntento = p0; otraVez = false;
-    var a = asentar(leerMenu()), b = asentar(leerDatos());
-    var rm = await a, rd = await b;
+    var s0 = (await asentar(leerSello())).v || null;
+    if (n !== lecturaN) return;
+    var mismoMenu = !!(s0 && sello.menu && s0.menu === sello.menu && crudo && menu && !deCopia && p0 - bajadoMenu < T.completo);
+    var mismosDatos = !!(s0 && (!TV_OK || (sello.datos && s0.datos === sello.datos && p0 - bajadoDatos < T.completo)));
+    if (s0) info.sello.ultimo = mismoMenu && mismosDatos ? 'igual' : 'cambio';
+    var a = mismoMenu ? null : asentar(leerMenu()), b = mismosDatos ? null : asentar(leerDatos());
+    var rm = a ? await a : null, rd = b ? await b : null;
+    /* asked again after a download: the stamp is held only if nothing changed while it was read */
+    var s1 = s0 && (a || b) ? (await asentar(leerSello())).v || null : null;
     if (n !== lecturaN) return;                     /* a newer read took over from this stuck one */
+    var nuevo = { menu: null, datos: null };
     try {
-      if (rd.ok) usarDatos(rd.v, p0, r0);
-      if (rm.ok) {
+      if (s0) { var ts = Date.parse(s0.now); if (isFinite(ts)) srv = { ms: ts, perf: s0.p1, reloj: s0.r1 }; }
+      if (mismosDatos && s0 && TV_OK) {
+        okPerfDatos = p0; okRelojDatos = r0; nuevo.datos = sello.datos; info.sello.iguales++;
+        precargar();                                /* as after a read: a failed photo is asked for again after its retry time */
+      }
+      if (rd && rd.ok) {
+        usarDatos(rd.v, p0, r0);
+        if (rd.v && rd.v.ok && rd.v.body && typeof rd.v.body === 'object') { bajadoDatos = p0; info.sello.bajadasDatos++; if (s0 && s1 && s1.datos === s0.datos) nuevo.datos = s0.datos; }
+      }
+      if (mismoMenu) {
+        okPerf = p0; okReloj = r0; nuevo.menu = sello.menu; info.sello.iguales++;
+        if (d0 === dudaN) dudoso = false;
+        if (rd && rd.ok) guardar(menu);             /* the TV's settings changed: the names copy follows its new choice */
+      } else if (rm && rm.ok) {
         if (!Array.isArray(rm.v) || !rm.v.length) throw new Error('menú vacío');
         var m = limpiar(rm.v);
         crudo = rm.v; menu = m; deCopia = false; okPerf = p0; okReloj = r0;
         if (d0 === dudaN) dudoso = false;
+        bajadoMenu = p0; info.sello.bajadasMenu++;
+        if (s0 && s1 && s1.menu === s0.menu) nuevo.menu = s0.menu;
         guardar(m);
       }
     } catch (e) { /* what is on screen stays; its age decides whether prices may show */ }
     finally {
+      sello = nuevo;
       leyendo = false; pintar();
       if (otraVez || d0 !== dudaN) { otraVez = false; setTimeout(refrescar, 0); }
     }

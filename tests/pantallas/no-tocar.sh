@@ -48,6 +48,12 @@ CHANGED+=(website/accounting.html website/admin.html website/contabilidad.html w
 # registered by version.js on a published build over https; the kill switch sw-off.txt is NOT a file of this version)
 NEW+=(website/sw.js)
 CHANGED+=(website/version.js)
+# Version 4 «Avisos y respaldo a la vista» (docs/ACTIVACION-AVISOS.md): migration 0044 (the usage reading and its record,
+# the home page's warnings, the TVs' «¿cambió algo?» stamp); the home page shows the backup in two parts and the usage
+# card; both TV pages and the old TV board ask the stamp before downloading (lang.js, tv.html and both TV pages are
+# already on the lists above; home.html is on version 1's list too)
+NEW+=(supabase/migrations/0044_avisos_consumo.sql)
+CHANGED+=(website/home.html)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

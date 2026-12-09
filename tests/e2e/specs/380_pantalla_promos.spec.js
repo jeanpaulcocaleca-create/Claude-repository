@@ -19,6 +19,9 @@ const { page, goto, until, sql, SITE } = require('../lib');
 const API_PORT = String(Number(process.env.E2E_SITE_PORT || 8090) + 1000);
 const PGRST = 'http://127.0.0.1:' + (process.env.E2E_PGRST_PORT || 3013);
 const READ = 'GET /rest/v1/rpc/pantalla_datos';
+/* since version 4 (migration 0044) the screen asks «¿cambió algo?» before reading (455_pantallas_sello.spec.js) */
+const SELLO = 'GET /rest/v1/rpc/pantalla_sello';
+const lectura = (r) => r === READ || r === SELLO;
 const LARGO_CM = (pulgadas) => pulgadas * 2.54 * 16 / Math.sqrt(337);   /* long side of a 16:9 screen */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const digits = (s) => Number(String(s || '').replace(/\D/g, '')) || 0;
@@ -127,7 +130,7 @@ const vista = (pg) => pg.evaluate(() => {
 });
 const stageText = (pg) => pg.evaluate(() => document.getElementById('stage').innerText);
 const diag = (pg) => pg.evaluate(() => document.getElementById('diag').innerText);
-const onlyReads = (pg) => pg.api.length > 0 && pg.api.every((r) => r === READ);
+const onlyReads = (pg) => pg.api.length > 0 && pg.api.every(lectura);
 const mostrar = async (pg, id) => assert.ok(await pg.evaluate((i) => PANTALLA_B.mostrar(i), id), 'shown: ' + id);
 const q = (v) => (v == null ? 'null' : "'" + String(v).replace(/'/g, "''") + "'");
 const arr = (a) => (a == null ? 'null' : q('{' + a.join(',') + '}'));
@@ -142,8 +145,8 @@ function diapo(o) {
 }
 const marca = (title, o) => diapo(Object.assign({ kind: 'marca', title_es: title, title_en: title + ' (en)' }, o || {}));
 const epoch = (id, col) => Number(sql(`select (extract(epoch from ${col}) * 1000)::bigint from public.screen_slides where id = '${id}'`));
-/* the server's clock as the screen sees it: every answer of pantalla_datos carries now = reloj() */
-const relojServidor = (reloj) => (pg) => pg.route(/\/rest\/v1\/rpc\/pantalla_datos/, async (route) => {
+/* the server's clock as the screen sees it: every answer of pantalla_datos (and of pantalla_sello, version 4) carries now = reloj() */
+const relojServidor = (reloj) => (pg) => pg.route(/\/rest\/v1\/rpc\/pantalla_(datos|sello)/, async (route) => {
   let r; try { r = await route.fetch(); } catch (e) { return route.abort(); }
   let j = null; try { j = await r.json(); } catch (e) {}
   if (j && typeof j === 'object') j.now = new Date(reloj()).toISOString();
@@ -503,7 +506,7 @@ module.exports.tests = [
       assert.strictEqual((await vista(pg)).tit, 'Empieza pronto');
       const i = await info(pg);
       assert.ok(i.intentos > i.buenas, 'the reads failed all along (no internet)');
-      assert.ok(pg.api.every((r) => r === READ));
+      assert.ok(pg.api.every(lectura));
       assert.deepStrictEqual(pg.errors, []);
     }
   },
@@ -593,7 +596,7 @@ module.exports.tests = [
       await until(async () => { const i = await info(pg); return i.estado === 'al-dia' && i.actual === p && i.visibles.length === 2; }, 8000, 'the slides once online');
       assert.strictEqual(digits((await vista(pg)).precio), 2200);
       assert.deepStrictEqual(await pg.evaluate(() => Object.keys(localStorage)), ['hg_lang']);
-      assert.ok(pg.api.every((r) => r === READ));
+      assert.ok(pg.api.every(lectura));
       assert.deepStrictEqual(pg.errors, []);
     }
   },
@@ -864,8 +867,9 @@ module.exports.tests = [
     run: async ({ browser }) => {
       const p = diapo({ kind: 'producto', item: 'Latte', sort: 1 });
       marca('Pura vida', { sort: 2 });
-      /* answers that take 1.5 s, with 1 s of «fresh»: the price is never shown as current, only to be confirmed */
-      const slow = (x) => x.route(/\/rest\/v1\/rpc\/pantalla_datos/, async (route) => {
+      /* answers that take 1.5 s, with 1 s of «fresh»: the price is never shown as current, only to be confirmed (the
+         «¿cambió algo?» question of version 4 is slow too: an unchanged stamp confirms from when it was asked) */
+      const slow = (x) => x.route(/\/rest\/v1\/rpc\/pantalla_(datos|sello)/, async (route) => {
         let r; try { r = await route.fetch(); } catch (e) { return route.abort(); }
         await sleep(1500);
         return route.fulfill({ response: r });
