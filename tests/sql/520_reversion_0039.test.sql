@@ -66,6 +66,7 @@ create temp table snap520 (k text primary key, j jsonb);
 -- 0044 (warnings), 0043 (the chat guard) and the 0042 and 0041 before it come after: reverted first (a reversal refuses while a later
 -- migration is applied)
 \o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
@@ -127,7 +128,7 @@ insert into snap520 values ('rc_40', :'j520'::jsonb);
 \pset format aligned
 create function test.s520(key text, path text[]) returns jsonb language sql stable as $$ select j #> path from snap520 where k = key $$;
 select test.eq(test.s520('rc_40', '{migrations_missing}') || test.s520('rc_40', '{functions_missing}'),
-               '[41, 42, 43, 44, "papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar"]'::jsonb, '0 release-check.sql: only 0041 to 0043, reverted first, are missing');
+               '[41, 42, 43, 44, 47, "papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar"]'::jsonb, '0 release-check.sql: only 0041 to 0043, reverted first, are missing');
 select test.eq((test.s520('snap_40', '{schema,functions_by_version,0039}') #>> '{}') || ' ' || (test.s520('snap_40', '{schema,functions_by_version,0040}') #>> '{}')
                || ' ' || jsonb_array_length(test.s520('snap_40', '{schema,functions_changed}')) || ' ' || jsonb_array_length(test.s520('snap_40', '{schema,functions_unknown}')),
                '56 26 0 0', '0 production-snapshot.sql: 56 functions of 0039, 26 of 0040 (its 23 new ones and supplier_invoice_save, supplier_payment_save and expense_pay redefined), none changed or unknown');
@@ -229,7 +230,7 @@ insert into snap520 values ('cons_rev', :'j520'::jsonb);
 insert into snap520 values ('rc_rev', :'j520'::jsonb);
 \pset tuples_only off
 \pset format aligned
-select test.eq(test.s520('rc_rev', '{migrations_missing}'), '[39, 40, 41, 42, 43, 44]'::jsonb, '2 release-check.sql: migrations_missing = [39 to 44]');
+select test.eq(test.s520('rc_rev', '{migrations_missing}'), '[39, 40, 41, 42, 43, 44, 47]'::jsonb, '2 release-check.sql: migrations_missing = [39 to 44]');
 select test.eq(test.s520('rc_rev', '{functions_missing}'),
                '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", '
                '"proveedor_anticipos_aplicar", "proveedor_borrador_descartar", "proveedor_borrador_guardar", "proveedor_factura_anular", "proveedor_factura_registrar", '

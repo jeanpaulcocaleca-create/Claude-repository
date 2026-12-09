@@ -65,6 +65,7 @@ create function pg_temp.cols() returns text language sql as $$
 -- 0044 (the warnings and the TVs' stamp, pantalla_sello) comes after everything here: it is reverted before this test's
 -- starting point, so the screens' functions and what a visitor runs are the ones this migration left
 \o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \o
 select pg_temp.rows() as rows_before, pg_temp.fp() as fp_before, pg_temp.fns() as fns_0037, pg_temp.src() as src_0037, pg_temp.policies() as pol_before, pg_temp.cols() as cols_before \gset
@@ -170,7 +171,7 @@ select test.throws($$delete from public.screen_changes$$, 'screen_changes_immuta
 \set rc `cat :'rc_file'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'rc'::jsonb) -> 'migrations_missing', '[37, 38, 39, 40, 41, 42, 43, 44]'::jsonb, 'release-check.sql: 37 (and 38 to 44, reverted first) are missing');
+select test.eq((:'rc'::jsonb) -> 'migrations_missing', '[37, 38, 39, 40, 41, 42, 43, 44, 47]'::jsonb, 'release-check.sql: 37 (and 38 to 44, reverted first) are missing');
 select test.eq((:'rc'::jsonb) -> 'functions_missing', '["descuento_autorizar", "descuento_caja_quitar", "descuento_caja_reanudar", "descuento_caja_registrar", "descuento_caja_volver", "descuento_cajas", "descuento_cupo_devolver", "descuento_estado", "descuento_liberar", "descuento_quitar_cuenta", "descuentos_informe", "papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", "proveedor_anticipos_aplicar", "proveedor_borrador_descartar", "proveedor_borrador_guardar", "proveedor_factura_anular", "proveedor_factura_registrar", "proveedor_ficha", "proveedor_guardar", "proveedor_historial", "proveedor_pago_anular", "proveedor_pago_registrar", "proveedor_pedido", "proveedor_pedido_asignar", "proveedor_pedido_cancelar", "proveedor_pedido_cerrar", "proveedor_pedido_confirmar", "proveedor_pedido_crear", "proveedor_pedido_editar", "proveedor_producto_guardar", "proveedor_recepcion_corregir", "proveedor_recibir", "proveedores_alertas", "proveedores_bitacora", "proveedores_lista", "proveedores_por_recibir", "turno_aqui", "turno_desde_caja", "turno_estado", "turno_terminar"]'::jsonb, 'no function of the screens is missing (the five are back in their 0036 form; only the eleven of 0038, the 28 of 0039 and 0040 and the six of 0041, reverted first)');
 select test.eq((:'rc'::jsonb) -> 'anon_can_run', '["canopy_schema_version", "order_status", "pantalla_datos", "place_room_order", "room_lookup"]'::jsonb, 'and a visitor runs what 0036 allowed');
 select test.eq((:'rc'::jsonb) -> 'storage_policies_missing', '[]'::jsonb, 'no Storage rule is missing');

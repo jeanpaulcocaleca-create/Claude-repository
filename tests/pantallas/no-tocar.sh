@@ -54,6 +54,12 @@ CHANGED+=(website/version.js)
 # already on the lists above; home.html is on version 1's list too)
 NEW+=(supabase/migrations/0044_avisos_consumo.sql)
 CHANGED+=(website/home.html)
+# Version 7 «Sitio público separado» (docs/ACTIVACION-SITIO-PUBLICO.md): migration 0047 (the fixed-shape public reads and
+# the tiny live read); the home page, the QR menu, the room page, the old TV board and both TV pages read the copy the
+# publisher (ops/publicador) puts in a separate place, when config.js names it (sitio.js; empty = today's reads); the photo
+# list follows (fotos.js). All those pages, config.js and lang.js are already on the lists above. The contract
+# (supabase/contrato/0048_sitio_contrato.sql) waits outside supabase/migrations until the owner decides
+NEW+=(supabase/migrations/0047_sitio_publico.sql website/sitio.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

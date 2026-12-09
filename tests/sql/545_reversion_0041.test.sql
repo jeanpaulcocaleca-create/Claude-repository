@@ -33,6 +33,7 @@ select to_char(:'d1'::date, 'DD') as n1 \gset
 -- 0044 (warnings), 0043 (the chat guard) and 0042 (light photos) come after: reverted first (a reversal refuses while a later migration is
 -- applied)
 \o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
@@ -97,7 +98,7 @@ select test.throws($$delete from public.paper_notes$$, 'paper_note_immutable', '
 \set j545 `cat :'tmp545'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j545'::jsonb) -> 'migrations_missing', '[41, 42, 43, 44]'::jsonb, '2 release-check.sql: migrations_missing = [41, 42, 43, 44] (42 to 44 reverted first)');
+select test.eq((:'j545'::jsonb) -> 'migrations_missing', '[41, 42, 43, 44, 47]'::jsonb, '2 release-check.sql: migrations_missing = [41, 42, 43, 44] (42 to 44 reverted first)');
 select test.eq((:'j545'::jsonb) -> 'functions_missing', '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar"]'::jsonb,
                '2 release-check.sql: the six functions of the pages');
 -- while reverted: the paper sale is an ordinary sale; voiding it in Caja is refused like any sale of a past day; the books post it

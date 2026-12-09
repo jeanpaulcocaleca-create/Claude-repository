@@ -4,6 +4,11 @@
 -- version 44 off the ledger. 0044 then applies again over that: the same functions with the same rights, no calibration
 -- row added, the readings still there. Twice.
 begin;
+-- version 7's 0047 sits on top of 0044 on this branch: taken off first, as the owner would (supabase/tools/reversion-0047.sql)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
+\o
+set local lock_timeout = 0;
 create function test.fns585() returns table (k text, h text, acl text) language sql stable as $$
   select p.oid::regprocedure::text, md5(p.prosrc), coalesce(p.proacl::text, '-') from pg_proc p
    where p.pronamespace in ('public'::regnamespace, 'canopy'::regnamespace, 'acct'::regnamespace) $$;
@@ -73,7 +78,7 @@ select test.eq(test.diff585('d44', '(select * from test.data585())'), '', '2 no 
 \! rm -f :tmp585
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j585'::jsonb) -> 'migrations_missing', '[44]'::jsonb, '2 release-check.sql: migrations_missing = [44]');
+select test.eq((:'j585'::jsonb) -> 'migrations_missing', '[44, 47]'::jsonb, '2 release-check.sql: migrations_missing = [44, 47] (0047 taken off first)');
 select test.eq((:'j585'::jsonb) -> 'functions_missing', '[]'::jsonb, '2 release-check.sql: no function the pages need is missing (they work without 0044)');
 select test.eq((:'j585'::jsonb) -> 'anon_can_run', '["canopy_schema_version", "order_status", "pantalla_datos", "place_room_order", "room_lookup"]'::jsonb,
                '2 release-check.sql: a visitor runs what it ran before 0044');

@@ -33,6 +33,7 @@ create function test.lines525(o text) returns jsonb language sql security define
 -- 0044 (warnings), 0043 (the chat guard) and the 0042 and 0041 before it come after: reverted first (a reversal refuses while a later
 -- migration is applied)
 \o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
@@ -117,7 +118,7 @@ select test.eq((select string_agg(key, ' ' order by key) from acct.mappings wher
 \set j525 `cat :'tmp525'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j525'::jsonb) -> 'migrations_missing', '[40, 41, 42, 43, 44]'::jsonb, '2 release-check.sql: migrations_missing = [40, 41, 42, 43, 44] (41 to 44 reverted first)');
+select test.eq((:'j525'::jsonb) -> 'migrations_missing', '[40, 41, 42, 43, 44, 47]'::jsonb, '2 release-check.sql: migrations_missing = [40, 41, 42, 43, 44] (41 to 44 reverted first)');
 select test.eq((:'j525'::jsonb) -> 'functions_missing',
                '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", '
                '"proveedor_anticipos_aplicar", "proveedor_factura_anular", "proveedor_factura_registrar", "proveedor_ficha", "proveedor_historial", "proveedor_pago_anular", '

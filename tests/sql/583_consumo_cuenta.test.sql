@@ -169,6 +169,7 @@ select test.ok(split_part(:'fila583b', '|', 1) like 'lista:%' and split_part(:'f
 
 -- 5) 0044 applied again keeps its right (the migration grants it when the account exists) --------------------------------------------
 \o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/migrations/0044_avisos_consumo.sql
 \o

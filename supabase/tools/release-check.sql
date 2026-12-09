@@ -8,14 +8,17 @@
 --   * las funciones que la página necesita y no existen;
 --   * funciones de la API que cualquiera sin iniciar sesión podría ejecutar (debe estar vacío salvo las públicas
 --     del menú, los pedidos de habitación y lo que leen las pantallas de los clientes, pantalla_datos y, desde la 0044,
---     su sello «¿cambió algo?», pantalla_sello);
+--     su sello «¿cambió algo?», pantalla_sello; desde la 0047, las lecturas públicas de forma fija sitio_*);
+--   * tablas que cualquiera sin iniciar sesión puede leer (anon_reads_tables: hoy las seis del menú, el tablero, los
+--     ajustes y el chat; vacío después del contrato de la versión 7, supabase/contrato/0048_sitio_contrato.sql);
 --   * tablas expuestas sin RLS (debe estar vacío);
 --   * Storage (storage_buckets_missing y storage_policies_missing deben estar vacíos, receipt_upload_rule_current en
 --     true): el depósito de facturas de gastos y sus dos reglas (desde la 0015), la regla de subida de la 0025, y las
 --     reglas de fotos del menú solo si existe ese depósito (menu_photos_bucket; un proyecto de PRUEBAS no lo tiene).
 -- Las listas van en orden de bytes (collate "C"): el mismo resultado en cualquier servidor, sea cual sea su idioma.
 -- =====================================================================================================
-with expected as (select generate_series(0, 44) as v),
+-- (versión 7, rama propia: la 0045 y la 0046 se construyen aparte; al juntarlas, quite el «where v not in (45, 46)»)
+with expected as (select v from generate_series(0, 47) v where v not in (45, 46)),
 applied as (select version from canopy.migrations),
 needed(fn) as (values
   ('pos_record_sale'), ('pos_record_tender'), ('register_open'), ('register_close'), ('register_expected'), ('register_today'),
@@ -59,6 +62,9 @@ select jsonb_pretty(jsonb_build_object(
                      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = 'public' and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype
                       and has_function_privilege('anon', p.oid, 'execute') and p.prosecdef),
+  'anon_reads_tables', (select coalesce(jsonb_agg(c.relname order by c.relname collate "C"), '[]')
+                          from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                         where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and has_table_privilege('anon', c.oid, 'select')),
   'tables_without_rls', (select coalesce(jsonb_agg(c.relname order by c.relname collate "C"), '[]')
                            from pg_class c join pg_namespace n on n.oid = c.relnamespace
                           where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity),
