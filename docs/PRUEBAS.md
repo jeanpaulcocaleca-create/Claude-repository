@@ -759,7 +759,7 @@ No son parte del ensayo. Corren con `tests/run.sh` (y en GitHub en cada cambio) 
 
 Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el árbol integrado. Cada arreglo de las dos revisiones tiene su prueba, y esa prueba falla con el código anterior (comprobado en su rama).
 
-- **`tests/sql/580_avisos_consumo.test.sql` (83):** la lectura de consumo `canopy.consumo_tomar`.
+- **`tests/sql/580_avisos_consumo.test.sql` (86):** la lectura de consumo `canopy.consumo_tomar`.
   - Lo que mide y cómo estima contra los cupos del plan gratuito.
   - Nunca da un 0 por algo que no pudo medir. Queda una lectura «fallida» y la corrida en rojo en estos casos:
     - sin la extensión;
@@ -772,7 +772,9 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
   - Las entradas descartadas por el servidor son solo una nota.
   - Los bordes: 50,0 / 75,0 / 90,0 % dan el nivel 50 / 75 / 90.
   - Lo sin calibrar también avisa (las fotos incluidas).
-  - El peor día de los últimos 14 manda en la proyección y en los «días de cupo».
+  - El peor día de los últimos 14 manda en la proyección y en los «días de cupo». Hoy nunca es un «día completo»: las
+    lecturas que terminan hoy traen también horas de ayer (sección 26, revisión de la integración del 9 de diciembre,
+    D-080; antes, la prueba fallaba de tarde en Costa Rica).
   - Una ventana corta dice «Posible AVISO», salvo 90 % con 6 h o más.
   - «Sigue el AVISO» cuando ya se avisó en las últimas 20 horas.
   - Después de una lectura fallida, una corrida mide de nuevo (hasta 3 lecturas en 20 minutos).
@@ -872,12 +874,14 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
 No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local, nunca sobre producción. Entre
 paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el árbol integrado (versiones 0 a 6).
 
-- **`tests/sql/590_consultas.test.sql` (217):**
+- **`tests/sql/590_consultas.test.sql` (227):**
   - Las cuatro funciones (`caja_en_vivo`, `cocina_en_vivo`, `consultas_horario`, `consultas_horario_cafe`) son de solo
     lectura, leen con los permisos de quien llama, tienen `search_path` fijo y no se pueden ejecutar sin ingreso.
   - Cada lista es, valor por valor, la lectura de referencia de `pos.html` y `kitchen.html` para cada ingreso. 27
     cambios seguidos cambian el sello justo donde la pantalla lo muestra, y el ajuste viaja en las dos respuestas.
-  - «igual» pesa 90 bytes o menos y trae `abierto` y la `xmax` de su lectura.
+  - «igual» pesa 110 bytes o menos aun con el café cerrado y una `xmax` de 10 cifras (a cualquier hora: antes decía
+    «90 o menos» y con `nxip` habría fallado de noche), no trae lista y trae `abierto`, la `xmax` y la `nxip` de su
+    lectura.
   - Horario, con el reloj del sistema:
     - 05:29:59 cerrado, abre en 1 s; 05:30 abierto; 19:29:59 abierto; 19:30 cerrado, abre en 36 000 s; segundos
       enteros hacia arriba.
@@ -885,9 +889,14 @@ paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el 
     - Una ventana que pasa la medianoche nunca abre (como `_room_is_open`). Con la habitación apagada vale solo el
       horario del café.
     - Sin ninguna ventana: cerrado y sin hora de apertura, también para la contadora.
-- **`tests/sql/concurrency-consultas.sh` (20):** dos conexiones escriben a la vez mientras una tercera mira. Cada cambio
+  - El apagado de la versión 5 (revisión de la integración, D-080): `consultas_en_vivo` sale en «on»; en «off» las dos
+    lecturas contestan un error a propósito (las páginas vuelven a la lectura de hoy) y `consultas_horario` sigue
+    contestando; la 0045 y la 0046 siguen aplicadas, con su índice y sus funciones; otra vez «on», las dos leen.
+  - `nxip`: la cantidad de transacciones en curso de la foto de la lectura, la misma que da la base.
+- **`tests/sql/concurrency-consultas.sh` (23):** dos conexiones escriben a la vez mientras una tercera mira. Cada cambio
   que termina cambia el sello en la mirada siguiente. La `xmax` de las miradas nunca baja, y dos lecturas a un lado y
-  otro de una venta pueden tenerla igual. Con un sello mal hecho («la hora del último pedido») fallan 10 de 16. Usa su
+  otro de una venta pueden tenerla igual: entonces la de antes tiene más transacciones en curso (`nxip`), y con la regla
+  de la caja (`xmax` menor, o igual con más en curso) ninguna mirada es más vieja que la anterior. Con un sello mal hecho («la hora del último pedido») fallan 10 de 16. Usa su
   propia base (`<base de prueba>_conc590`), construida y borrada en cada corrida.
 - **`tests/sql/595_reversion_0045.test.sql` (22):** la reversión se niega con una migración posterior o sin la 0045.
   Desde la integración revierte antes la 0046 (versión 6). Quita las cuatro funciones y el índice, no cambia ningún
@@ -896,8 +905,8 @@ paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el 
 - Las pruebas encadenadas de reversiones (340 … 575, la 583 y la 585 de la versión 4, `300_recipes.spec.js` y
   `450_avisos_inicio.spec.js`) revierten la 0046, la 0045 y la 0044, de la más nueva a la más vieja, antes que las
   suyas.
-- **Navegador `460_consultas` (12)**, con demora agregada a cada consulta:
-  - Consultas por hora con y sin la función: las mismas miradas que hoy y del 93 al 95 % menos bytes de cuerpo sin
+- **Navegador `460_consultas` (13)**, con demora agregada a cada consulta:
+  - Consultas por hora con y sin la función: las mismas miradas que hoy y del 91 al 95 % menos bytes de cuerpo sin
     comprimir.
   - Pestaña escondida, café cerrado y ajuste encendido: menos miradas por hora, comprobado.
   - Una renovación del ingreso no deshace el ritmo lento. El ajuste apagado o la 0045 revertida: cada 5 s otra vez
@@ -907,10 +916,20 @@ paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el 
   - Mismos datos que las lecturas de las páginas; el horario del sistema igual al publicado.
   - La 0045 revertida con las pantallas lentas (la 0046 antes): vuelven a 5 s y 4 s sin recargar.
   - La ventana de pedidos de habitación cuenta como abierta; cerrado, nunca espera más allá de la apertura.
-  - Respuestas que llegan en otro orden: la leída después se muestra, la leída antes se descarta.
+  - Respuestas que llegan en otro orden: la leída después se muestra, la leída antes se descarta. Y con la misma `xmax`
+    (10c, revisión de la integración): la leída antes, con una transacción más en curso, se descarta; el pedido nuevo
+    sigue en pantalla y su sonido suena una sola vez (con la página de antes de la corrección, la lista vieja volvía y
+    sonaba dos veces).
   - Comparación por pares con las páginas de hoy (`aa9837f`) en momentos al azar: diferencia mediana de 0,4 s como
     mucho (medido: de 0 a 5 ms). En una copia del repositorio sin ese commit (GitHub copia uno solo), la prueba lo trae
-    por su número; si no puede, dice «11 NOT RUN (counted as passed, nothing compared)» y no compara nada.
+    por su número; si no puede, en GitHub (`CI`) la prueba falla, y en una copia local dice «11 NOT RUN (counted as
+    passed, nothing compared)» y no compara nada.
+  - El apagado del dueño (12, revisión de la integración): en Inicio, «Cajas y cocina: lectura de una llamada» en
+    «Apagada»; la caja y la cocina, lentas, vuelven a 5 s y 4 s y a la lectura de hoy desde su mirada siguiente (medido:
+    59,4 y 58,8 s), un pedido llega en una mirada, ninguna pide la función en 20 s, la 0045 y la 0046 siguen aplicadas y
+    el reloj sigue apagado; otra vez «Encendida», vuelven a la función.
+  - La prueba 9 espera a lo sumo 8 minutos lejos de la medianoche de Costa Rica (antes, hasta 75: en GitHub el trabajo
+    se cancelaba a ciertas horas).
 - `430_caja_continua`, `431_cocina_reloj_continuos` y `432_arranque_sin_conexion` (versión 1) pasan sin cambios.
 - **Ensayo** (`tests/rehearsal/`): corrido por primera vez con la 0045 en la integración. Se negó a aceptar
   `consultas_quieto`, un ajuste sin valor seguro declarado; ahora `compare.py` lo declara en «off», el valor con que
@@ -923,7 +942,7 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
 diciembre en el árbol integrado. Los números de estas pruebas cambiaron en la integración: la versión 4 ya usaba la 580,
 la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450 del navegador la 470).
 
-- **`tests/sql/600_marcas_guardadas.test.sql` (230):** la migración 0046. Una sección por garantía y una por cada
+- **`tests/sql/600_marcas_guardadas.test.sql` (262):** la migración 0046. Una sección por garantía y una por cada
   familia de defectos: las del prototipo (D1 aprobada sin revisión, D2 aprobada dos veces, D3 cruce con una marca del
   sistema, D4 apagado no bloquea nada, D5 apagado no guarda nada, D6 la misma marca dos veces, D7 el tope, D8 el reloj
   de la tableta) y las dos que encontró la revisión (D9, D10). Todo es relativo a ahora y al día de Costa Rica.
@@ -950,8 +969,9 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
   - **D9.** Una marca con alerta en medio de una secuencia corta la pareja y nunca se salta. Aprobar en bloque aprueba
     solo lo que cada una hacía antes de aprobar: 'aprobada traslape traslape marcada marcada sin_pareja', 4.00 h y no
     22.50 h.
-  - **D10.** Una marca guardada no retiene las marcas con PIN: una salida guardada vieja deja marcas normales; un turno
-    abierto con su salida guardada da un turno nuevo, y el viejo se cierra al aprobar; una entrada falsa se pregunta y,
+  - **D10.** Una marca guardada no retiene las marcas con PIN: una salida guardada vieja deja marcas normales; con un
+    turno abierto y su salida guardada, la marca con PIN queda guardada como entrada (nunca un segundo turno abierto), y
+    el viejo se cierra al aprobar; una entrada falsa se pregunta y,
     con «no es mía», la marca es normal; a lo sumo una marca con PIN queda guardada; en «nota», lo marcado con PIN suma
     horas.
   - **D7 con PIN.** El tope nunca toca las marcas con PIN; la 13.ª de la tableta, sí.
@@ -959,6 +979,14 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
     «horas», aprobar la salida lo cierra; con «nota», queda como nota y se cierra a mano; apagado, aprobar se niega.
   - **Alertas y avisos.** «persona no activa» nunca se aprueba; una pareja de 13 horas se aprueba con el aviso
     «mas_de_12h».
+  - **Revisión de la integración (sección 25, D-080).** Encendido, una marca con PIN mientras el turno abierto espera
+    su salida guardada queda guardada: un solo turno abierto, ninguno cruzado; «También marcar salida» en la Caja cierra
+    ese único turno y las marcas guardadas ya no pueden sumar esas horas otra vez; rechazar la salida guardada de un
+    turno abierto lo dice («abierto»: la salida se pone a mano); una entrada guardada sin salida nombra el turno abierto
+    que espera; apagado, `clock_punch` cierra el único turno abierto y nada guardado se aprueba como horas. Aprobar
+    lleva lo que la lista mostró (`p_vistos`): sin eso se niega («sin_vista»); si otro aparato rechazó algo entretanto,
+    «cambio» y nada aprobado (antes, una entrada mostrada como turno de 4 horas se aprobaba como uno de 8); con una lista
+    nueva, se aprueba exactamente lo que muestra.
 - **`tests/sql/concurrency-marcas.sh` (18):** con dos conexiones a la vez, en una base propia construida y borrada en
   cada corrida: la misma marca subida por dos pestañas (una fila); dos confirmaciones a la vez; una aprobación del
   encargado y otra del dueño (un turno y un «revisada»); aprobar y rechazar a la vez (sin bloqueo mutuo). Y la
@@ -972,7 +1000,7 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
   confirmación. `release-check.sql` da `[46]` y las siete funciones de las páginas. La 0046 se aplica otra vez idéntica;
   con la versión revertida, el dueño pone «hours», y al volver a aplicar la 0046 el interruptor queda apagado con la
   línea «clock_offline: hours → off (al aplicar la 0046)».
-- **Navegador `470_marcas_guardadas` (11):**
+- **Navegador `470_marcas_guardadas` (12):**
   - **Inicio.** La fecha se pide solo para `clock_offline_rules`; sin fecha no se registra.
   - **Apagado** (también «hours» sin confirmación): el reloj es la versión 1 y la tableta no guarda nada.
   - **Encendido, con 402:** guardada en las dos copias, sigue después de recargar y sube sola.
@@ -989,6 +1017,9 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
   - **Revertida.** Las páginas son la versión 1.
   - **Contabilidad › Planilla.** Muestra las aprobadas y las pendientes y nombra el turno abierto con su salida
     guardada. Aprobar el período se niega hasta cerrarlo a mano; después se aprueba («Ana 8.00, Marta 8.00»).
+  - **Revisión de la integración (D-080).** Con el turno abierto esperando su salida guardada, la marca con PIN queda
+    guardada y nunca abre un segundo turno; rechazar esa salida avisa que el turno se cierra a mano en Horas; aprobar
+    con una lista vieja (otro aparato rechazó entretanto) dice «cambió» y no aprueba nada.
 - Ajustadas por la 0046: las pruebas de reversión encadenadas, `300_recipes`, `release-check.sql` (de la 0 a la 46, con
   las siete funciones de las páginas), `anonimizar.sql` (las marcas son datos del personal: nombres «Persona», aparato
   «Aparato N», motivos como texto libre, el ingreso vacío) y `production-snapshot.sql` (regenerado con la 0044, la 0045
@@ -1014,6 +1045,22 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
     470 (11), 430 (18), 431 (8), 432 (8), 450 (7), 455 (9), 010 (3), 020 (4), 070 (10), 100 (6), 280 (1) y 300 (7)
     pasan. En esta copia, que tiene la historia, la prueba 11 de la 460 comparó con `aa9837f` sin tener que traerlo.
   - Después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
+
+- **Corrida completa después de la revisión de la integración** (`tests/run.sh`, 9 de diciembre, D-080, el árbol de
+  0b40198, con Chromium completo):
+  - lint, pasa (con la regla 20: ningún enlace simbólico guardado en el repositorio);
+  - pruebas SQL: 87 archivos, todos pasan (580 86, 590 227, 595 22, `concurrency-consultas` 23; 600 262, 605 30,
+    `concurrency-marcas` 18);
+  - respaldo en dos partes, pasa; vigía 81 y lectura de consumo 230, pasan;
+  - ensayo de migraciones 0000–0046, pasa; páginas en vivo 14 y 14, páginas del café vacío 2;
+  - navegador: 496 pasan y 2 fallan, `320_home_reviews` R2 y R3, las mismas de siempre (las páginas de reseñas no se
+    alcanzan desde esta máquina; corrida sola, fallan igual);
+  - «no tocar», pasa.
+  - Además, con el navegador sin pantalla de GitHub (Chrome for Testing 158.0.8127.88, con `CI`), una a la vez: 460
+    (13; la 11 comparó con `aa9837f`), 470 (12), 403 (9), 430 (18), 431 (8), 432 (8), 450 (7), 455 (9), 010 (3), 020
+    (4), 070 (10), 100 (6), 280 (1) y 300 (7) pasan.
+  - Y la revisión de las páginas en vivo contra la versión que sirve hoy la rama del sitio (`gh-pages` 66cb289, la
+    v2026.11.10-1), sobre la copia del ensayo con la 0046: 14 de 14.
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

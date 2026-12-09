@@ -5489,3 +5489,126 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   48781d3; the rehearsal's setting 7566f9c; filed in the commit after it
 - **Not done, on purpose:** nothing published, tagged, pushed or switched on; no migration applied outside local test
   databases; no production request; no business record touched; `clock_punch` and the payroll functions unchanged.
+
+## D-080 · 2026-12-09 · The integration review of versions 5 and 6: version 5's own off switch, `nxip` for reads with the same `xmax`, the clock's PIN clock-in kept while an old shift waits, approvals bound to what the list showed, the committed symlinks, 580 at every hour (nothing applied, published or switched on)
+
+- **Status:** four adversarial reviews of `wip/integracion` at 4baaf32 (versions 0 to 6, D-078, D-079) found two
+  blockers, six majors and eighteen minors. Each code finding was reproduced on 4baaf32 before it was fixed, and each
+  fixed guarantee has a test. Version 6 still ships OFF and locked. Nothing applied outside local test databases,
+  published, tagged, pushed or switched on.
+- **Blocker · the committed symlinks.** Merge 12a28d5 (a `git add -A` in a worktree) committed `tests/e2e/node_modules`
+  and `tests/e2e/.bin` as links to this machine's absolute paths; on GitHub they point nowhere, `run.js` cannot make
+  `.bin`, and the rehearsal's live pages and the browser step fail. Both are untracked again (the worktree keeps its
+  local links), `tests/e2e/.gitignore` names them without the trailing slash (a slash ignores directories only, not a
+  link), and lint rule 20 refuses any committed symbolic link under `tests/`, `website/`, `supabase/`, `ops/`, `docs/`
+  or `.github/`, and any committed link to an absolute path.
+- **Blocker (version 6) · «entrada» left the old shift open.** Reproduced on 4baaf32 with the switch on «hours»: a PIN
+  punch while the person's shift was open with a kept clock-out after its start opened a second shift; the till's
+  «Terminar mi turno» → «también marcar salida» (`pos_operator_end`) or the next ordinary punch then closed the OLD one,
+  over the new one's hours (overlapping, counted twice). Now `reloj_marcar` keeps that PIN punch as a kept clock-in,
+  confirmed by the PIN, on the server's time, and never opens a second shift. `_reloj_efecto` answers a new reason,
+  `abierto` (with the open shift and its start), for a pair or a lone kept clock-in while an earlier shift of the person
+  is still open: the open shift is reviewed, or closed by hand, first; the overlap check now looks only at closed
+  shifts. Rejecting the kept clock-out of a shift still open says so (its clock-out is entered by hand in Hours).
+  Unchanged, as without version 6: `pos_operator_end` and `clock_punch` close the person's one open shift, with long
+  hours if its clock-out was lost; version 6 never adds a second open shift nor those hours a second time (the guide
+  §7 says it). Tests: SQL 600 §25 (Mía, Noé, Ulises), spec 470 test 12.
+- **Major (version 6) · an approval could do what the list never showed.** Reproduced: after a rejection on another
+  device, approving a clock-in the list showed as a 4.00 h shift approved an 8.00 h one, with a clock-out the list
+  showed as not approvable. `reloj_guardadas_revisar` now takes `p_vistos`, for each punch the «efecto» the page
+  displayed (from `reloj_guardadas_lista`): approving without it is refused (`sin_vista`); a punch whose effect is no
+  longer exactly that (kind, punches, shift, times) answers `cambio` and nothing of it is approved. `time.html` sends
+  what it showed and says «cambió desde que se mostró la lista…». The six-argument function is dropped by the
+  migration (it never reached production); `reversion-0046.sql` drops both signatures. Tests: 600 §25 (Lucas), 605,
+  `concurrency-marcas.sh`, spec 470 test 12.
+- **Minor (version 6) · the re-tap.** The guide said a PIN re-tap within 2 minutes «is the same punch». It is («ya
+  estaba») only when the punch or its copy was kept with that number; an ordinary punch is undone by the re-tap, as
+  `clock_punch` always did. The guide (§5, §7.11) and the `pinRetry` comment in `time.html` say exactly that; no code
+  change.
+- **Major (version 5) · the rollback coupling.** In the owner's order, once step 8 is done, reverting 0045 means
+  reverting 0046 first, and 0046 cannot return until 0045 is applied again; the guides still called version 5's
+  rollback harmless and database-only. The fix gives version 5 its own off switch: the setting `consultas_en_vivo`
+  (`on`/`off`, «on» as 0045 ships it; Home → Ajustes «Cajas y cocina: lectura de una llamada (versión 5)», English
+  source strings in `lang.js`; any owner change is logged as every setting is). «Off» makes `caja_en_vivo` and
+  `cocina_en_vivo` raise an error on purpose (HTTP 400), so every till and kitchen goes back by itself, by the path the
+  reversal already uses, to today's read and rhythm from its next look (at most 60 s when slowed, measured 59.4 and
+  58.8 s; at once on a tap), with no migration reverted, nothing republished and 0046 untouched; «on» again, they use
+  the call within 10 minutes. The documents now say: to undo version 5, the switch first; reverting 0045 after step 8
+  removes version 6 too. `compare.py` declares the setting at «on». Tests: 590 §6, spec 460 test 12, the rehearsal.
+- **Minor (version 5) · two reads with the same `xmax`.** Reproduced in `concurrency-consultas.sh`: two reads either
+  side of the commit of an earlier transaction had the same `xmax` (1316032), and the one read first, arriving last,
+  replaced the newer list (the order gone for one look, its chime twice). Every answer now carries `nxip`, the number of
+  transactions in progress in the read's snapshot: with the same `xmax`, no transaction below it can start later, so a
+  later snapshot's in-progress list is a subset of the earlier one's. The till drops a list with a smaller `xmax`, or
+  the same `xmax` and a larger `nxip`; an equal pair is the same visibility. Tests: 590 §7, `concurrency-consultas.sh`
+  (23: «the same xmax either side of the commit, nxip 1 then 0»; no look older than the one before), spec 460 test 10c
+  (it fails on the page before this fix: the old list came back and the chime rang twice).
+- **Major (version 5's test) · spec 460 test 9 near midnight** waited up to 75 minutes for a moment far enough from
+  Costa Rica's midnight, while GitHub's job stops at 90. It now needs 8 minutes (a room window from 2 minutes before to
+  5 after, the café opening in 45 s) and waits at most that long.
+- **Minor (version 5) · room ordering switched on at night.** Reproduced: an owner's change in the Gestor reaches a
+  slowed till only at its next look, up to 60 s (58.8 s). Kept (a slowed screen looks once a minute by design) and
+  said in the guide §6: touching the till brings it up to date at once.
+- **Minor · spec 460 test 11** counted as passed when it could not compare. Under `CI` it now fails if the pages of
+  `aa9837f` cannot be read or fetched; a local clone without that history still logs «11 NOT RUN».
+- **Major (version 4, from before this merge) · 580 by the hour.** 0044's worst whole day counted today from noon in
+  Costa Rica: the readings that end today also carry hours of yesterday (a 6-hour share, or one long share after the
+  job stopped), so today reached 18 «hours» and counted as whole; the suite failed in the UTC evening. Today never
+  counts now. Test: 580 §26 (86). Swept with 0044's clock moved hour by hour: the previous function failed the
+  worst-day assertions from 12:00 to 17:00 in Costa Rica and the new §26 at every hour; the new one passes them at
+  every hour (one file-growth assertion depends on the real clock and fails either way when only 0044's clock moves).
+- **Minors in the tests and tools:** 525's message names 0046's seven functions; `release-check.sql` keeps its list
+  and documents the rule (its `functions_missing` lists what the pages cannot work without; 0044's and 0045's pages
+  read as before without theirs, and `migrations_missing` already says whether 0044 and 0045 are applied; at step 7
+  it shows 0046's seven, as the guides say). `production-snapshot.sql` regenerated (`consumo_tomar`, `_reloj_efecto`,
+  `caja_en_vivo`, `cocina_en_vivo`, `reloj_guardadas_revisar` with `p_vistos`, `reloj_marcar`).
+- **«igual» is now about 80 bytes, about 100 closed** (it also carries `nxip`), replacing D-078's 66 and 84. 590's bound
+  was «90 or less» and would have failed at night: it is now 110 or less even closed, with a 10-digit `xmax`.
+  Measured again (CI's headless shell, per hour, on screen, café open): the till 720 looks and 55,440 body bytes (77 a
+  look), the kitchen 920 looks and 70,840 bytes: 91 to 95 % less than today's pages in uncompressed bodies (D-078 said
+  93 to 95 % with 47,520 and 60,720).
+- **The documents** (reviewer 4, and the rest): `ACTIVACION-CONSULTAS.md` §4 step 1 named a «Respaldo inmediato» button
+  in Home that does not exist; it now gives `docs/RESPALDOS.md`'s procedure (the other guides already did). The plan
+  §5 no longer promises Logs Ingest under 0.5 GB (the filed estimates, and the 14-day measurement decides); the plan no
+  longer offers the accountant a mode that «counts at once» (built: off, note, hours that count only after a
+  manager's approval). MIGRACIONES' 0045 row: the index build waits for order writes for its few seconds (outside
+  opening hours; the till's offline queue keeps the sales), not «no bloquea ventas». The version 6 guide has A-17's
+  sixth question (an open shift in note mode) and says who may switch it off (the owner with the phone code). The
+  owner's order (plan §4, MIGRACIONES and the seven guides): step 7 optional, with the two settings, the off switch and
+  the coupling; step 8 outside opening hours; step 9 restarts on any change of consumption (a publish, either setting
+  of tills and kitchen, applying or reverting 0045). E-69 gives both answers of `consultas_horario()` (open:
+  `{"abierto": true}`; closed: `abierto` false and `abre_en`). E-71 asks for a real punch, or one rejected with
+  «prueba de activación», never approved. The «also carries versions 0, 2, 3 and 4» lines name the branch's versions
+  with a pointer to CHECKLIST. The plan §6 status lines name versions 5 and 6. VOLVER: the quiet setting alone is not
+  expected to bring row 3 under 1 GB.
+- **Left, with the reason:** `tests/rehearsal/LIVE_PAGES` (from before this merge). It names 77a5fb1, the build of
+  v2026.11.04-1. Read-only checks on origin on 2026-12-09: the site's branch (`gh-pages`) holds `66cb289`, «Publish
+  website v2026.11.10-1 cb1d740» (2026-11-10 21:26 UTC), and a tag v2026.11.11-1 names 053ddbd (D-070), while
+  `tests/pantallas/BASE` and E-44 still name v2026.11.09-1. `wip/integracion` contains cb1d740 and 053ddbd (checked
+  with `git merge-base`), and that build, read into a scratch clone, passes the rehearsal's live-pages check on the
+  copy migrated to 0046 (14 of 14). LIVE_PAGES is also the «build from before the release rules» that
+  `release-contains-live.sh` lets through unchecked, so pointing it at the current build would switch that check off;
+  and BASE moves only in the commit whose decision records the owner's publish. Both wait for the owner to confirm
+  what was published on 2026-11-10 and 11 (an open question in the report).
+- **Superseded, explicitly** (the earlier texts stay as written):
+  - D-079's *entrada* («the PIN punch opens a new ordinary shift»): it is kept as a confirmed kept clock-in.
+  - D-079's «only what each punch would have done before the call»: and only what the list showed (`p_vistos`).
+  - D-078's «an equal `xmax` is shown»: with an equal `xmax`, the larger `nxip` is dropped.
+  - D-078's «optional and harmless» step 7 and «reverting 0045 alone brings back today's read»: the switch first;
+    reverting 0045 after step 8 removes version 6 too.
+  - D-078's «about 66 bytes open, 84 closed» and «93 to 95 %»: above.
+- **Tests:** SQL 580 (86), 590 (227), 595 (22), `concurrency-consultas.sh` (23), 600 (262), 605 (30),
+  `concurrency-marcas.sh` (18); lint 20; browser 460 (13: 10c and 12 new), 470 (12).
+- **Verified (2026-12-09, the tree of 0b40198):** `tests/run.sh` in full with Chromium: lint; SQL 87 files, all pass
+  (580 86, 590 227, 595 22, `concurrency-consultas` 23, 600 262, 605 30, `concurrency-marcas` 18); backups; vigía 81
+  and usage reading 230; rehearsal 0000–0046 with the live pages 14 and 14 and the empty café 2; browser 496 passed and
+  2 failed, `320_home_reviews` R2 and R3 (the review sites cannot be reached from this machine; the same alone and on
+  the base); «no tocar». With CI's headless shell (Chrome for Testing 158.0.8127.88, `CI` set), one at a time: 460
+  (13; test 11 compared with `aa9837f`), 470 (12), 403 (9), 430 (18), 431 (8), 432 (8), 450 (7), 455 (9), 010 (3),
+  020 (4), 070 (10), 100 (6), 280 (1) and 300 (7) pass. Lint, «no tocar» and `lang-check.js` pass alone after the
+  documents.
+- **Commits:** b552395 (the links, lint 20), 82f5d31 (0044), 4c77407 (version 6), 0b40198 (version 5); filed in the
+  commit after them.
+- **Not done, on purpose:** nothing published, tagged, pushed, applied outside local test databases or switched on; no
+  production request; no business record touched; `clock_punch`, `pos_operator_end` and the payroll functions
+  unchanged.

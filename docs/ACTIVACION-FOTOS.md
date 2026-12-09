@@ -72,11 +72,13 @@ sumo 13 MB (hoy 34,2 MB).
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
 contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
-e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
-(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
-apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
-volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera
+del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
+revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
+aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un
+ajuste de cajas y cocina, aplicar o revertir la 0045). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
 commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
 falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
 de nombrarlo (`tests/tools/release-contains-live.sh`).
@@ -88,8 +90,8 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
    guardado.
 2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md), solo después de su decisión 6 (E-61). Antes de
    publicar, guarde el sitio de hoy (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida. Etiquete el
-   commit que el asistente le nombre para este paso: un commit de la rama de integración trae también las versiones 0,
-   1, 3 y 4, que tienen su propio paso en el orden; y debe traer lo ya publicado (la versión 1 del paso 2, y la 0 si
+   commit que el asistente le nombre para este paso: un commit de la rama de integración trae también las demás
+   versiones de esa rama (hoy de la 0 a la 6; vea `docs/CHECKLIST.md`), que tienen su propio paso en el orden; y debe traer lo ya publicado (la versión 1 del paso 2, y la 0 si
    ya salió): sin eso, publicarlo lo quitaría. Revise con el asistente la lista de lo que trae la etiqueta.
 3. **Antes del botón: el respaldo en dos partes instalado y en verde** (plan, «En paralelo»: «Debe estar antes del botón
    de la versión 2»). El botón agrega unas 74 fotos (unos 13 MB) y sus líneas de registro al depósito; el respaldo de

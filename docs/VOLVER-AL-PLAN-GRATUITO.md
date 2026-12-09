@@ -226,7 +226,8 @@ los registros: hace falta lo del renglón 3 en la sección 6 y medir otros 14 d�
    (la versión 4, con sus TV que preguntan «¿cambió algo?»; la versión 3; la versión 5 con su 0045, que cambia cómo
    miran las cajas y la cocina; la versión 6, que cambia el Reloj aunque salga apagada) va antes: publicarlo después
    vuelve a empezar los 14 días (es el paso 9 del orden de sus pasos, plan sección 4). Encender o apagar el ajuste
-   «Cajas y cocina con el café quieto» también mueve el consumo.
+   «Cajas y cocina con el café quieto», o el apagado de la versión 5 («Cajas y cocina: lectura de una llamada»),
+   también mueve el consumo.
 2. ¿La ventana vale? 14 días seguidos, sin publicaciones que cambien el consumo, sin días de corte, con dos fines
    de semana.
 3. Llene la hoja. Si todos los renglones pasan, vaya a la sección 7.
@@ -237,7 +238,7 @@ los registros: hace falta lo del renglón 3 en la sección 6 y medir otros 14 d�
 | 1, según el servicio que más pesa en el desglose: «Database» | Versión 5 (respuestas más cortas en Caja y Cocina; abajo) y las TV que preguntan «¿cambió algo?» (versión 4) |
 | 1 o 4b, si pesa «Shared Pooler» | Un respaldo nuevo: copia completa una vez por semana y, cada noche, solo lo nuevo (no está diseñado todavía) |
 | 1, 2 o 2b, si pesa «Storage» | Versión 2 si aún no está; si ya está, versión 3 (fotos públicas fuera de Supabase) |
-| 3 (registros) | La versión 5 sola probablemente no alcanza: con el café abierto hace las mismas consultas que hoy (abajo). Con ella publicada, el ajuste «Cajas y cocina con el café quieto» o un ritmo más lento con el café abierto, más demora para la cocina (E-70: lo decide usted). Reducir los registros de la base es otra opción, pero es un cambio en producción que decide usted; Supabase aconseja reducir, no apagar |
+| 3 (registros) | La versión 5 sola probablemente no alcanza: con el café abierto hace las mismas consultas que hoy (abajo). Con ella publicada, el ajuste «Cajas y cocina con el café quieto» (por sí solo no se espera que baje de 1 GB: su estimación es de 1,1 a 2,6 GB al mes; lo decide la medición) o un ritmo más lento con el café abierto, más demora para la cocina (E-70: lo decide usted). Reducir los registros de la base es otra opción, pero es un cambio en producción que decide usted; Supabase aconseja reducir, no apagar |
 | 5 (base) | No se corrige borrando: los registros del negocio no se borran. Si no pasa, el plan gratuito no alcanza a largo plazo y se decide entre Pro y mudar la base |
 | 6 (disco) | Preguntar a soporte qué ocupa el disco antes de bajar |
 | 7 (archivos) | Reducir las fotos de facturas antes de subirlas, con el tamaño mínimo que su contador acepte por escrito (A-18). Las facturas ya guardadas no se tocan |
@@ -248,16 +249,16 @@ navegador de computadora contra una copia local de Supabase; no en el café ni e
 - Con el café abierto y la pantalla a la vista, las cajas y la cocina hacen **el mismo número de consultas que hoy**
   (una caja, 720 por hora; la cocina, unas 900), a propósito: un pedido nuevo tarda lo mismo en verse. Las consultas de
   permiso del navegador (OPTIONS) tampoco cambian de forma medible.
-- Baja el cuerpo de cada respuesta: por hora, de 1 022 400 a 47 520 bytes en una caja y de 834 300 a 60 720 en la
-  cocina, del 93 al 95 % menos. Son bytes sin comprimir y sin encabezados: lo que de verdad viaja, y cuenta en el
+- Baja el cuerpo de cada respuesta: por hora, de 1 022 400 a 55 440 bytes en una caja y de 834 300 a 70 840 en la
+  cocina, del 91 al 95 % menos. Son bytes sin comprimir y sin encabezados: lo que de verdad viaja, y cuenta en el
   renglón 1, baja bastante menos, y en el Supabase real no se midió.
 - Menos consultas solo con la pestaña escondida (120 por hora), con el café cerrado según el reloj del servidor (48 por
   hora en cada pantalla) o, con el ajuste «café quieto» encendido, en los ratos quietos (240 por hora). Eso ahorra solo
   si esos aparatos quedan encendidos de noche o escondidos, lo que hoy no se sabe.
 - «Logs Ingest» (renglón 3) no se midió: la guía de la versión 5 lo estima (su sección 3). Se lee en «Usage» una semana
   después de publicarla (E-50, E-70), y esa lectura decide el ajuste.
-- Publicar la versión 5, aplicar o revertir la 0045 y encender o apagar el ajuste mueven el consumo: los 14 días
-  empiezan el día después del último de esos cambios.
+- Publicar la versión 5, aplicar o revertir la 0045 y encender o apagar uno de sus dos ajustes («café quieto» y
+  «lectura de una llamada») mueven el consumo: los 14 días empiezan el día después del último de esos cambios.
 
 ## 7. Cómo bajar, paso a paso
 

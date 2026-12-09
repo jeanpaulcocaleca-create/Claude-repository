@@ -1,4 +1,4 @@
-# Marcas guardadas en la tableta · versión 6 (D-079, migración 0046) · sale APAGADA
+# Marcas guardadas en la tableta · versión 6 (D-079 y D-080, migración 0046) · sale APAGADA
 
 Para el dueño y el contador. Miércoles 9 de diciembre de 2026.
 
@@ -43,19 +43,28 @@ que la tableta guarde la marca y la envíe cuando el sistema vuelva.
    - es una **entrada de menos de 16 horas, suya**: la marca con PIN es **su salida** y queda guardada con ella (con la
      hora del sistema y ya confirmada), para que se revisen juntas: «Marta: salida guardada · pendiente de revisión».
      Solo una marca con PIN queda guardada así; la siguiente vuelve a ser normal;
-   - su **turno del sistema sigue abierto, pero después tiene una salida guardada**: la marca con PIN **abre un turno
-     nuevo** («Marta marcó entrada a las 15:30 · un turno nuevo: el anterior espera que se revise su salida guardada»):
-     no cierra el viejo con horas equivocadas.
+   - su **turno del sistema sigue abierto, pero después tiene una salida guardada**: la marca con PIN es **su entrada,
+     guardada** (con la hora del sistema y ya confirmada): «Marta: entrada guardada · pendiente de revisión · el turno
+     anterior espera la revisión de su salida guardada». No cierra el turno viejo con horas equivocadas ni abre un
+     segundo turno: la persona sigue con **un solo** turno abierto. Su marca con PIN siguiente es la salida de esa
+     entrada, guardada con ella; la pareja se aprueba después de cerrar el turno viejo (revisión de la integración del
+     9 de diciembre: antes abría un turno nuevo y el viejo quedaba abierto, y caminos de siempre, como «Terminar mi turno»
+     en la Caja, lo podían cerrar con horas que se cruzaban).
    Una entrada guardada de hace más de 16 horas ya no hace que la marca con PIN sea su salida (otro día), y el reloj ya
    no pregunta por ella. Las marcas con PIN nunca tienen tope.
 4. **Un encargado revisa.** En «Horas y equipo» › «Bitácora de aprobaciones» › «Marcas guardadas en la tableta»: cada
    marca con lo que dijo la persona, sus alertas y lo que haría aprobarla («Al aprobarla se agrega el turno 07:02 →
    15:01 · 7.98 h»). Aprueba o rechaza de a una o varias a la vez («Seleccionar todas»); rechazar pide un motivo. Al
-   aprobar varias, solo van las que la lista muestra como aprobables (de las demás dice cuántas quedaron fuera), y el
-   sistema aprueba solo lo que cada una hacía **antes** de aprobar: nada que la lista no mostrara. Firma con su PIN en
+   aprobar varias, solo van las que la lista muestra como aprobables (de las demás dice cuántas quedaron fuera). La
+   página manda lo que la lista mostraba de cada una (el turno, sus horas, las marcas que empareja) y el sistema la
+   aprueba solo si sigue siendo eso: si algo cambió entre tanto (otro aparato rechazó una marca de la pareja, u otra
+   marca de la misma aprobación la cambió), no la aprueba y dice «cambió desde que se mostró la lista (otro aparato, u
+   otra marca de esta aprobación): revísela de nuevo». Nunca aprueba lo que la lista no mostraba. Rechazar la salida
+   guardada de un turno que sigue abierto lo dice: «turnos que siguen abiertos: 1 (ponga su salida a mano en Horas)». Firma con su PIN en
    el recuadro de siempre; el dueño puede hacerlo con el código del teléfono. **Nadie revisa sus propias marcas.**
 5. **Qué hace aprobar.** Solo se aprueba una marca confirmada por la persona, sin alertas, en pareja entrada–salida (o
-   la salida que le falta a un turno abierto), de 16 horas o menos y que no se cruza con otro turno: **nunca las mismas
+   la salida que le falta a un turno abierto), de 16 horas o menos, que no se cruza con otro turno y sin un turno
+   anterior de la persona todavía abierto (primero se aprueba su salida guardada o se cierra a mano): **nunca las mismas
    horas dos veces**. Cada marca se empareja solo con la marca guardada **inmediatamente** anterior o siguiente de la
    persona: una marca con alerta en medio corta la pareja, nunca se salta. Aprobar una entrada aprueba también su
    salida. Un turno de más de 12 horas se puede aprobar, con el aviso «más de 12 horas: verifíquelo con la persona». Con
@@ -92,6 +101,7 @@ encargado pasa el turno a mano en «Horas», como hoy):
 | «se cruza con un turno del sistema» | Las horas se cruzan con un turno ya registrado: no se aprueba, para no contarlas dos veces |
 | «no tiene entrada o salida con que emparejarla» | Su vecina inmediata no es la marca contraria (por ejemplo, dos entradas seguidas, o una marca con alerta en medio) |
 | «más de 16 horas» | La pareja dura más de 16 horas. De 12 a 16 horas se puede aprobar, con el aviso «más de 12 horas» |
+| «un turno anterior de esta persona sigue abierto: apruebe primero su salida guardada, o ciérrelo a mano en Horas» | La persona tiene un turno del sistema abierto que empezó antes: la marca espera a que ese turno se cierre, para que nunca haya dos turnos abiertos ni las mismas horas dos veces |
 
 ## 3. La decisión del contador (A-17)
 
@@ -111,6 +121,8 @@ Las preguntas para el contador (A-17), con lo que hace hoy esta versión:
 4. ¿Está bien el tope de 4 marcas guardadas por persona y día?
 5. ¿Hay que avisar al personal por escrito que, durante un corte, la tableta guarda la marca sin PIN y que la revisión es
    el control?
+6. Con «nota», ¿aprobar una salida guardada debe cerrar el turno abierto de la persona? *Hoy: no; un encargado lo cierra
+   a mano en «Horas». Las marcas hechas con PIN en el reloj cuentan también con «nota».*
 
 La validez laboral de estas marcas **no está establecida**: no se encontró una regla sobre el formato del registro y el
 Código de Trabajo pone en el patrono la prueba de la jornada. Por eso sale apagado.
@@ -120,11 +132,13 @@ Código de Trabajo pone en el patrono la prueba de la jornada. Por eso sale apag
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
 contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
-e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
-(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
-apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
-volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera
+del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
+revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
+aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un
+ajuste de cajas y cocina, aplicar o revertir la 0045). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
 commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
 falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
 de nombrarlo (`tests/tools/release-contains-live.sh`).
@@ -161,10 +175,10 @@ Encender (solo el dueño, con el código del teléfono):
 | Reloj, sin sistema | «Toque su nombre: esta tableta guarda su marca y la envía cuando el sistema responda. No suma horas hasta que usted la confirme con su PIN y un encargado la revise. Sin esta tableta, la hoja de papel.» | Tocar su propio nombre, elegir Entrada o Salida. Nunca por otra persona |
 | Reloj, tarjeta de la persona | «Entrada guardada a las 07:02 · pendiente» | Nada: sube sola |
 | Reloj, al marcar con PIN y sin respuesta | «El sistema no responde. Esta tableta guarda su marca…» con «Entrada», «Salida» y «Cancelar: la hoja de papel» | Elegir; o cancelar y anotar en la hoja |
-| Reloj, la respuesta se perdió | «El sistema no contestó: no se sabe si su marca se guardó. Esta tableta puede guardarla también; si llegan las dos, el encargado aprueba solo una.» | Guardarla. La copia lleva el número de la marca con PIN: si el sistema la había guardado como marca guardada, la copia es la misma («ya estaba») y no aparece dos veces. Si el sistema la había registrado como marca normal, el encargado ve la copia como «copia de una marca que ya está en el sistema» (o «no tiene entrada o salida con que emparejarla») y la rechaza. Volver a marcar con PIN en los 2 minutos siguientes también es la misma marca |
+| Reloj, la respuesta se perdió | «El sistema no contestó: no se sabe si su marca se guardó. Esta tableta puede guardarla también; si llegan las dos, el encargado aprueba solo una.» | Guardarla. La copia lleva el número de la marca con PIN: si el sistema la había guardado como marca guardada, la copia es la misma («ya estaba») y no aparece dos veces. Si el sistema la había registrado como marca normal, el encargado ve la copia como «copia de una marca que ya está en el sistema» (o «no tiene entrada o salida con que emparejarla») y la rechaza. Volver a marcar con PIN en los 2 minutos siguientes es la misma marca («ya estaba») **solo si el sistema la había guardado** como marca guardada; si había sido una marca normal del reloj, volver a marcar es otra marca y abre o cierra el turno: mire la tarjeta antes de marcar otra vez |
 | Reloj, con sistema | «Marcas guardadas por confirmar» › «Confirmar con mi PIN» | Cada persona las suyas, con su PIN: marcar cada una (ninguna viene marcada), «OK» o «No es mía» |
 | Reloj, al marcar con PIN después de una entrada guardada sin confirmar | «Esta tableta guardó una entrada a su nombre a las 07:02. ¿Es suya? Escriba su PIN otra vez. OK: es mía. «No es mía»: no lo es.» | Escribir el PIN otra vez: «OK» si es suya, «No es mía» si no. «Cancelar»: no se registra nada |
-| Reloj, un turno nuevo | «Marta marcó entrada a las 15:30 · un turno nuevo: el anterior espera que se revise su salida guardada» | Nada: el encargado revisa la salida guardada del turno anterior |
+| Reloj, entrada con un turno abierto | «Marta: entrada guardada · pendiente de revisión · el turno anterior espera la revisión de su salida guardada» | Nada: el encargado revisa primero la salida guardada del turno anterior (o cierra ese turno a mano en «Horas») y después la entrada |
 | Reloj, tope | «Esta tableta no puede guardar más marcas de esta persona hoy. Anote esta en la hoja de papel.» | La hoja de papel |
 | Reloj, tarjeta «Guardadas en esta tableta, no están en el sistema» | Marcas que el sistema no tomó (el interruptor se apagó, o el sistema las rechazó) | Anotarlas en la hoja de papel; un encargado las quita de la tableta |
 
@@ -173,8 +187,15 @@ que tenía guardado se pierde.
 
 ## 6. Cómo apagarlo
 
-**Inicio › Ajustes del sistema › «Marcas guardadas en la tableta» › «Apagado: la hoja de papel (como antes)».** Siempre se
-puede, sin confirmación y sin código del contador. Queda en la bitácora.
+**Inicio › Ajustes del sistema › «Marcas guardadas en la tableta» › «Apagado: la hoja de papel (como antes)».** Solo el
+dueño, con el código del teléfono (como todo ajuste de Inicio). Siempre se puede, sin la confirmación del contador. Queda
+en la bitácora.
+
+**Antes de apagarlo, resuelva los turnos abiertos cuya salida es una marca guardada** (Contabilidad › Planilla los
+nombra): apagado ya no se aprueban, y la siguiente marca con PIN de esa persona es el reloj de siempre, que cierra ese
+turno con todas las horas desde su entrada (como hoy cuando se pierde una salida). Lo mismo hace «Terminar mi turno» en la
+Caja con la salida, encendido o apagado. La versión 6 nunca vuelve a sumar esas horas (las marcas guardadas de ese rato
+ya no tienen pareja); el encargado corrige ese turno a mano en «Horas».
 
 - La tableta lo sabe la próxima vez que el sistema le contesta. Si está sin sistema, sigue con lo último que supo: una
   tableta que estaba encendida sigue guardando marcas hasta que el sistema le conteste. Esas marcas el sistema ya no las
@@ -220,15 +241,25 @@ puede, sin confirmación y sin código del contador. Queda en la bitácora.
     rechazarlas. Una marca guardada con alerta también hace que la siguiente marca con PIN quede guardada como su
     salida (a lo sumo una), para que el reloj no registre lo contrario de lo que la persona quiso.
 11. **Volver a marcar después de una respuesta perdida.** La tableta reusa el número de la marca con PIN durante 2
-    minutos: si la persona vuelve a marcar en ese tiempo, el sistema contesta «ya estaba». Después de 2 minutos, o si la
-    marca había sido una marca normal del reloj, volver a marcar es otra marca (como hoy en la versión 1: mirar la
-    tarjeta antes de marcar otra vez).
-12. **Probado solo en copias locales**, con Chromium. No en el iPad del reloj, en Safari, con el Supabase real ni en un
+    minutos. El sistema contesta «ya estaba» solo si esa marca había quedado guardada (una marca guardada, o su copia
+    en la tableta). Si había sido una marca normal del reloj (también cuando la persona canceló la ventana de guardar),
+    volver a marcar es otra marca: abre o cierra el turno, como hoy en la versión 1 (mirar la tarjeta antes de marcar
+    otra vez). Después de 2 minutos, siempre es otra marca.
+12. **Un turno abierto y los caminos de siempre.** «Terminar mi turno» en la Caja (con «Marcar también la salida»), o el reloj con el interruptor apagado,
+    cierran el turno abierto de la persona como siempre, con todas las horas desde su entrada. La versión 6 no los
+    cambia y nunca suma esas horas otra vez; el encargado corrige ese turno a mano en «Horas». Por eso, encendido, la
+    marca con PIN de alguien con un turno abierto que espera su salida guardada queda guardada (nunca un segundo turno),
+    y antes de apagar conviene resolver esos turnos (sección 6).
+13. **Probado solo en copias locales**, con Chromium. No en el iPad del reloj, en Safari, con el Supabase real ni en un
     corte real.
 
 ## 8. Vuelta atrás
 
 **La vuelta atrás normal es apagar el interruptor** (sección 6). No hay que tocar la base.
+
+La 0045 (versión 5) va antes que la 0046: revertir la 0045 exige antes esta reversión, y la versión 6 no puede volver
+hasta que la 0045 se aplique otra vez. Para un problema de cajas o cocina, use el apagado de la versión 5 en Inicio
+(`docs/ACTIVACION-CONSULTAS.md` §7), que no toca la versión 6.
 
 Si además hay que quitar la versión de la base (solo el dueño, en el SQL Editor, después de un «Respaldo inmediato»):
 
@@ -252,26 +283,32 @@ Si además hay que quitar la versión de la base (solo el dueño, en el SQL Edit
 
 En copias locales de la base, con datos de prueba (nunca producción):
 
-- `tests/sql/600_marcas_guardadas.test.sql` (230 comprobaciones): cada garantía y cada familia de defectos del
+- `tests/sql/600_marcas_guardadas.test.sql` (262 comprobaciones): cada garantía y cada familia de defectos del
   prototipo: aprobada sin revisión; aprobada dos veces; cruce con una marca en línea; apagado no bloquea nada; apagado no
   guarda nada; la misma marca dos veces; el tope; el reloj desfasado; además los permisos, las alertas y la planilla. Y
   las de la revisión: una marca con alerta nunca se salta al emparejar y aprobar en bloque aprueba solo lo que la lista
   mostraba (D9); una marca guardada no desvía las marcas con PIN que no debe (una salida vieja, un turno abierto, una
   marca falsa: se pregunta), y en «nota» las horas con PIN cuentan (D10); el tope nunca con PIN; un turno abierto con
   su salida guardada, encendido y apagado; «persona no activa» bloquea; más de 12 horas avisa; apagado no aprueba; sin
-  fecha la confirmación no enciende.
+  fecha la confirmación no enciende. Y las de la revisión de la integración (9 de diciembre, sección 25): la marca con
+  PIN con un turno abierto que espera su salida guardada queda guardada (un solo turno abierto; «Terminar mi turno» en la
+  Caja cierra ese único turno, sin cruces); rechazar esa salida lo dice; apagado, el reloj cierra el único turno; una
+  aprobación con una lista que cambió (otro aparato rechazó una marca de la pareja) no aprueba nada («cambió»), y sin lo
+  que la lista mostraba tampoco.
 - `tests/sql/concurrency-marcas.sh` (18): la misma marca subida por dos pestañas a la vez (una sola); dos
   confirmaciones a la vez; un encargado y el dueño aprobando la misma pareja a la vez (un solo turno, sin bloqueo
   mutuo); la migración aplicada dos veces o fuera de orden se detiene sin cambiar nada.
 - `tests/sql/605_reversion_0046.test.sql` (30): la reversión, volver a aplicar y revertir otra vez; el ajuste puesto
   después de la reversión queda apagado al volver a aplicar.
-- `tests/e2e/specs/470_marcas_guardadas.spec.js` (11 escenarios en el navegador): el interruptor en Inicio (la fecha
+- `tests/e2e/specs/470_marcas_guardadas.spec.js` (12 escenarios en el navegador): el interruptor en Inicio (la fecha
   solo para esta regla); apagado (idéntico a la versión 1, nada guardado en la tableta); encendido con el sistema
   rechazando y volviendo; una subida repetida («ya estaba»); la confirmación con PIN (nada marcado de antemano); una
   marca con PIN cuya respuesta se perdió (la copia y la segunda marca son la misma); el reloj que pregunta «¿Es
   suya?» (cancelar, «No es mía», «OK»); la lista del encargado apagada (solo rechazar) y un turno de más de 12 horas con
   aviso; la revisión del encargado, una selección no aprobable que no se envía y el rechazo en bloque; la base
-  revertida; la planilla sin las marcas sin revisar y con el turno abierto nombrado.
+  revertida; la planilla sin las marcas sin revisar y con el turno abierto nombrado; y (revisión de la integración) la
+  marca con PIN con un turno abierto que espera su salida guardada (guardada, un solo turno), una aprobación después de
+  un rechazo en otro aparato (nada aprobado, la lista dice lo nuevo) y el rechazo de la salida de un turno abierto.
 - El ensayo de migraciones (`tests/rehearsal/`, dentro de `tests/run.sh`), corrido por primera vez con la 0046 en la
   integración: `tests/rehearsal/compare.py` declara `clock_offline` en «off», el valor con que sale, y el ensayo falla
   si una migración lo creara encendido.

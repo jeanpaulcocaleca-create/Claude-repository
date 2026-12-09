@@ -154,11 +154,13 @@ Después de registrar:
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
 contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
-e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
-(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
-apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
-volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera
+del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
+revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
+aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un
+ajuste de cajas y cocina, aplicar o revertir la 0045). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
 commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
 falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
 de nombrarlo (`tests/tools/release-contains-live.sh`).
@@ -202,7 +204,7 @@ Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes
 
 Con «Tests» en verde, la etiqueta y «Publish website» como siempre (`docs/PUBLICAR.md`), **después** de guardar el sitio
 de hoy. **Etiquete solo el commit que el asistente le nombre para esta versión.** Un commit de la rama de integración
-(`wip/integracion`) trae también las versiones 1, 2, 3 y 4: publicarlo pone en uso, por ejemplo, las fotos livianas
+(`wip/integracion`) trae también las demás versiones de esa rama (hoy de la 1 a la 6; vea `docs/CHECKLIST.md`): publicarlo pone en uso, por ejemplo, las fotos livianas
 (de las fotos nuevas ya no se guarda el original: su decisión 6, E-61) y la copia de fotos al publicar, antes de su
 paso en el orden. Y al revés, el commit debe traer **todo lo ya publicado**: la rama `wip/v0-ventas-papel` (64b7a52)
 tiene la versión 0 sola, sin la versión 1. Si la versión 1 ya está publicada (paso 2), publicar esa rama quitaría a las
