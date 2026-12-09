@@ -63,6 +63,14 @@ create function test.lines520(o text, n numeric) returns jsonb language sql secu
 create temp table snap520 (k text primary key, j jsonb);
 \set tmp520 `mktemp`
 
+-- 0043 (the chat guard) and the 0042 and 0041 before it come after: reverted first (a reversal refuses while a later
+-- migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0043.sql
+\ir ../../supabase/tools/reversion-0042.sql
+\ir ../../supabase/tools/reversion-0041.sql
+\o
+set local lock_timeout = 0;   -- as before those reversals (a check below reads it)
 -- 0) the state made under 0039 and 0040, through the real functions ------------------------------------------------------
 select test.eq(public.canopy_schema_version(), 40, '0 the database is at version 40');
 create temp table new520 as select p.oid::regprocedure::text as sig from pg_proc p
@@ -117,7 +125,8 @@ insert into snap520 values ('rc_40', :'j520'::jsonb);
 \pset tuples_only off
 \pset format aligned
 create function test.s520(key text, path text[]) returns jsonb language sql stable as $$ select j #> path from snap520 where k = key $$;
-select test.eq(test.s520('rc_40', '{migrations_missing}') || test.s520('rc_40', '{functions_missing}'), '[]'::jsonb, '0 release-check.sql: nothing missing');
+select test.eq(test.s520('rc_40', '{migrations_missing}') || test.s520('rc_40', '{functions_missing}'), '[41, 42, 43]'::jsonb,
+               '0 release-check.sql: only 0041 to 0043, reverted first, are missing');
 select test.eq((test.s520('snap_40', '{schema,functions_by_version,0039}') #>> '{}') || ' ' || (test.s520('snap_40', '{schema,functions_by_version,0040}') #>> '{}')
                || ' ' || jsonb_array_length(test.s520('snap_40', '{schema,functions_changed}')) || ' ' || jsonb_array_length(test.s520('snap_40', '{schema,functions_unknown}')),
                '56 26 0 0', '0 production-snapshot.sql: 56 functions of 0039, 26 of 0040 (its 23 new ones and supplier_invoice_save, supplier_payment_save and expense_pay redefined), none changed or unknown');
@@ -219,7 +228,7 @@ insert into snap520 values ('cons_rev', :'j520'::jsonb);
 insert into snap520 values ('rc_rev', :'j520'::jsonb);
 \pset tuples_only off
 \pset format aligned
-select test.eq(test.s520('rc_rev', '{migrations_missing}'), '[39, 40]'::jsonb, '2 release-check.sql: migrations_missing = [39, 40]');
+select test.eq(test.s520('rc_rev', '{migrations_missing}'), '[39, 40, 41, 42, 43]'::jsonb, '2 release-check.sql: migrations_missing = [39 to 43]');
 select test.eq(test.s520('rc_rev', '{functions_missing}'),
                '["proveedor_anticipos_aplicar", "proveedor_borrador_descartar", "proveedor_borrador_guardar", "proveedor_factura_anular", "proveedor_factura_registrar", '
                '"proveedor_ficha", "proveedor_guardar", "proveedor_historial", "proveedor_pago_anular", "proveedor_pago_registrar", "proveedor_pedido", "proveedor_pedido_asignar", '

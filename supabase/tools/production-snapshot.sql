@@ -55,6 +55,7 @@ known_fn(fn, h, ver) as (values
   ('public._books_allowed()', '6d8daad1dfd0', '0017'),
   ('public._books_allowed()', 'dbdab2600c4c', '0025'),
   ('public._chat_questions_guard()', '5166dc9570a1', '0028'),
+  ('public._chat_questions_total_guard()', '17d2389563a5', '0043'),
   ('public._discount_answer(r discount_approvals)', '5aa5bb8e63cc', '0038'),
   ('public._discount_bill_problem(p_order_id uuid, p_subtotal integer, p_expect integer, p_lock boolean)', 'f2af3a057bfe', '0038'),
   ('public._discount_clean(p_raw text)', '4985e02e61e6', '0038'),
@@ -702,6 +703,7 @@ added_col(t, c) as (values
 -- BEGIN KNOWN TRIGGERS
 known_trig(t, since, till) as (values
   ('chat_questions.chat_questions_guard:public._chat_questions_guard():O', '0028', null),
+  ('chat_questions.chat_questions_guard_total:public._chat_questions_total_guard():O', '0043', null),
   ('menu_items.menu_items_audit:public.audit_menu():O', 'legacy', null),
   ('order_items.order_item_menu_id:public._order_item_menu_id():O', '0004', null),
   ('order_items.order_item_stock:public._order_item_stock():O', 'legacy', null),

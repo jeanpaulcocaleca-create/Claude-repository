@@ -50,6 +50,9 @@ select test.ok(not has_table_privilege('authenticated', 'public.recipes', 'inser
 
 -- the rollback gives the old rights back (and only that)
 \o /dev/null
+\ir ../../supabase/tools/reversion-0043.sql
+\ir ../../supabase/tools/reversion-0042.sql
+\ir ../../supabase/tools/reversion-0041.sql
 \ir ../../supabase/tools/reversion-0040.sql
 \ir ../../supabase/tools/reversion-0039.sql
 \ir ../../supabase/tools/reversion-0038.sql
