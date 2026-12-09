@@ -115,7 +115,8 @@ module.exports.tests = [
       assert.ok((await text(k, '#board')).indexOf(ES.nothing) < 0, 'not after the reload either');
       assert.ok(await tk.isVisible(), 'the ticket in progress is still on the screen after the reload (kept on the device)');
       assert.ok(/\blate\b/.test(await tk.getAttribute('class')), 'and still red by its own time');
-      assert.ok(/Última lectura a las \d\d:\d\d\./.test(await text(k, '#kLast')), 'when it was last read');
+      /* the notice and this line are written together, in English: lang.js translates them on the next animation frame */
+      await until(async () => /^Última lectura a las \d\d:\d\d\.$/.test(await text(k, '#kLast')), 5000, 'when it was last read: «' + await text(k, '#kLast') + '»');
       assert.ok(await k.isHidden('#loginView'), 'still signed in');
       // the system answers again: the ticket is back, the notice goes
       setFault(null);
