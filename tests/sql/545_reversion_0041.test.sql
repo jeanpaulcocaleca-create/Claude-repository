@@ -30,6 +30,10 @@ begin
 end $$;
 select (public.cr_today() - 2) as d1 \gset
 select to_char(:'d1'::date, 'DD') as n1 \gset
+-- 0042 (light photos) comes after: reverted first (a reversal refuses while a later migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0042.sql
+\o
 
 -- 0) under 0041: the switch on for yesterday and the day before, one paper sale recorded -----------------------------------
 select test.login('accountant', 'aal2'); set role authenticated;
@@ -90,7 +94,7 @@ select test.throws($$delete from public.paper_notes$$, 'paper_note_immutable', '
 \set j545 `cat :'tmp545'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j545'::jsonb) -> 'migrations_missing', '[41]'::jsonb, '2 release-check.sql: migrations_missing = [41]');
+select test.eq((:'j545'::jsonb) -> 'migrations_missing', '[41, 42]'::jsonb, '2 release-check.sql: migrations_missing = [41, 42] (42 reverted first)');
 select test.eq((:'j545'::jsonb) -> 'functions_missing', '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar"]'::jsonb,
                '2 release-check.sql: the six functions of the pages');
 -- while reverted: the paper sale is an ordinary sale; voiding it in Caja is refused like any sale of a past day; the books post it
