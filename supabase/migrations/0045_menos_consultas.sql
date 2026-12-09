@@ -2,7 +2,7 @@
 -- Canopy OS · migración 0045 · Menos consultas en cajas y cocina (versión 5 del plan del corte de noviembre)
 -- Pegar TODO en Supabase → SQL Editor → New query → Run. Requiere: 0044. Una sola transacción.
 --
--- Qué hace (D-0XX, docs/ACTIVACION-CONSULTAS.md)
+-- Qué hace (D-078, docs/ACTIVACION-CONSULTAS.md)
 --   Hoy cada caja pide la lista de pedidos vivos cada 5 segundos y la pantalla de cocina sus comandas cada 4, completas,
 --   aunque nada haya cambiado. Esta migración agrega dos lecturas, de solo lectura, que hacen lo mismo en UNA consulta:
 --     * public.caja_en_vivo(sello, desde, cuentas_desde): la lista que la Caja muestra (pedidos de hoy por preparar o

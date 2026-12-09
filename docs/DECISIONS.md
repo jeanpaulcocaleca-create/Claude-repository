@@ -5237,3 +5237,255 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   the reversal headers); filed in the commit after them.
 - **Not done, on purpose:** no publish, tag, push or workflow run; no migration applied outside local test databases; no
   Google account, no private repository, no production request; no business record touched.
+
+## D-078 · 2026-12-08/09 · Version 5 of the outage plan, «Menos consultas en cajas y cocina»: one read-only call per look on tills and kitchen that answers «igual» or the whole list; a screen slows down only on that call's own answers (migration 0045; nothing applied or published)
+
+- **Status:** built under the owner's authorisation of 2026-12-08 on `wip/v5-consultas` (from `aa9837f`), corrected after
+  two adversarial reviews on 2026-12-09 and integrated in `wip/integracion` the same day with version 6 (D-079). Built
+  and tested locally only: nothing published, 0045 applied only to local test databases.
+- **Asked:** D-071's plan, version 5. The conditions that bind it: the same delay as today on screen while the café is
+  open; D-071's «ask first, download only when changed» prototype not shipped (a new bill after 7.8 s instead of 2.5 s,
+  a cancelled ticket 63 s on the kitchen screen); version 1 (the till keeps selling) not weakened.
+- **Why:** D-071: idle polling (tills every 5 s, kitchen every 4 s, TVs every 30 s) is about 37,500 requests a day,
+  nothing is measured per project, and the plan estimated Logs Ingest at 1.9–3.6 GB a month against the 1 GB Supabase
+  announced for Free. The TVs are version 4's; this version takes the tills and the kitchen.
+- **Counted first, on the code of `aa9837f`** (headless Chromium against the local stand-in, preflights apart, per
+  hour): an idle till 720 reads + 420 OPTIONS, 1,022,400 body bytes; a till with an open bill 720 + 390; the kitchen
+  900 + 450, 834,300 bytes; plus one token renewal per device per hour.
+- **The server (0045, additive):**
+  - `caja_en_vivo(p_sello, p_desde, p_cuentas_desde)` and `cocina_en_vivo(p_sello, p_desde)`: STABLE, SECURITY
+    INVOKER (the page's own RLS), `search_path = public, pg_temp`, no anon. Each builds exactly the list its page reads
+    today (rows, columns, nesting, order, limit 1000) and its stamp, the md5 of the list's text. The same stamp answers
+    `{"igual": true, …}` (about 66 bytes open, 84 closed); any other gets the new stamp and the whole list in the same
+    request. The stamp is the content, so it changes on every change the screen shows (same-second changes, an earlier
+    transaction committing after a later one, an offline sale arriving late) and never on a rollback.
+  - Every answer carries `quieto` (the setting `consultas_quieto`, off), `abierto`/`abre_en` from `consultas_horario()`,
+    and `xmax`, the read snapshot's xmax.
+  - `consultas_horario_cafe()` holds the published hours (06:00–19:00, 30 minutes' margin). `consultas_horario()` says
+    open within them or within the owner's room-ordering window (`app_settings`, the window `_room_is_open` uses; one
+    past midnight counts as none), each with 30 minutes either side, on the server's Costa Rica clock; otherwise closed
+    and `abre_en`, the whole seconds to the next opening.
+  - A partial index `orders_en_vivo_idx` (the till's read on 54,756 orders: a sequential scan of 74 ms → 3.2 ms).
+  - `lock_timeout 8s`; `canopy.migration_begin(45)` requires 0044 (0045 uses nothing of it: the check is order only).
+    Reversal `supabase/tools/reversion-0045.sql`: drops the four functions and the index, keeps the setting, changes no
+    order.
+- **The pages:**
+  - `pos.html` and `kitchen.html` call the function first; «igual» keeps the list on screen. With no answer from the
+    system (no status, 401, 402, 408, 429, 502–504, ≥ 520) a page does what it does today (version 1's messages and
+    kept tickets), with no second request; any other error gives today's read in the same look and leaves the function
+    alone for 10 minutes.
+  - The till drops a list read strictly earlier (a smaller `xmax`) than the one on screen; an equal `xmax` is shown (two
+    reads either side of a sale were measured with the same value).
+  - The rhythm (`HG_CONSULTAS` at the end of `login.js`): the till looks every 5 s and the kitchen every 4 s, start to
+    start, as today. A screen is slower only while its last look got the function's own answer (`respuesta()`): every
+    30 s with the tab hidden; when closed, after 10 quiet minutes, every 60 s but never past `abre_en`; with the setting
+    on, after 10 quiet minutes, every 15 s. Without the function (not applied, reverted), while it fails, with no answer
+    from the system or offline, both screens keep today's rhythm, so reverting 0045 alone brings back today's read and
+    rhythm on open pages from their next look, with no republish.
+  - A tap, a key, showing the tab, a sale, a charge or «Listo» on that device, or anything new in a look, brings the
+    normal rhythm back at once; a sign-in renewed by itself, or the system answering again, is not an action.
+  - Home → Ajustes: «Cajas y cocina con el café quieto», Apagado («cada 5 s y 4 s con el café abierto») / Encendido,
+    with English source strings in `lang.js`.
+- **Choices, and why:**
+  - *The same number of looks while open:* the owner's condition (the same delay); the prototype that waited longer
+    lost orders on screen for seconds.
+  - *The rhythm in `login.js`, not a new file:* version 1's offline start (`sw.js`, spec 432) keeps a fixed list of
+    files, and `login.js` is on it.
+  - *Slower only on the function's own answers:* a reviewer reproduced pages stuck on the slow rhythm after the
+    reversal; the database alone must be able to undo version 5.
+  - *Hours on the server's clock, with the room window:* the devices' clocks are not trusted, and a room order must
+    reach the till and the kitchen while the café is closed.
+- **Review fixes (2026-12-09).** Two adversarial reviews; each finding was reproduced first. Fixed: the reversal kept
+  open pages slow; the hours ignored the room window and trusted each device's clock; a closed screen waited its full
+  60 s past the opening; the till dropped a newer list that arrived out of order (a sequence counter, replaced by
+  `xmax`); a sign-in renewal undid the night slowdown; the quiet flag was refreshed only from the function's answer;
+  the Home label «Off (as today…)»; spec 460 compared against version 5's own fallback (test 11 now compares with the
+  `aa9837f` pages); the guide's claims of fewer preflights and of «96–98 % less traffic». Left by design: 0045 applies
+  only after 0044.
+- **Measured after** (per hour, 90-second windows, on screen with the café open): the till 720 looks + 360 OPTIONS,
+  47,520 body bytes (66 per look); the kitchen 920 looks + 480 OPTIONS, 60,720 bytes. That is 93 to 95 % less than
+  today's pages in uncompressed bodies without headers; the bytes actually sent fall much less, and nothing was
+  measured on Supabase. Preflights: no measurable change (360–400 an hour on a till, 450–480 in the kitchen). Slower
+  modes: hidden 120 an hour; closed 48 on each screen; the quiet setting on 240. With 300 ms added to every request,
+  against the `aa9837f` pages at the same random moments (8 orders, 6 cancellations, two runs): median paired
+  difference 0 to 5 ms, largest 47 ms. Reversal while slowed: back in 29.5, 60.0 and 59.5 s. A room order inside the
+  window while closed: 4.5 s on the till, 1.9 s in the kitchen; with the café opening in 45 s, the longest waits 35 s
+  (till) and 40 s (kitchen).
+- **What it does not do:** it does not reduce the requests on screen while the café is open (by design), so on the
+  plan's inferred figures Logs Ingest stays about 1.5–3.6 GB a month with the setting off and 1.1–2.6 GB with it on
+  (estimates, not measurements). The decision waits for Logs Ingest read a week after publishing (E-50, E-70; E-53
+  item 8). It does not touch the TVs (version 4).
+- **Integration (2026-12-09), in `wip/integracion` after versions 0–4, then version 6:**
+  - *The placeholder 0044 goes.* The branch was built before 0044 existed in its tree and recorded a test-only ledger
+    row 44 (`tests/db/hueco-0044.sql`, removed by `hueco-0044-quitar.sql`). Both files and their hooks in
+    `tests/build-db.sh` and `tests/tools/snapshot-known.sh` are deleted; the real 0044 is applied by the test databases.
+  - *Reversal chains, newest first:* every chained reversal test (340, 360, 370, 400, 420, 450, 470, 480, 500, 520,
+    525, 545, 560, 565, 575) and spec 300 revert 0046, 0045 and 0044 before their own; version 4's 583, 585 and Home
+    spec 450 revert 0046 and 0045 before 0044 (each reversal refuses while a later migration is applied); 595 reverts
+    0046 first and spec 460 does the same (`revert0045()`). The expected lists end at 46.
+  - *Spec 460 test 11* compares with the `aa9837f` pages, served by the stand-in under `/antes/`. GitHub's checkout is
+    shallow (`actions/checkout`, one commit): in a shallow checkout without that commit the test now fetches it by its
+    SHA (`--depth=1 --no-tags --no-write-fetch-head`, as `tests/pantallas/no-tocar.sh` fetches the published release),
+    and if the fetch fails it logs «11 NOT RUN (counted as passed, nothing compared)». Checked on throwaway shallow
+    clones: with a reachable origin it fetched and compared; with none it logged «not run». `ci.yml` unchanged.
+  - *Shared files:* `release-check.sql` reaches 46 (0045 adds no needed function); `production-snapshot.sql` was
+    regenerated with `tests/tools/snapshot-known.sh` on a throwaway chain database (`0044` = 9, `0045` = 4,
+    `0046` = 17) and matched the merged file; `home.html` and `lang.js` carry versions 4, 5 and 6 (`lang-check.js`
+    passes); `sw.js` is unchanged and never handles the API, so no `caja_en_vivo`/`cocina_en_vivo` answer is kept;
+    `tests/run-sql.sh` runs `concurrency-consultas.sh`; `no-tocar.sh` has one block per version; MIGRACIONES' rows run
+    0041 to 0046 in order. 0045 adds no table or column, so `anonimizar.sql` needs nothing for it.
+  - *The rehearsal* (`tests/rehearsal/`, part of `tests/run.sh`) had never run with 0045 (the branch was told not to
+    run it). Its first run on the integrated tree refused `consultas_quieto` and version 6's `clock_offline`: the
+    comparison accepts no setting without a declared safe value. Both are now declared in `compare.py`'s `SAFE` at the
+    value they ship with, «off», so the rehearsal still fails if a migration ever creates either one switched on.
+  - *Documents:* this entry replaces the branch's «D-0XX»; the guide's §9 is rewritten for the integrated tree and its
+    §4 check corrected (`0045` = 4 functions, not 2); every guide's `migrations_missing` after 0041–0045 and every
+    reversal's header now end at 46.
+- **The owner's order** (one wording in the plan §4, `docs/MIGRACIONES.md` and every owner's guide; it extends D-076's):
+  after step 6 (0044 and version 4), (7) 0045 and version 5: optional and harmless (without it the pages read as
+  today; 0046 needs it), after 0044, a green «Respaldo inmediato», outside opening hours, 0045 first and then the
+  publish (E-69), Logs Ingest a week later (E-70); (8) 0046 and version 6 (D-079); (9) the 14-day window for the
+  return to Free (E-65), which a later publish of the tills or the kitchen, or turning the quiet setting on or off,
+  restarts. A commit of the integration branch carries versions 0 to 6 together: each publish tags only the commit the
+  assistant names for its step. `docs/VOLVER-AL-PLAN-GRATUITO.md` says what version 5 changes for the measurement,
+  with the measured figures only.
+- **Not verified:** the café's devices, iPad, Safari; the real Supabase (compression, headers, whether Logs Ingest
+  counts CORS preflights); Logs Ingest itself (E-50).
+- **Dependencies:** new E-69 (apply and publish) and E-70 (the rhythm once Logs Ingest is read; the return to Free is
+  E-65, since E-56 was replaced by D-075); E-50 and E-53 item 8 as before.
+- **Tests:** SQL 590 (217), 595 (22), `concurrency-consultas.sh` (20), the chained reversal tests; browser 460 (12),
+  430–432 unchanged.
+- **Verified (integrated tree, 2026-12-09):** `tests/run.sh` in full, twice. The first run stopped the rehearsal on the
+  undeclared settings (above). The second, with them declared: lint; SQL 87 files, all pass (590 217, 595 22,
+  `concurrency-consultas` 20; 600 230, 605 30, `concurrency-marcas` 18); backups; vigía 81 and usage reading 230;
+  rehearsal 0000–0046 with the live pages 14 and 14 and the empty café 2; browser 494 passed and 2 failed,
+  `320_home_reviews` R2 and R3 (the review sites cannot be reached from this machine; the new tab's address stays
+  empty; the same as on the base, files untouched by versions 5 and 6); «no tocar». With the headless shell
+  (Chrome for Testing 158.0.8127.88), one at a time: 460 (12; test 11 compared with `aa9837f`, present in this
+  clone), 470 (11), 430 (18), 431 (8), 432 (8), 450 (7), 455 (9), 010 (3), 020 (4), 070 (10), 100 (6), 280 (1) and
+  300 (7) pass. Lint, «no tocar» and `lang-check.js` pass alone after the documents.
+- **Rollback:** `reversion-0045.sql` (0046 reverted first, if applied); open pages return to today's read and rhythm
+  from their next look, at most 60 s later, with no republish; the pages by publishing the previous version.
+- **Branch and commits:** `wip/v5-consultas`: f09c1e9, 25158b4; merged into `wip/integracion` as 12a28d5; the
+  test-11 fetch 96b3431 and the rehearsal's settings 7566f9c; filed in the commit after them
+- **Not done, on purpose:** no publish, tag, push or workflow run; no migration applied outside local test databases; no
+  production request; no business record touched.
+
+## D-079 · 2026-12-08/09 · Version 6 of the outage plan, «Marcas guardadas en la tableta»: punches kept on the tablet when the system does not answer, shipped OFF and locked behind the accountant's answer (migration 0046; nothing applied, published or switched on)
+
+- **Status:** built under the owner's authorisation of 2026-12-08 on `wip/v6-marcas` (first build 1f32229 from
+  `aa9837f`), fixed after two adversarial reviews on 2026-12-09 (bd7790e) and integrated in `wip/integracion` the same
+  day after version 5 (D-078). Nothing applied outside local test databases, published or switched on. It ships OFF and
+  locked: switching it on needs the accountant's answer to A-17, recorded by the owner with its date; applying 0046
+  also sets the switch back to off.
+- **Why:** D-071, link 7, and the plan's version 6. During the outage the clock kept no punch. A 4-digit PIN cannot be
+  checked without the server, so a kept punch has no PIN. The prototype had six reproduced defects touching payroll
+  (hours approved without review or twice; «off» that still stored punches; a call with the switch off that blocked
+  the period's approval); the first build's reviews found two more families (D9, D10). Each family has its own test.
+- **The switch (the regulated pattern of 0008):**
+  - `clock_offline` (`off`, `note`, `hours`; default `off`) is guarded by `clock_offline_rules`. `setting_set` answers
+    `needs_confirmation` until `compliance_confirm` records who and the reference; Home asks for the date only for this
+    rule and stores it in the note («Fecha de la confirmación: AAAA-MM-DD»).
+  - `_reloj_modo()` gives `note`/`hours` only when the setting says so AND the confirmation carries a date: a value
+    written by hand, or a confirmation without a date, works as off.
+  - Only the owner with the phone code changes it; off is always accepted; each change is logged. Applying 0046 sets a
+    stored non-off value back to off with an audit line («… → off (al aplicar la 0046)»).
+- **Off:** `reloj_marcar` is exactly `clock_punch`; `reloj_guardada_subir` answers `apagado` and stores nothing;
+  approving a kept punch already in the system is refused («apagado»), rejecting always works. The server still accepts
+  a person's «es mía / no es mía» (it adds no hours; the page offers it only while on). `time.html` is version 1 and
+  writes nothing on the device; it asks for the switch at most once every 15 minutes.
+- **On, the tablet (`time.html`):**
+  - A punch the server refuses, times out on or cannot reach is offered as «Entrada/Salida»; names are tapped without a
+    PIN while the system is down.
+  - The journal holds {id, staff_id, name, kind, at, why, state}, never a PIN, in localStorage `hg-time-kept` and
+    IndexedDB `hg-time › kv › kept`, and uploads oldest first, before any PIN punch and at every clock load.
+  - A PIN punch whose answer was lost keeps its client id for 2 minutes, for the tablet's copy and for a re-tap: if the
+    server saved it, both are answered «ya estaba».
+  - «Marcas guardadas por confirmar»: each person ticks each of theirs (nothing ticked beforehand) and types their own
+    PIN.
+- **On, the server (additive: tables `clock_kept_punches` and `clock_kept_reviews`, immutable by trigger; 17
+  functions):**
+  - `reloj_guardada_subir` is idempotent by the tablet's id («ya estaba», with `igual`); it stores the device's time, the
+    arrival time and the skew.
+  - Flags: `tope` (over 4 tablet punches a day; from the 13th nothing more from the tablet; PIN punches are never
+    capped), `reloj`, `futura`, `antigua`, `duplicada` (tablet punches only), `inactiva`. Every flag blocks approval.
+  - `reloj_marcar` is `clock_punch` except in three cases, decided by the person's latest live kept punch after their
+    last system shift: *salida* (a kept clock-in of the last 16 h: the PIN punch is kept as its clock-out, confirmed,
+    on the server's time; at most one per chain); *entrada* (an open system shift with a kept clock-out after its
+    start: the PIN punch opens a new ordinary shift and never closes the old one with wrong hours); *por_confirmar* (a
+    tablet punch of the last 16 h the person has not answered: nothing is recorded and the clock asks «¿Es suya?»; the
+    answer comes back with the PIN typed again).
+  - `reloj_guardadas_revisar`: a manager's PIN (never for themselves) or the owner with the code; a reason is required
+    to reject. It approves only a confirmed, unflagged punch paired with its immediate neighbour (a flagged punch in
+    between stops the pairing, never skipped), or the clock-out of an open shift; 16 h or less (over 12 h with the
+    warning «más de 12 horas»); crossing no system shift; and only what each punch would have done before the call
+    (anything else answers its reason or «cambio»). In `hours` mode it creates a new shift or the missing clock-out; in
+    `note` mode a note, except effects made only of PIN punches, which count. Two unique partial indexes make one word
+    and one decision per punch.
+  - Reads: `reloj_guardadas_estado` (the chain per person), `reloj_guardadas_lista`, `reloj_guardadas_periodo` (which
+    also lists the period's open shifts whose clock-out is a kept punch).
+- **Review and payroll in the pages:** the approvals log shows the mode, the person's word, flags, the effect and the
+  over-12 h warning; with the switch off there is no «Aprobar»; bulk approve sends only approvable rows. Hours shows
+  the pill «de marcas guardadas» and «Marcas guardadas por revisar (no cuentan)». Contabilidad › Planilla lists the
+  kept punches per person and names «turnos abiertos cuya salida es una marca guardada».
+- **What does not change:** `clock_punch`, `timesheet`, `timesheet_approve` (an open shift still blocks the period, as
+  always), `payroll_prepare`, and every rule, permission and existing record. A pending kept punch on its own never
+  blocks period approval and never enters it. Corrections are new records (D-075).
+- **Review fixes (2026-12-09).** Every blocker, major and minor of the two reviews was reproduced on 1f32229 and fixed,
+  each with a test: a «tope» punch skipped when pairing, so bulk approval approved what the list showed as not
+  approvable (22.50 h approved, a 15-h shift included; now 4.00 h); one kept punch holding every later PIN punch (no
+  limit for a kept clock-out, reversed by a fake tap, capped, and only notes in note mode); the cap on PIN punches;
+  approving while off; the confirm window pre-ticked; the PIN punch's client id not reused; 12–16 h pairs offered as
+  clean approvals; `inactiva` approvable; only the page requiring the accountant's date; the switch surviving a
+  reversal and re-apply. Left on purpose and documented: the server accepts a person's word while off (the first
+  report wrongly said it did not). One divergence from a reviewer: a flagged recent kept clock-in still makes the next
+  PIN punch its kept clock-out (at most one), so that `clock_punch` does not record the opposite kind.
+- **Integration (2026-12-09), in `wip/integracion` after version 5:**
+  - *The migration order:* 0046 was built on 0043 and started with a tolerant block that accepted 43, 44 or 45 as the
+    last migration. It now starts with `select canopy.migration_begin(46, 'marcas_guardadas');` and its header says
+    `Requiere: 0045`. `concurrency-marcas.sh` §4 applies it twice («La migración 46 (marcas_guardadas) ya estaba
+    aplicada: no se cambió nada.»), then on a database whose last migration is 0044 (0045 reverted) expects «Falta
+    aplicar antes la migración 45. Esta es la 46; la última aplicada es 44. No se cambió nada.» with nothing changed;
+    the step that faked 44 and 45 is gone (18 checks).
+  - *Numbers:* version 4 already owned SQL 580 and 585 and browser spec 450. Version 6's tests are renamed (git mv):
+    `580_marcas_guardadas` → `600_marcas_guardadas`, `585_reversion_0046` → `605_reversion_0046`, spec
+    `450_marcas_guardadas` → `470_marcas_guardadas`; the labels carrying the number inside each file («Pedro 600»,
+    «Tableta 605», «prueba 470», `test.fns605`) and the guide's §9 follow. Version 7 uses SQL 620+ and specs 480+.
+  - *Reversal chains:* every chained test reverts 0046 first, then 0045 and 0044 (D-078); 605 reverts only 0046.
+    `release-check.sql` reaches 46 with no exclusion (the branch's `where v not in (44, 45)` is gone) and its needed
+    functions are the union: 0044 and 0045 add none, 0046 its seven page functions. So after 0041 to 0045 in
+    production, `functions_missing` lists those seven until 0046 is applied: the guides say so.
+  - *Personal data:* the two tables hold staff punches. `anonimizar.sql` treats them like time entries: names
+    (`staff_name`, `by_name`) become «Persona», `station` «Aparato N», the reasons are free text, the sign-in
+    (`session_id`) is emptied, the codes (`kind`, `flags`, `via`, `action`, `mode`, `entry_was`) and the times stay.
+  - *Pages:* `home.html` carries version 4's cards, version 5's quiet setting and version 6's switch with its date
+    field (two label maps merged by hand); `lang.js` merged (`lang-check.js` passes); `time.html` adds no file, so
+    version 1's worker (`sw.js`) is unchanged and never keeps an API answer; `accounting.html` only reads.
+  - *Snapshot:* `production-snapshot.sql` regenerated with all three applied (`0046` = 17).
+  - *The rehearsal:* `clock_offline` is declared in `tests/rehearsal/compare.py`'s `SAFE` at «off», with 0045's
+    `consultas_quieto` (D-078): the branch never ran the rehearsal, whose comparison refuses an undeclared setting.
+  - *Numbers of the documents:* this entry is final (the branch called it provisional). The branch's «E-70» is E-71
+    (E-69 and E-70 are version 5's); the accountant's questions go with A-17, the kept-punches row, which is updated.
+- **The owner's order:** step 8, after 0045 (D-078): 0046 after a green «Respaldo inmediato», outside opening hours;
+  its tables and functions stay OFF; then version 6's publish (without 0046 its pages are version 1); switching on only
+  after A-17 is answered and recorded (E-71).
+- **Not verified:** the clock's iPad, Safari, the real Supabase, a real outage; legal standing (A-17).
+- **Known limits** (`docs/ACTIVACION-MARCAS-GUARDADAS.md` §7): no PIN at punch time (Wi-Fi off is enough); a careless
+  «OK» confirms a fake clock-in (both still wait for review); an open shift whose clock-out is a kept punch blocks the
+  period until reviewed or closed by hand (named in Planilla); a tablet clock set back and restored is not detected;
+  clearing site data loses the journal; owner self-review is not detected.
+- **Dependencies:** A-17 updated (the accountant's six questions, built answers); new E-71 (apply after 0045, publish,
+  switch on only after A-17).
+- **Tests:** SQL 600 (230: D1–D10 and the reviews' guarantees), 605 (30), `concurrency-marcas.sh` (18); browser 470 (11).
+- **Verified (integrated tree, 2026-12-09):** the same two full runs as D-078: the second passes everything except
+  `320_home_reviews` R2 and R3 (unreachable review sites, as on the base): SQL 600 (230), 605 (30),
+  `concurrency-marcas` (18), the chained reversal tests; the rehearsal 0000–0046; browser 470 (11) and the chained
+  300. With the headless shell (Chrome for Testing 158.0.8127.88), one at a time: 470 (11), 450 (7), 300 (7) and the
+  other specs listed in D-078 pass.
+- **Rollback:** normally the switch to «Apagado», always allowed (kept punches can then only be rejected; hours by hand).
+  Fully, after a backup: `reversion-0046.sql` turns the switch off with an audit line and drops 16 functions; tables,
+  records, the setting and the confirmation stay; re-applying 0046 starts off.
+- **Branch and commits:** `wip/v6-marcas`: 1f32229, bd7790e; merged into `wip/integracion` as e490626; renumbered in
+  48781d3; the rehearsal's setting 7566f9c; filed in the commit after it
+- **Not done, on purpose:** nothing published, tagged, pushed or switched on; no migration applied outside local test
+  databases; no production request; no business record touched; `clock_punch` and the payroll functions unchanged.

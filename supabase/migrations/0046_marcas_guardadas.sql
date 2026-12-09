@@ -2,7 +2,7 @@
 -- Canopy OS · migración 0046 · Marcas guardadas en la tableta (versión 6 del plan del corte de noviembre; sale APAGADA)
 -- Pegar TODO en Supabase → SQL Editor → New query → Run. Requiere: 0045. Una sola transacción.
 --
--- Qué hace (docs/ACTIVACION-MARCAS-GUARDADAS.md)
+-- Qué hace (D-079, docs/ACTIVACION-MARCAS-GUARDADAS.md)
 --   * Un interruptor «Marcas guardadas en la tableta» (`clock_offline`: off, note u hours), APAGADO (también cada vez que
 --     se aplica la 0046). Solo el dueño, con el código del teléfono, lo cambia (Inicio → Ajustes del sistema), y solo lo
 --     enciende después de anotar la confirmación del contador (`clock_offline_rules`: quién, dónde está escrita y la

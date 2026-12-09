@@ -154,22 +154,25 @@ Después de registrar:
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
 contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
-plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
-versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
-(`tests/tools/release-contains-live.sh`).
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
+e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
+apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
+de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes, sola, por el camino c).
 
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
 2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`:
-   - `migrations_missing` = `[41, 42, 43, 44]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras
+   - `migrations_missing` = `[41, 42, 43, 44, 45, 46]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras
      versiones del plan. Pueden ir en la misma ventana, después de la 0041, solo si la versión 2 ya está publicada y su
      botón presionado (E-64, camino a). Si no, la 0041 va sola y la 0042 y la 0043 juntas en una ventana posterior
      (camino c). La 0044 (avisos) **nunca va en esta ventana**: es el paso 6 del orden, después de la 0043 y de su
-     propio «Respaldo inmediato» en verde.
-   - `migrations_missing` = `[39, 40, 41, 42, 43, 44]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
+     propio «Respaldo inmediato» en verde; la 0045 y la 0046 son los pasos 7 y 8.
+   - `migrations_missing` = `[39, 40, 41, 42, 43, 44, 45, 46]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
      antes.
@@ -187,8 +190,8 @@ Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes
 
 1. Supabase → SQL Editor → New query. Pegue **todo** `supabase/migrations/0041_ventas_papel.sql` → Run. Debe decir
    *Success*. Si dice «ya estaba aplicada», no pasó nada. Cualquier otro error: no se aplicó nada; copie el mensaje.
-2. `release-check.sql`: `migrations_missing` = `[42, 43, 44]` (o `[44]` si en la misma ventana aplicó también la 0042
-   y la 0043), `functions_missing` = `[]`, `anon_can_run` igual
+2. `release-check.sql`: `migrations_missing` = `[42, 43, 44, 45, 46]` (o `[44, 45, 46]` si en la misma ventana aplicó
+   también la 0042 y la 0043), `functions_missing` = las siete de la 0046 (`reloj_…`, versión 6, que va después), `anon_can_run` igual
    que antes, `tables_without_rls` vacío.
 3. `production-snapshot.sql`: `0041` = 14 funciones; `functions_total` + 14; `functions_changed` y `functions_unknown`
    vacíos; tres tablas nuevas (`paper_sales_switch`, `paper_notes`, `paper_note_stock_skips`); `data_fingerprint` de las
@@ -277,9 +280,9 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
 3. Solo por una falla de una función, y después de 1 y 2: `supabase/tools/reversion-0041.sql` en el SQL Editor. Quita
    las 13 funciones y el disparador de la 0041 y deja el interruptor **apagado** (si seguía encendido, con una línea en la
    bitácora): si la 0041 se aplica otra vez, empieza apagada y hay que encenderla de nuevo con la aprobación del contador.
-   **No borra nada** (las notas, sus ventas, sus movimientos y sus ajustes quedan). Si la 0042, la 0043 o la 0044 ya
-   están aplicadas, se niega sin cambiar nada: sus reversiones van antes, de la más nueva a la más vieja (pregunte
-   primero). Después `release-check.sql` dice `migrations_missing` = `[41, 42, 43, 44]`.
+   **No borra nada** (las notas, sus ventas, sus movimientos y sus ajustes quedan). Si una migración posterior (de la 0042
+   a la 0046) ya está aplicada, se niega sin cambiar nada: sus reversiones van antes, de la más nueva a la más vieja
+   (pregunte primero). Después `release-check.sql` dice `migrations_missing` = `[41, 42, 43, 44, 45, 46]`.
 4. Una nota mal registrada **no** se corrige con la reversión: se anula en la página mientras esté encendida, o con una
    devolución de hoy si ya se apagó (lo decide el contador).
 

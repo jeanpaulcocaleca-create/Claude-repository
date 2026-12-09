@@ -15,7 +15,7 @@
 --   El trabajo «Lectura de consumo» del repositorio privado quedará en rojo cada 6 horas hasta que se desactive
 --   (docs/ACTIVACION-AVISOS.md, «Cómo deshacer»).
 -- Se niega si la 0044 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [44].
+-- Después: release-check.sql dice migrations_missing = [44, 45, 46] (la 0046 y la 0045 se revierten antes).
 -- =====================================================================================================
 do $$
 begin

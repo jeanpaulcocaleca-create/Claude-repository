@@ -1,10 +1,10 @@
-# Marcas guardadas en la tableta · versión 6 (migración 0046) · sale APAGADA
+# Marcas guardadas en la tableta · versión 6 (D-079, migración 0046) · sale APAGADA
 
 Para el dueño y el contador. Miércoles 9 de diciembre de 2026.
 
 **Estado: construida y probada en copias locales. Nada aplicado, nada publicado, nada encendido.** Aplicar la migración,
 publicar las páginas y encender el interruptor son permisos suyos (docs/PUBLICAR.md, docs/MIGRACIONES.md). Encenderlo
-necesita además la respuesta del contador a la pregunta A-17 (sección 3). Lo que dice esta guía se comprobó con pruebas
+necesita además la respuesta del contador a la pregunta A-17 (sección 3). Los pasos suyos están en E-71. Lo que dice esta guía se comprobó con pruebas
 automáticas en un navegador de computadora (Chromium) contra una copia local de la base; **no se probó en el iPad del
 reloj, en Safari, con el Supabase real ni durante un corte real**.
 
@@ -116,6 +116,21 @@ La validez laboral de estas marcas **no está establecida**: no se encontró una
 Código de Trabajo pone en el patrono la prueba de la jornada. Por eso sale apagado.
 
 ## 4. Cómo encenderlo
+
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
+contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
+5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
+e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
+apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
+de nombrarlo (`tests/tools/release-contains-live.sh`).
+
+Esta guía es el paso 8: la 0046 después de la 0045, la publicación, y encenderlo solo con la respuesta del
+contador (A-17).
 
 Antes, una sola vez:
 
@@ -257,5 +272,8 @@ En copias locales de la base, con datos de prueba (nunca producción):
   suya?» (cancelar, «No es mía», «OK»); la lista del encargado apagada (solo rechazar) y un turno de más de 12 horas con
   aviso; la revisión del encargado, una selección no aprobable que no se envía y el rechazo en bloque; la base
   revertida; la planilla sin las marcas sin revisar y con el turno abierto nombrado.
+- El ensayo de migraciones (`tests/rehearsal/`, dentro de `tests/run.sh`), corrido por primera vez con la 0046 en la
+  integración: `tests/rehearsal/compare.py` declara `clock_offline` en «off», el valor con que sale, y el ensayo falla
+  si una migración lo creara encendido.
 
 No se probó: el iPad del reloj, Safari, el Supabase real, un corte real, ni cómo lo entiende el personal.

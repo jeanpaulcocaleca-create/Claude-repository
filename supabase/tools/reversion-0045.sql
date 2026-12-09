@@ -15,7 +15,7 @@
 -- Qué NO hace: no borra ni cambia ningún pedido, línea, pago ni ajuste. El ajuste consultas_quieto (su definición y, si
 --   el dueño lo tocó, su valor) queda como está: sin las funciones no lo lee nadie.
 -- Se niega si la 0045 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [45].
+-- Después: release-check.sql dice migrations_missing = [45, 46] (la 0046 se revierte antes).
 -- =====================================================================================================
 do $$
 begin

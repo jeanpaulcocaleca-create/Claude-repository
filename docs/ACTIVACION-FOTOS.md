@@ -72,11 +72,14 @@ sumo 13 MB (hoy 34,2 MB).
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
 contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
-plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
-versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
-(`tests/tools/release-contains-live.sh`).
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
+e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
+apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
+de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de la 0041 y la 0043; la versión 3
 (abajo) se publica después de la versión 2 (E-62).
@@ -141,11 +144,12 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
 - **Paso 4 (el botón):** «Deshacer la reducción» en la misma tarjeta (dueño con código). Devuelve los originales donde el
   producto todavía muestra la foto reducida; lo demás queda como está. Nada se borra.
 - **Paso 5 (la 0042):** `supabase/tools/reversion-0042.sql` en el SQL Editor: devuelve exactamente el tope y los tipos que
-  el depósito tenía antes. No hace falta volver a publicar nada. Si la 0043 o la 0044 ya están aplicadas, la reversión
-  se niega sin cambiar nada: las reversiones van de la más nueva a la más vieja. Primero la 0044, si está
+  el depósito tenía antes. No hace falta volver a publicar nada. Si una migración posterior (de la 0043 a la 0046) ya está
+  aplicada, la reversión se niega sin cambiar nada: las reversiones van de la más nueva a la más vieja. Primero la 0046
+  y la 0045, si están (`docs/ACTIVACION-MARCAS-GUARDADAS.md` §8, `docs/ACTIVACION-CONSULTAS.md` §7); luego la 0044
   (`reversion-0044.sql`, con el trabajo «Lectura de consumo» desactivado antes: `docs/ACTIVACION-AVISOS.md`, «Cómo
   deshacer»); luego `reversion-0043.sql`, que quita la guardia del chat (condición 2 para volver al plan gratuito:
-  pregunte antes); al final la 0042. Después, `release-check.sql` dice `migrations_missing` = `[42, 43, 44]`.
+  pregunte antes); al final la 0042. Después, `release-check.sql` dice `migrations_missing` = `[42, 43, 44, 45, 46]`.
 
 ---
 

@@ -103,11 +103,14 @@ Qué **no** cambia para el personal: nada. Cajas, cocina, reloj, menú QR y cont
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
 contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
-plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
-versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
-(`tests/tools/release-contains-live.sh`).
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
+e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
+apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
+de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 4 (su paso 1, el vigía) y el paso 6 (sus pasos 2 a 6). El paso 1 no depende de nada: puede ir hoy
 mismo. El paso 2 (la 0044) necesita la 0043 aplicada (sin ella se niega sin cambiar nada; la 0043 va con la 0041 y la
@@ -129,7 +132,8 @@ llegar a las dos personas). Anote la fecha en «Registro» al final.
    Si usa el «Ensayo en pruebas» (paso 2 de `docs/MIGRACIONES.md`): suba antes a `canopy-respaldos` el
    `anonimizar.sql` de esta versión (`ops/backup/repositorio-respaldos/anonimizar.sql`: conoce las columnas nuevas de
    las lecturas y la nota de la calibración); con el de antes, el ensayo se detiene sin copiar nada.
-3. Después, solo lectura: `supabase/tools/release-check.sql` → `migrations_missing` = `[]`; y
+3. Después, solo lectura: `supabase/tools/release-check.sql` → `migrations_missing` = `[45, 46]` (la 0045 y la 0046 van
+   después: pasos 7 y 8 del orden) y `functions_missing` = las siete de la 0046 (`reloj_…`); y
    `supabase/tools/production-snapshot.sql` → `0044` = 9 en `functions_by_version`, `functions_changed` y
    `functions_unknown` vacíos.
 4. Inicio no cambia todavía: la tarjeta en dos partes y la de consumo llegan con la publicación (paso 5). Las páginas
@@ -279,7 +283,7 @@ plan.
 | 4 Trabajo de consumo | `canopy-respaldos` → Actions → Lectura de consumo → «…» → **Disable workflow** (o borrar `consumo.yml`) | Las lecturas anotadas quedan; la tarjeta dirá «atrasada» |
 | 3 Cuenta | Desactive antes el trabajo (paso 4); luego SQL Editor → `supabase/tools/consumo-cuenta-quitar.sql`; borre el secreto `CONSUMO_DB_URL` | — |
 | 5 Publicación | Vuelva a publicar la versión anterior (`docs/PUBLICAR.md`) | La 0044 no estorba a las páginas viejas |
-| 2 Migración 0044 | Desactive antes el trabajo (paso 4). SQL Editor → `supabase/tools/reversion-0044.sql` (quita las nueve funciones; las tablas y sus filas quedan). Después `release-check.sql` → `migrations_missing` = `[44]`. **No hace falta volver a publicar:** Inicio vuelve a la tarjeta de antes y oculta la de consumo; las TV preguntan una vez, ven que la función no está y leen como antes (vuelven a preguntar cada hora) | Las lecturas y calibraciones (se reusan si se vuelve a aplicar) |
+| 2 Migración 0044 | Desactive antes el trabajo (paso 4). SQL Editor → `supabase/tools/reversion-0044.sql` (quita las nueve funciones; las tablas y sus filas quedan). Si la 0045 o la 0046 ya están aplicadas, se niega sin cambiar nada: antes la 0046 y luego la 0045 (`docs/ACTIVACION-MARCAS-GUARDADAS.md` §8, `docs/ACTIVACION-CONSULTAS.md` §7). Después `release-check.sql` → `migrations_missing` = `[44, 45, 46]`. **No hace falta volver a publicar:** Inicio vuelve a la tarjeta de antes y oculta la de consumo; las TV preguntan una vez, ven que la función no está y leen como antes (vuelven a preguntar cada hora) | Las lecturas y calibraciones (se reusan si se vuelve a aplicar) |
 | 6 Calibración | `consumo-calibrar.sql` con `volver_a_la_anterior := true` | Todas las calibraciones anteriores |
 
 ---

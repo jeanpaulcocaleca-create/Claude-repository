@@ -1,4 +1,4 @@
-# Menos consultas en cajas y cocina · versión 5 (D-0XX) · cómo activarla
+# Menos consultas en cajas y cocina · versión 5 (D-078) · cómo activarla
 
 Para el dueño. Miércoles 9 de diciembre de 2026.
 
@@ -167,6 +167,20 @@ mirar más lento también con el café abierto (más demora para la cocina), o q
 
 ## 4. El orden
 
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
+contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
+5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
+e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
+apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
+de nombrarlo (`tests/tools/release-contains-live.sh`).
+
+Esta guía es el paso 7: la 0045 después de la 0044, y después la publicación.
+
 1. **Fuera del horario de atención.** En Inicio, «Respaldo inmediato», y espere el verde.
 2. **Aplicar la 0045.** Supabase → SQL Editor → New query → pegue **todo**
    `supabase/migrations/0045_menos_consultas.sql` → **Run**. Debe decir *Success*. Es una sola transacción: si sale un
@@ -174,8 +188,9 @@ mirar más lento también con el café abierto (más demora para la cocina), o q
    Espera a lo sumo 8 s para crear el índice; si la tabla de pedidos está ocupada, se detiene entera sin cambiar nada
    y se vuelve a intentar.
 3. **Comprobar** (solo lectura):
-   - `supabase/tools/release-check.sql`: `migrations_missing` = `[]`.
-   - `supabase/tools/production-snapshot.sql`, comparado con el que guardó antes: `0045` = 2 en
+   - `supabase/tools/release-check.sql`: `migrations_missing` = `[46]` (la 0046, versión 6, va después: paso 8 del
+     orden) y `functions_missing` = las siete de la 0046 (`reloj_…`); con la 0046 ya aplicada, las dos vacías.
+   - `supabase/tools/production-snapshot.sql`, comparado con el que guardó antes: `0045` = 4 en
      `functions_by_version` (`caja_en_vivo`, `cocina_en_vivo`, `consultas_horario`, `consultas_horario_cafe`),
      `functions_total` cuatro más, `functions_changed` y
      `functions_unknown` vacíos, `orders_en_vivo_idx` en `indexes` → `orders`, `data_fingerprint` igual.
@@ -228,7 +243,8 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
 - **Base de datos:** SQL Editor → pegue **todo** `supabase/tools/reversion-0045.sql` → Run. Debe decir `listo: la 0045
   se quitó; las cajas y la cocina vuelven a la lectura y al ritmo de hoy, ningún pedido cambió`. Quita las cuatro
   funciones y el índice; no cambia ningún pedido; el ajuste queda (no hace nada sin las páginas nuevas). Se niega si hay una migración
-  posterior aplicada, y si la 0045 no está aplicada. Después, `release-check.sql` dice `migrations_missing` = `[45]`.
+  posterior aplicada (la 0046 de la versión 6: revierta esa antes, `docs/ACTIVACION-MARCAS-GUARDADAS.md` §8), y si la
+  0045 no está aplicada. Después, `release-check.sql` dice `migrations_missing` = `[45, 46]`.
   Las cajas y la cocina abiertas lo notan en su mirada siguiente (a lo sumo 60 s después, si estaban en el ritmo lento)
   y desde ahí leen como hoy y miran cada 5 y 4 s como hoy, también con la pestaña escondida, de noche o con el ajuste
   encendido; sin mensaje y sin recargar (prueba 460, números 2 y 8).
@@ -240,41 +256,40 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
 
 ## 8. Lo que usted decide
 
-1. Cuándo aplicar la 0045 y cuándo publicar (después de la versión 4).
+1. Cuándo aplicar la 0045 y cuándo publicar (después de la versión 4; paso 7 del orden, E-69).
 2. Después de leer «Logs Ingest» una semana después (E-50): si enciende el ajuste «café quieto», o si hace falta mirar
-   más lento también con el café abierto (E-53, punto 8).
+   más lento también con el café abierto (E-53, punto 8; E-70).
 3. Si 30 s es aceptable para el sonido de una caja con la pestaña escondida.
 4. Si el horario (6:00 a 19:00 y la ventana de pedidos de habitación del Gestor, con media hora de margen) es el
    correcto, y si las cajas y la cocina quedan encendidas de noche.
 
-## 9. Para quien integra (versiones 4 y 5)
+## 9. La integración (versiones 4, 5 y 6; 9 de diciembre)
 
-- La 0045 dice `Requiere: 0044`, y `canopy.migration_begin(45, …)` se niega si la última migración anotada no es la 44
-  (`select max(version) from canopy.migrations` debe ser 44). La 0045 no usa ningún objeto de la 0044: sobre la 0043 se
-  aplicaría igual, salvo por ese control de orden. En esta rama la 0044 (versión 4, rama `wip/v4-avisos`) no existe: las
-  bases de prueba anotan una fila de relleno 44 (`tests/db/hueco-0044.sql`; `tests/build-db.sh` y
-  `tests/tools/snapshot-known.sh` la usan solo cuando falta el archivo de la migración anterior, sin crear nada de la
-  0044), y las pruebas encadenadas la quitan después de revertir la 0045 (`tests/db/hueco-0044-quitar.sql`).
-- **Si la versión 4 se junta primero (lo previsto):**
-  1. borrar `tests/db/hueco-0044.sql` y `tests/db/hueco-0044-quitar.sql` (el gancho de `tests/build-db.sh` y
-     `tests/tools/snapshot-known.sh` es general y queda: con el archivo de la 0044 presente no hace nada);
-  2. en las pruebas encadenadas (`tests/sql/` 340, 360, 370, 400, 420, 450, 470, 480, 500, 520, 525, 545, 560, 565 y
-     575, y `tests/e2e/specs/300_recipes.spec.js`), cambiar cada `\ir ../db/hueco-0044-quitar.sql` por
-     `\ir ../../supabase/tools/reversion-0044.sql`, que queda justo después de `reversion-0045.sql` (en 300, la entrada
-     `'../../tests/db/hueco-0044-quitar.sql'` por `'reversion-0044.sql'`); la 575 pide `[43, 44, 45]`, que sigue valiendo;
-  3. `supabase/tools/release-check.sql`: `generate_series(0, 45)` queda; agregar a su lista de funciones necesarias las
-     que la versión 4 agregue (la 0045 no agrega ninguna: las páginas funcionan sin ella);
-     `supabase/tools/production-snapshot.sql`: regenerarlo con las dos aplicadas (`tests/tools/snapshot-known.sh`);
-  4. `docs/MIGRACIONES.md`: la fila de la 0044 antes de la de la 0045; `tests/pantallas/no-tocar.sh`: las listas de las
-     dos versiones; `website/lang.js` y `website/home.html`: las dos agregan textos y etiquetas de ajustes, cerca uno del
-     otro (conflicto de texto, no de fondo); las listas de faltantes de las pruebas encadenadas ya incluyen la 44.
-- **Si la versión 5 se publicara antes que la 4:** renumerar esta migración a 0044 (archivo, `migration_begin(44, …)`,
-  `migration_end(44)`, la reversión y sus mensajes, las pruebas 590/595 y las listas `[..45]`) y la de la versión 4 a
-  0045. No recomendado: el plan pone la versión 4 primero.
+- La 0045 dice `Requiere: 0044`, y `canopy.migration_begin(45, …)` se niega si la última migración anotada no es la 44.
+  La 0045 no usa ningún objeto de la 0044: el control es solo de orden. La 0046 (versión 6) dice `Requiere: 0045` y
+  `canopy.migration_begin(46, …)` se niega sin ella: el orden es 0044 → 0045 → 0046.
+- Se construyó cuando la 0044 todavía no estaba en su rama, con una fila de relleno 44 en las bases de prueba. En la
+  rama integrada la 0044 es la real: el relleno (`tests/db/hueco-0044.sql`, `tests/db/hueco-0044-quitar.sql`) y sus
+  ganchos en `tests/build-db.sh` y `tests/tools/snapshot-known.sh` se borraron.
+- Las reversiones van de la más nueva a la más vieja (cada una se niega con una posterior aplicada): las pruebas
+  encadenadas (`tests/sql/` 340 … 575, la 583 y la 585 de la versión 4, y `tests/e2e/specs/300_recipes.spec.js` y
+  `450_avisos_inicio.spec.js`) revierten la 0046, la 0045 y la 0044 antes que las suyas; la 595 revierte antes la
+  0046, y la 460 también (`revert0045()`).
+- `supabase/tools/release-check.sql` llega a la 46; la 0045 no agrega funciones a su lista (las páginas funcionan sin
+  ella). `supabase/tools/production-snapshot.sql` se regeneró con las tres aplicadas (`tests/tools/snapshot-known.sh`:
+  `0045` = 4, `0044` = 9, `0046` = 17). La 0045 no agrega tablas ni columnas: `anonimizar.sql` no cambia por ella.
+- El ensayo de migraciones (`tests/rehearsal/`, dentro de `tests/run.sh`) no se había corrido con la 0045. En su
+  primera corrida se negó a aceptar `consultas_quieto` (y el `clock_offline` de la versión 6) porque no tenían un valor
+  seguro declarado. Ahora `tests/rehearsal/compare.py` declara los dos en «off», el valor con que salen: el ensayo
+  sigue fallando si una migración los creara encendidos.
+- La prueba 460, número 11, compara con las páginas de `aa9837f` (servidas en `/antes/`). En una copia sin ese commit
+  (GitHub copia uno solo) lo trae por su número, como `tests/pantallas/no-tocar.sh` trae la versión publicada; si no
+  puede, dice «11 NOT RUN (counted as passed, nothing compared)» y no compara nada.
 - Las pruebas de esta versión: `tests/sql/590_consultas.test.sql`, `tests/sql/595_reversion_0045.test.sql`,
   `tests/sql/concurrency-consultas.sh` (en `tests/run-sql.sh`), `tests/e2e/specs/460_consultas.spec.js`. La 460 usa la
   demora y el registro de consultas de `tests/e2e/gateway.js` (`setDelay`, `requests()`).
 - El ritmo vive al final de `website/login.js` (`HG_CONSULTAS`), no en un archivo nuevo: el arranque sin conexión de la
-  versión 1 (`sw.js`, prueba 432) guarda una lista fija de archivos. Si una página no lo encuentra (una copia vieja de
-  `login.js`), mira con el reloj de hoy. El ritmo solo se hace lento con una respuesta de la función (`respuesta()`):
-  la reversión de la 0045 devuelve el ritmo de hoy sin publicar.
+  versión 1 (`sw.js`, prueba 432) guarda una lista fija de archivos, y `login.js` ya está en ella; `sw.js` nunca guarda
+  una respuesta de la API, tampoco las de `caja_en_vivo` y `cocina_en_vivo`. Si una página no encuentra el ritmo (una
+  copia vieja de `login.js`), mira con el reloj de hoy. El ritmo solo se hace lento con una respuesta de la función
+  (`respuesta()`): la reversión de la 0045 devuelve el ritmo de hoy sin publicar.

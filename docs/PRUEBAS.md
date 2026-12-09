@@ -525,7 +525,7 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
   - Deja el interruptor apagado, con su última aprobación y una línea en la bitácora.
   - Quita exactamente 13 funciones y el disparador del inventario.
   - No cambia ningún registro del negocio (las notas, sus ventas, el inventario), y las tablas siguen protegidas.
-  - Con la 0041 revertida (la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44]` y las seis funciones de las páginas; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
+  - Con la 0041 revertida (la 0046, la 0045, la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44, 45, 46]`, las seis funciones de las páginas y las siete de la 0046; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
   - La 0041 se aplica otra vez igual: empieza apagada y no registra hasta encenderla, y sigue sabiendo la nota registrada.
 - `tests/sql/550_ventas_papel_herramienta.test.sql` (41): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, y dos ventas de Caja con un número de nota en «Nombre o mesa». Comprueba:
   - una fila con una celda de JSON válido y sus seis partes en orden;
@@ -674,7 +674,7 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
 **`tests/sql/575_reversion_0043.test.sql`** (19):
 - La reversión se niega con una migración posterior o con la 0043 ya quitada.
 - Quita exactamente la función, el disparador y el índice, sin tocar filas.
-- La 0028 sigue; `migrations_missing` = `[43, 44]` (la 0044 se revierte antes).
+- La 0028 sigue; `migrations_missing` = `[43, 44, 45, 46]` (la 0046, la 0045 y la 0044 se revierten antes).
 - La 0043 se aplica otra vez igual, dos veces.
 
 **`tests/e2e/specs/446_chat_guardia.spec.js`** (3; antes 445, número que usa otra versión), con el código del chat de la portada publicada:
@@ -796,6 +796,8 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
   - Quitarla no deja nada.
   - Corre con el candado de la cuenta del servidor compartido (`-- cluster-lock`).
 - **`tests/sql/585_reversion_0044.test.sql` (16):** la reversión y la vuelta a aplicar; después `migrations_missing` = `[44]`.
+  Desde la integración de las versiones 5 y 6 revierte antes la 0046 y la 0045: `[44, 45, 46]` y las siete funciones de
+  la 0046.
 - **`tests/sql/440_pantallas.test.sql` (181):** acepta el `search_path` más seguro de `pantalla_sello`.
 - **`tests/ops/test-vigia.js` (81):** el vigía, con dobles de Google.
   - Instalar y desinstalar.
@@ -864,6 +866,154 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
     arriba). Sola pasó 3 de 3; con la espera nueva, 3 de 3 sola y en la segunda corrida completa, que es la de arriba.
   - Además, con el navegador sin pantalla de esta máquina (Chrome for Testing 158.0.8127.88), una a la vez: 430 (18),
     440 (8), 450 (7) y 455 (9) pasan.
+
+## Pruebas automáticas de «Menos consultas en cajas y cocina» (0045, versión 5, D-078)
+
+No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local, nunca sobre producción. Entre
+paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el árbol integrado (versiones 0 a 6).
+
+- **`tests/sql/590_consultas.test.sql` (217):**
+  - Las cuatro funciones (`caja_en_vivo`, `cocina_en_vivo`, `consultas_horario`, `consultas_horario_cafe`) son de solo
+    lectura, leen con los permisos de quien llama, tienen `search_path` fijo y no se pueden ejecutar sin ingreso.
+  - Cada lista es, valor por valor, la lectura de referencia de `pos.html` y `kitchen.html` para cada ingreso. 27
+    cambios seguidos cambian el sello justo donde la pantalla lo muestra, y el ajuste viaja en las dos respuestas.
+  - «igual» pesa 90 bytes o menos y trae `abierto` y la `xmax` de su lectura.
+  - Horario, con el reloj del sistema:
+    - 05:29:59 cerrado, abre en 1 s; 05:30 abierto; 19:29:59 abierto; 19:30 cerrado, abre en 36 000 s; segundos
+      enteros hacia arriba.
+    - La ventana de habitación 07:00–21:00 abre hasta las 21:29. Una ventana temprana (04:00) abre desde las 03:30.
+    - Una ventana que pasa la medianoche nunca abre (como `_room_is_open`). Con la habitación apagada vale solo el
+      horario del café.
+    - Sin ninguna ventana: cerrado y sin hora de apertura, también para la contadora.
+- **`tests/sql/concurrency-consultas.sh` (20):** dos conexiones escriben a la vez mientras una tercera mira. Cada cambio
+  que termina cambia el sello en la mirada siguiente. La `xmax` de las miradas nunca baja, y dos lecturas a un lado y
+  otro de una venta pueden tenerla igual. Con un sello mal hecho («la hora del último pedido») fallan 10 de 16. Usa su
+  propia base (`<base de prueba>_conc590`), construida y borrada en cada corrida.
+- **`tests/sql/595_reversion_0045.test.sql` (22):** la reversión se niega con una migración posterior o sin la 0045.
+  Desde la integración revierte antes la 0046 (versión 6). Quita las cuatro funciones y el índice, no cambia ningún
+  pedido, el ajuste queda, `release-check.sql` dice `[45, 46]` y las siete funciones de la 0046, y aplicar la 0045 otra
+  vez da las mismas respuestas.
+- Las pruebas encadenadas de reversiones (340 … 575, la 583 y la 585 de la versión 4, `300_recipes.spec.js` y
+  `450_avisos_inicio.spec.js`) revierten la 0046, la 0045 y la 0044, de la más nueva a la más vieja, antes que las
+  suyas.
+- **Navegador `460_consultas` (12)**, con demora agregada a cada consulta:
+  - Consultas por hora con y sin la función: las mismas miradas que hoy y del 93 al 95 % menos bytes de cuerpo sin
+    comprimir.
+  - Pestaña escondida, café cerrado y ajuste encendido: menos miradas por hora, comprobado.
+  - Una renovación del ingreso no deshace el ritmo lento. El ajuste apagado o la 0045 revertida: cada 5 s otra vez
+    desde la mirada siguiente.
+  - Pedido de otro aparato tras un «Listo» propio; comanda cancelada, anulada o entregada en otro aparato.
+  - La función ausente o fallando (500): lectura de hoy en la misma mirada.
+  - Mismos datos que las lecturas de las páginas; el horario del sistema igual al publicado.
+  - La 0045 revertida con las pantallas lentas (la 0046 antes): vuelven a 5 s y 4 s sin recargar.
+  - La ventana de pedidos de habitación cuenta como abierta; cerrado, nunca espera más allá de la apertura.
+  - Respuestas que llegan en otro orden: la leída después se muestra, la leída antes se descarta.
+  - Comparación por pares con las páginas de hoy (`aa9837f`) en momentos al azar: diferencia mediana de 0,4 s como
+    mucho (medido: de 0 a 5 ms). En una copia del repositorio sin ese commit (GitHub copia uno solo), la prueba lo trae
+    por su número; si no puede, dice «11 NOT RUN (counted as passed, nothing compared)» y no compara nada.
+- `430_caja_continua`, `431_cocina_reloj_continuos` y `432_arranque_sin_conexion` (versión 1) pasan sin cambios.
+- **Ensayo** (`tests/rehearsal/`): corrido por primera vez con la 0045 en la integración. Se negó a aceptar
+  `consultas_quieto`, un ajuste sin valor seguro declarado; ahora `compare.py` lo declara en «off», el valor con que
+  sale, y el ensayo falla si una migración lo creara encendido.
+
+## Pruebas automáticas de las marcas guardadas en la tableta (0046, versión 6, D-079)
+
+No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local y la imitación local de Supabase
+(`tests/e2e/gateway.js`), nunca sobre producción. Entre paréntesis, las comprobaciones de la corrida completa del 9 de
+diciembre en el árbol integrado. Los números de estas pruebas cambiaron en la integración: la versión 4 ya usaba la 580,
+la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450 del navegador la 470).
+
+- **`tests/sql/600_marcas_guardadas.test.sql` (230):** la migración 0046. Una sección por garantía y una por cada
+  familia de defectos: las del prototipo (D1 aprobada sin revisión, D2 aprobada dos veces, D3 cruce con una marca del
+  sistema, D4 apagado no bloquea nada, D5 apagado no guarda nada, D6 la misma marca dos veces, D7 el tope, D8 el reloj
+  de la tableta) y las dos que encontró la revisión (D9, D10). Todo es relativo a ahora y al día de Costa Rica.
+  Comprueba:
+  - **El interruptor.** Sale apagado. Lo mueve solo el dueño con el código (el café, el contador y el dueño sin código
+    reciben `owner_only`). Encenderlo se niega hasta registrar la confirmación del contador; una confirmación sin fecha
+    lo deja funcionando como apagado; con la fecha, «hours». Apagarlo se puede siempre y queda en la bitácora.
+  - **D5, apagado.** No se guarda nada; `reloj_marcar` es `clock_punch`.
+  - **Encendido.** La marca guardada queda aparte, con la hora de la tableta, la de llegada y la diferencia; no es un
+    turno y no está en `timesheet` (D1).
+  - **D6.** Enviada otra vez responde «ya estaba», también con el mismo número y otros datos (`igual` = false).
+  - **D8 y lo que se niega.** `reloj` con una tableta 20 minutos atrasada o sin reloj; `futura` y `antigua`; no se
+    guardan una de 70 días, alguien que no es del equipo ni una sin número; el contador no envía marcas y un visitante
+    no puede enviar ni leer.
+  - **El PIN de la persona.** Un PIN equivocado no confirma; cada uno confirma solo las suyas; «no es mía» queda anotada.
+  - **D1, una aprobación, D2, D3.** Sin PIN de encargado, las propias de un encargado, lo no confirmado o con alerta no
+    se aprueba; la pareja aprobada crea un turno una sola vez; aprobar otra vez responde «revisada»; una marca sobre un
+    turno del sistema queda `traslape` o `duplicada`.
+  - **D4.** Las pendientes nunca impiden aprobar el período. Apagado, aprobar se niega («apagado»).
+  - **Modo nota.** Aprobada queda como nota.
+  - **El reloj pregunta.** Después de una entrada guardada sin confirmar, la marca con PIN responde «por_confirmar» y no
+    registra nada. Con «es mía», la salida queda guardada con ella y confirmada.
+  - **Lecturas e inmutables.** Lo que lee cada uno; las marcas y sus revisiones no se cambian ni se borran.
+  - **D9.** Una marca con alerta en medio de una secuencia corta la pareja y nunca se salta. Aprobar en bloque aprueba
+    solo lo que cada una hacía antes de aprobar: 'aprobada traslape traslape marcada marcada sin_pareja', 4.00 h y no
+    22.50 h.
+  - **D10.** Una marca guardada no retiene las marcas con PIN: una salida guardada vieja deja marcas normales; un turno
+    abierto con su salida guardada da un turno nuevo, y el viejo se cierra al aprobar; una entrada falsa se pregunta y,
+    con «no es mía», la marca es normal; a lo sumo una marca con PIN queda guardada; en «nota», lo marcado con PIN suma
+    horas.
+  - **D7 con PIN.** El tope nunca toca las marcas con PIN; la 13.ª de la tableta, sí.
+  - **Turno abierto con su salida guardada.** La planilla lo nombra y el período no se aprueba hasta cerrarlo; con
+    «horas», aprobar la salida lo cierra; con «nota», queda como nota y se cierra a mano; apagado, aprobar se niega.
+  - **Alertas y avisos.** «persona no activa» nunca se aprueba; una pareja de 13 horas se aprueba con el aviso
+    «mas_de_12h».
+- **`tests/sql/concurrency-marcas.sh` (18):** con dos conexiones a la vez, en una base propia construida y borrada en
+  cada corrida: la misma marca subida por dos pestañas (una fila); dos confirmaciones a la vez; una aprobación del
+  encargado y otra del dueño (un turno y un «revisada»); aprobar y rechazar a la vez (sin bloqueo mutuo). Y la
+  migración: aplicada dos veces se niega con «La migración 46 (marcas_guardadas) ya estaba aplicada: no se cambió
+  nada.»; sobre una base cuya última migración es la 0044 (la 0045 revertida) se niega con «Falta aplicar antes la
+  migración 45. Esta es la 46; la última aplicada es 44. No se cambió nada.» sin cambiar nada (desde la integración: el
+  inicio de la 0046 es `canopy.migration_begin(46, …)`, que pide la 0045).
+- **`tests/sql/605_reversion_0046.test.sql` (30):** `reversion-0046.sql`, con marcas confirmadas, aprobadas y
+  rechazadas. Se niega con una migración posterior. Quita exactamente 16 funciones; solo cambian `audit_log` y
+  `settings` (el interruptor apagado con su línea); las marcas y revisiones siguen ahí, inmutables, con el ajuste y la
+  confirmación. `release-check.sql` da `[46]` y las siete funciones de las páginas. La 0046 se aplica otra vez idéntica;
+  con la versión revertida, el dueño pone «hours», y al volver a aplicar la 0046 el interruptor queda apagado con la
+  línea «clock_offline: hours → off (al aplicar la 0046)».
+- **Navegador `470_marcas_guardadas` (11):**
+  - **Inicio.** La fecha se pide solo para `clock_offline_rules`; sin fecha no se registra.
+  - **Apagado** (también «hours» sin confirmación): el reloj es la versión 1 y la tableta no guarda nada.
+  - **Encendido, con 402:** guardada en las dos copias, sigue después de recargar y sube sola.
+  - **Subida repetida** («ya estaba»).
+  - **Confirmación con PIN.** Nada viene marcado («Marque al menos una.»); «No es mía»; un PIN equivocado no anota
+    nada. Después de una entrada confirmada, la salida con PIN queda guardada.
+  - **Respuesta perdida de una marca con PIN.** La copia de la tableta lleva el mismo número y otra marca a los segundos
+    es la misma: una sola salida, confirmada una vez.
+  - **El reloj pregunta «¿Es suya?».** Cancelar no anota nada; «No es mía» da una entrada normal; «OK» guarda la salida.
+  - **La bitácora apagada.** Sin «Aprobar» y sin «Aprobar las seleccionadas»; rechazar, sí. Encendida, un turno de 13
+    horas se aprueba con el aviso «más de 12 horas: verifíquelo con la persona».
+  - **Revisión del encargado.** Una selección que no se puede aprobar no se envía; se aprueba una pareja y el resto se
+    rechaza en bloque.
+  - **Revertida.** Las páginas son la versión 1.
+  - **Contabilidad › Planilla.** Muestra las aprobadas y las pendientes y nombra el turno abierto con su salida
+    guardada. Aprobar el período se niega hasta cerrarlo a mano; después se aprueba («Ana 8.00, Marta 8.00»).
+- Ajustadas por la 0046: las pruebas de reversión encadenadas, `300_recipes`, `release-check.sql` (de la 0 a la 46, con
+  las siete funciones de las páginas), `anonimizar.sql` (las marcas son datos del personal: nombres «Persona», aparato
+  «Aparato N», motivos como texto libre, el ingreso vacío) y `production-snapshot.sql` (regenerado con la 0044, la 0045
+  y la 0046 aplicadas: `0046` = 17).
+- **Ensayo** (`tests/rehearsal/`): corrido por primera vez con la 0046 en la integración; `compare.py` declara
+  `clock_offline` en «off», el valor con que sale, y el ensayo falla si una migración lo creara encendido.
+
+- **Corrida completa** (`tests/run.sh`, 9 de diciembre, en el árbol integrado de las versiones 0 a 6, con Chromium
+  completo):
+  - lint, pasa;
+  - pruebas SQL: 87 archivos, todos pasan (590 217, 595 22, `concurrency-consultas` 20; 600 230, 605 30,
+    `concurrency-marcas` 18);
+  - respaldo en dos partes, pasa; vigía 81 y lectura de consumo 230, pasan;
+  - ensayo de migraciones 0000–0046, pasa; páginas en vivo 14 y 14, páginas del café vacío 2;
+  - navegador: 494 pasan y 2 fallan, `320_home_reviews` R2 y R3, las mismas de la versión 4 (las páginas de reseñas,
+    que desde esta máquina no se alcanzan: la pestaña nueva queda con la dirección vacía; las versiones 5 y 6 no tocan
+    esos archivos);
+  - «no tocar», pasa.
+  - Una primera corrida completa falló además en el ensayo: `consultas_quieto` y `clock_offline` no tenían valor seguro
+    declarado (arriba). Con los dos declarados en «off», el ensayo pasó solo y en la segunda corrida completa, que es la
+    de arriba.
+  - Además, con el navegador sin pantalla de esta máquina (Chrome for Testing 158.0.8127.88), una a la vez: 460 (12),
+    470 (11), 430 (18), 431 (8), 432 (8), 450 (7), 455 (9), 010 (3), 020 (4), 070 (10), 100 (6), 280 (1) y 300 (7)
+    pasan. En esta copia, que tiene la historia, la prueba 11 de la 460 comparó con `aa9837f` sin tener que traerlo.
+  - Después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

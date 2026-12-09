@@ -10,11 +10,14 @@ botón necesita antes la parte A instalada y en verde (E-61). Si quiere la guard
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
 contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
-plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
-versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
-(`tests/tools/release-contains-live.sh`).
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada; opcional
+e inofensiva: sin ella las páginas leen como hoy, pero la 0046 la necesita) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que
+apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
+volver al plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
+de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 3 (parte A) y, dentro del paso 5, la 0043 (parte B).
 
@@ -215,8 +218,8 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
 
 ### B.3 Comprobar
 
-1. `supabase/tools/release-check.sql` (solo lectura): `migrations_missing` = `[44]` (la 0044, versión 4, va después: paso
-   6 del orden). Otro valor: deténgase y copie el resultado en el chat.
+1. `supabase/tools/release-check.sql` (solo lectura): `migrations_missing` = `[44, 45, 46]` (la 0044, la 0045 y la 0046
+   van después: pasos 6, 7 y 8 del orden). Otro valor: deténgase y copie el resultado en el chat.
 2. Solo lectura:
    `select tgname from pg_trigger where tgrelid = 'public.chat_questions'::regclass and not tgisinternal order by 1;`
    Debe mostrar `chat_questions_guard` y `chat_questions_guard_total`.
@@ -238,8 +241,9 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
 
 SQL Editor → pegue **todo** `supabase/tools/reversion-0043.sql` → Run. Debe decir `listo: la 0043 se quitó; …`. Quita
 la guardia, su función y su índice; no borra ni cambia ninguna pregunta; la guardia de la 0028 queda. Después,
-`release-check.sql` dice `migrations_missing` = `[43, 44]`. Si la 0044 ya está aplicada, se niega sin cambiar nada:
-revierta antes la 0044 (`reversion-0044.sql`, con el trabajo «Lectura de consumo» desactivado antes;
+`release-check.sql` dice `migrations_missing` = `[43, 44, 45, 46]`. Si una migración posterior (de la 0044 a la 0046)
+ya está aplicada, se niega sin cambiar nada: revierta antes, de la más nueva a la más vieja, la 0046, la 0045
+(`docs/ACTIVACION-MARCAS-GUARDADAS.md` §8, `docs/ACTIVACION-CONSULTAS.md` §7) y la 0044 (`reversion-0044.sql`, con el trabajo «Lectura de consumo» desactivado antes;
 `docs/ACTIVACION-AVISOS.md`, «Cómo deshacer»). No hace falta publicar nada.
 
 ---
