@@ -62,6 +62,8 @@ declare
                        'public.supplier_advances.void_reason',
                        -- 0041: where the accountant's approval of the paper sales is written
                        'public.paper_sales_switch.reference',
+                       -- 0044: the owner's note on a calibration of the usage reading
+                       'canopy.consumo_calibracion.nota',
                        'acct.entries.memo', 'acct.lines.memo'];
   -- emptied (nullable): a bank account's last digits, the e-invoice receiver and Hacienda's answer about it
   cleared text[] := array['public.bank_accounts.last4', 'public.e_documents.receiver', 'public.e_documents.response',
@@ -94,6 +96,9 @@ declare
                        'canopy.setting_defs.guard', 'canopy.setting_defs.key', 'canopy.setting_defs.kind', 'public.audit_log.action',
                        -- 0042: the photo bucket's limit and file types before 0042 (a bucket id, MIME types): no person
                        'canopy.deposito_fotos_antes.id', 'canopy.deposito_fotos_antes.allowed_mime_types',
+                       -- 0044: the usage readings (sizes, request counts, estimates against the Free quotas and the summary
+                       -- the job printed): about the project, no person, no business record
+                       'canopy.consumo_lecturas.estado', 'canopy.consumo_lecturas.datos', 'canopy.consumo_lecturas.resumen',
                        'public.bank_accounts.bank', 'public.bank_accounts.currency', 'public.bank_accounts.gl_account', 'public.bank_lines.status',
                        'public.board_group_slides.item_ids', 'public.board_group_slides.kicker', 'public.board_group_slides.title',
                        'public.board_settings.mode', 'public.board_settings.rotation', 'public.board_settings.tagline', 'public.board_settings.theme',

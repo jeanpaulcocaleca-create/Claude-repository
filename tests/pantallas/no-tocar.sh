@@ -36,6 +36,12 @@ CHANGED+=(website/tv.html website/pantalla-menu.html website/pantalla-promos.htm
 NEW+=(website/fotos-lista.js)
 # The plan after the November outage, the backup in two parts and the guard on the home page's question log: migration 0043
 NEW+=(supabase/migrations/0043_chat_preguntas_guardia.sql)
+# Version 4 «Avisos y respaldo a la vista» (docs/ACTIVACION-AVISOS.md): migration 0044 (the usage reading and its record,
+# the home page's warnings, the TVs' «¿cambió algo?» stamp); the home page shows the backup in two parts and the usage
+# card; both TV pages and the old TV board ask the stamp before downloading (home.html, lang.js, tv.html and both TV pages
+# are already on the lists above)
+NEW+=(supabase/migrations/0044_avisos_consumo.sql)
+CHANGED+=(website/home.html)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 
