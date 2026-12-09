@@ -19,22 +19,40 @@ la misma base.
    sistema del café una cosa pequeña con la llave pública. Si dos veces seguidas no contesta bien, **escribe a dos
    correos** (usted y una segunda persona): **una vez por caída**, otra cuando vuelve, y uno cada semana «sigo
    vigilando». Distingue el 402 (cuota: asunto **URGENTE**) de los demás errores, de «no contestó a tiempo» y de «sin
-   respuesta». Como mucho 8 correos al día. Guía: `ops/vigia/INSTALAR.md`.
+   respuesta». Un 402 sale **siempre** (y si una caída ya avisada pasa a ser un 402, llega un URGENTE aparte); solo las
+   caídas cortas (menos de 30 minutos, sin 402) tienen tope: 3 al día y luego un correo «sube y baja». El simulacro
+   corre **al lado** del vigía real, que sigue revisando. La llave se revisa por dentro: una `service_role` o de otro
+   proyecto se rechaza. Guía: `ops/vigia/INSTALAR.md`.
 2. **Lectura de consumo cada 6 horas** (trabajo «Lectura de consumo» en su repositorio privado `canopy-respaldos`):
    entra con una cuenta que **solo puede tomar la lectura** (`canopy_consumo`) y estima, contra los cupos del **plan
    gratuito**, las fotos servidas desde la copia rápida (Cached Egress), el resto del tráfico (Egress), las consultas
    registradas (Logs Ingest), el tamaño de la base (Database Size), los archivos (Storage Size) y, si se deja leer, el
-   disco. Por cada cosa: el porcentaje y cuántos días quedan al ritmo de hoy.
+   disco. Por cada cosa: el porcentaje y cuántos días quedan. El tráfico se proyecta al **peor** de dos ritmos: el de
+   las últimas ~24 horas y el del **peor día completo de los últimos 14** (un día de mucho tráfico sigue contando dos
+   semanas; el mensaje dice cuál usó). El nivel sale del porcentaje tal como se muestra (74,96 % se ve «75,0 %» y es un
+   75). Además, las dos cifras con que se decide volver al plan gratuito: **días de cupo al peor día** (45 o más) y
+   cada **tamaño en 12 meses** (80 % o menos).
    - **50 %**: solo la tarjeta de Inicio (ámbar).
    - **75 % y 90 %**: la corrida queda en **rojo** y GitHub le manda un correo con una línea simple, por ejemplo
-     «AVISO 90 %: Resto del tráfico (Egress) llegaría al 92 % del cupo gratuito (5 GB) en un ciclo de 31 días…; a este
-     ritmo, el cupo entero dura unos 4 días». Mientras dura, en rojo una vez al día (y en seguida si sube de nivel).
+     «AVISO 90 %: Resto del tráfico (Egress) llegaría al 92 % del cupo gratuito (5 GB) en un ciclo de 31 días al ritmo
+     del peor día de los últimos 14 (…); a este ritmo, el cupo entero dura unos 4 días». Mientras dura, en rojo una vez
+     cada 20 horas (y en seguida si sube de nivel). Entre tanto, la corrida queda verde pero su título dice **«Sigue el
+     AVISO»** y deja una anotación amarilla: nunca «bien» con algo en 75/90 %.
+   - Un ritmo de tráfico necesita **un día de lecturas** (20 horas) para poner la corrida en rojo; con menos, dice
+     **«Posible AVISO … (ventana corta de N h)»** en el título y la anotación, salvo un 90 % con 6 horas o más, que sí
+     avisa (y lo dice). Una lectura hecha menos de una hora después de la anterior no calcula ritmo.
    - **La lectura falla en rojo, nunca en verde con un 0**: sin la extensión que cuenta las consultas, sin permiso,
-     contadores reiniciados, la lectura anterior vieja (más de 14 h), una respuesta vacía, nula o imposible, o sin
-     conexión. La falla queda anotada en la base y la tarjeta la muestra.
+     **sin ver el texto de las consultas** (la cuenta dueña de la función necesita `pg_read_all_stats`: sin eso las
+     fotos no se pueden estimar), contadores reiniciados, la lectura anterior vieja (más de 14 h), Storage sin el
+     tamaño de ningún archivo, una respuesta vacía, nula o imposible, o sin conexión. La falla queda anotada en la base
+     y la tarjeta la muestra. Si la corre otra vez a mano después de una falla, **mide de nuevo** (hasta 3 lecturas en
+     20 minutos; después repite la última **con su color**, rojo si falló).
+   - Lo que no es falla pero conviene saber va en una **Nota** (tarjeta y resumen): archivos sin tamaño anotado (la
+     cifra de Archivos es un mínimo), o el servidor que descartó entradas poco usadas de su conteo.
    - Es una **estimación**: dice «sin calibrar» hasta que usted la compare una semana con la página **Usage** de
-     Supabase (paso 6). Las constantes viven en **un solo lugar** (`canopy.consumo_calibracion`, una fila por
-     calibración; vale la más nueva) y se cambian solo con `supabase/tools/consumo-calibrar.sql`.
+     Supabase (paso 6), pero **avisa igual** (las fotos también): mejor un aviso que confirmar en Usage que un silencio.
+     Las constantes viven en **un solo lugar** (`canopy.consumo_calibracion`, una fila por calibración; vale la más
+     nueva) y se cambian solo con `supabase/tools/consumo-calibrar.sql`.
 3. **Tarjeta «Respaldos» de Inicio en dos partes**: la **base de datos** y las **fotos**, cada una con su punto de color
    y su edad. La base se pone **roja con más de 50 h sin copia verificada** (ámbar después de 26 h; `docs/RESPALDOS.md`),
    digan lo que digan las fotos: **nunca una línea verde tapa una copia vieja de la base**. Las fotos dicen «copia
@@ -43,7 +61,9 @@ la misma base.
    siempre.
 4. **Tarjeta «Consumo del plan gratuito» de Inicio**: la última lectura, cada cupo con su punto (verde, ámbar al 50 %,
    rojo al 75 y 90 %; sin punto = «no disponible», con el motivo), «sin calibrar» mientras lo esté, y «atrasada» si la
-   última lectura tiene más de 14 h.
+   última lectura tiene más de 14 h. El título toma el nivel más alto de las filas: una fila roja nunca queda bajo un
+   título verde. Cada fila dice también «peor día: el cupo dura N días (45 o más para volver al plan gratuito)» o «en
+   12 meses: N % (80 % o menos…)», y Archivos en ámbar con «un mínimo: N archivos sin tamaño anotado» si los hay.
 5. **Las TV preguntan «¿cambió algo?»** antes de bajar el menú y sus datos (la Pantalla A, la Pantalla B y el tablero
    viejo `tv.html`). La pregunta pesa de 110 a 150 bytes (más los encabezados); la lista completa se baja **solo
    cuando cambió** (y una vez por hora de todos modos). Una respuesta «no cambió» cuenta como confirmación de los
@@ -126,8 +146,10 @@ sí mismo antes de terminar y se niega si no fuera así (prueba SQL 583).
      calibrar»: listo. La primera lectura no tiene ritmo todavía («primera lectura: el ritmo se mide desde la
      próxima»): normal; desde la segunda (6 h después) aparecen los porcentajes de tráfico.
    - **Rojo**: lea la línea del resumen. «falta la extensión pg_stat_statements»: Supabase → Database → Extensions →
-     active **pg_stat_statements** y vuelva a correrlo. «sin permiso…»: copie la línea en el chat. Un error de conexión:
-     revise el secreto (paso 3.3).
+     active **pg_stat_statements** y vuelva a correrlo. «sin permiso…» (también «sin permiso para ver el texto de las
+     consultas de la API»: la cuenta dueña de la función, `postgres`, necesita el rol `pg_read_all_stats`, que no se
+     pudo comprobar en su proyecto): copie la línea en el chat. Un error de conexión: revise el secreto (paso 3.3).
+     Después de corregir, vuelva a correrlo: tras una lectura fallida mide de nuevo (no repite la falla).
 3. Corre solo a las 00:41, 06:41, 12:41 y 18:41 de Costa Rica (GitHub puede atrasarla). Unos 4 minutos de Actions al
    día (unos 120 al mes de los 2 000 gratuitos). **GitHub manda un correo por cada corrida roja**: revise que le llegan
    (Settings de su cuenta GitHub → Notifications → Actions → «Send notifications for failed workflows only»).
@@ -159,9 +181,11 @@ La lectura estima el tráfico con constantes de partida (del estudio del corte).
    - Volver a la calibración anterior: `volver_a_la_anterior := true`. Nunca se borra ninguna.
 4. Repita cada 3 meses, o si cambia mucho el café (otra TV, otra página pública).
 
-**Cuándo se puede volver al plan gratuito:** cuando, **ya calibrada**, la tarjeta muestre durante **dos semanas
-seguidas** todos los cupos por debajo del 75 % (con el peor día de esas semanas incluido, que es lo que usa la lectura)
-y la página Usage de Supabase lo confirme para el mismo período. Es una decisión suya: la lectura la mide, no la
+**Cuándo se puede volver al plan gratuito:** con las dos cifras que la tarjeta y el resumen de cada corrida ya
+muestran (la guía del dueño para volver al plan gratuito usa las mismas): **ya calibrada**, durante **dos semanas seguidas**, cada cupo de tráfico con
+**45 días o más de cupo al peor día** («peor día: el cupo dura N días») y cada tamaño con **80 % o menos en 12 meses**;
+y la página Usage de Supabase lo confirma para el mismo período. (Que la tarjeta esté por debajo del 75 % no basta: el
+75 % de un ciclo de 31 días es un cupo de unos 41 días al peor día.) Es una decisión suya: la lectura la mide, no la
 supone. Hasta entonces, no baje de plan.
 
 ---
@@ -173,8 +197,9 @@ supone. Hasta entonces, no baje de plan.
 | Correo **URGENTE … CUOTA (402)** del vigía | Es el corte de noviembre. Con la versión 1 publicada, las cajas siguen vendiendo con lo guardado; sin ella, notas en papel (`docs/RECUPERACION-CORTE-2026-11.md`). **El Reloj no guarda marcas: hoja de papel**. Para quitarlo ya: Supabase → Billing → Upgrade a Pro (si está en el gratuito) o revise el tope de gasto (Spend Cap) si ya está en Pro. Avise a quien abre. |
 | Correo **NO responde** del vigía | Mire <https://status.supabase.com> y abra la Caja en un aparato. Si dice «llave pública rechazada» (401), alguien cambió las llaves: hay que publicar con la nueva y cambiarla en el vigía. |
 | Correo **VOLVIÓ** del vigía | Abra la Caja en cada aparato: que diga «en línea» y suba sus ventas pendientes. El Reloj: pase las marcas del papel. Mañana, la tarjeta Respaldos en verde. |
-| Corrida **roja** «AVISO 75 %» o «AVISO 90 %» de la Lectura de consumo | Lea qué cupo y cuántos días quedan. Abra Usage en Supabase y compare. Si es real: busque la causa (una TV nueva, una página pública muy visitada, fotos pesadas) o pase a Pro antes de que se acabe. Con 90 % y menos de 7 días: pase a Pro **hoy**. |
-| Corrida **roja** «FALLÓ la lectura de consumo» | Lea el motivo. «Lectura anterior vieja» o «contadores reiniciados»: la siguiente lectura suele volver a verde sola. «Falta la extensión» o «sin permiso»: paso 4.2. Tres corridas rojas seguidas: copie el motivo en el chat. |
+| Corrida **roja** «AVISO 75 %» o «AVISO 90 %» de la Lectura de consumo | Lea qué cupo y cuántos días quedan (y si es al ritmo del peor día). Abra Usage en Supabase y compare. Si es real: busque la causa (una TV nueva, una página pública muy visitada, fotos pesadas) o pase a Pro antes de que se acabe. Con 90 % y menos de 7 días: pase a Pro **hoy**. Si dice «sin calibrar», compare con Usage antes de decidir. |
+| Corrida **verde** con título «Sigue el AVISO» o «Posible AVISO» (anotación amarilla) | Ya se avisó en las últimas 20 horas, o la estimación todavía es de una ventana corta. Mírelo en la tarjeta de Inicio; el correo vuelve si sube de nivel o pasan 20 horas. |
+| Corrida **roja** «FALLÓ la lectura de consumo» | Lea el motivo. «Lectura anterior vieja» o «contadores reiniciados»: la siguiente lectura suele volver a verde sola. «Falta la extensión», «sin permiso» o «sin permiso para ver el texto de las consultas»: paso 4.2 (la cuenta dueña de la función necesita `pg_read_all_stats`). Si corrige algo, córrala otra vez a mano: mide de nuevo. Tres corridas rojas seguidas: copie el motivo en el chat. |
 | Tarjeta Respaldos: **base** en rojo o ámbar | `docs/RESPALDOS.md`, «Si la tarjeta está ámbar o roja». Corra «Respaldo inmediato». |
 | Tarjeta Respaldos: **fotos** en ámbar o rojo | La copia de la base sigue sirviendo. Abra la corrida «Respaldo de fotos» y lea su resumen (`docs/RESPALDOS.md`). |
 | No llegó el correo semanal del vigía | `ops/vigia/INSTALAR.md`, «Si el vigía se detiene». |
@@ -184,16 +209,27 @@ supone. Hasta entonces, no baje de plan.
 ## Riesgos
 
 - **Es una estimación.** El tráfico no se puede medir desde la base: se estima con constantes. Sin calibrar puede
-  equivocarse por mucho (por eso dice «sin calibrar» y las fotos no ponen la corrida en rojo hasta calibrarla). La
-  verdad sigue siendo la página Usage de Supabase.
+  equivocarse por mucho, hacia arriba o hacia abajo: por eso dice «sin calibrar», y aun así avisa (revisión del
+  2026-12-09: el corte de noviembre fue justamente de fotos). Un aviso sin calibrar puede ser de más: compárelo con
+  Usage. La verdad sigue siendo la página Usage de Supabase.
+- **Si el trabajo «Lectura de consumo» se detiene** (alguien lo desactiva, se borra el archivo o GitHub deja de
+  correrlo), **no llega ningún correo**: la tarjeta de Inicio se pone ámbar
+  («atrasada») a las 14 horas, y la primera lectura que vuelva a correr falla en rojo («faltaron lecturas»). Mire la
+  tarjeta de Inicio al menos una vez por semana. (No se puso en rojo el respaldo nocturno por esto: su correo rojo
+  tiene que seguir significando «el respaldo falló».)
+- **Un 75/90 % que sigue** solo manda correo una vez cada 20 horas; entre tanto la corrida queda verde con «Sigue el
+  AVISO» en el título y una anotación amarilla (GitHub no manda correo por las anotaciones).
 - **pg_stat_statements:** en Supabase viene activa, pero no se probó en su proyecto si la función puede leer el conteo de
   las cuentas de la API ni el texto de las consultas (para distinguir las lecturas con fotos). Si no puede, la lectura lo
   dice («no disponible» o falla en rojo), nunca da 0. Supabase reinicia esos contadores a veces (al reiniciar el
   servidor): esa lectura queda en rojo («contadores reiniciados») y la siguiente vuelve a medir.
 - **El vigía depende de su cuenta de Google.** Si la cuenta se desactiva o se quita el permiso, se detiene sin avisar:
   por eso el correo semanal. Los correos pueden caer en spam: márquelos «No es spam» en el simulacro.
-- **Un cambio y su vuelta atrás en menos de un segundo, justo mientras una TV baja el menú**, podría quedar en pantalla
-  hasta la bajada de la hora siguiente. Un cambio normal se ve en la lectura siguiente, como hoy (prueba 455, S2 y S6).
+- **Las TV y un cambio que vuelve atrás:** el sello de cada TV incluye la versión de cada fila (no solo su contenido),
+  así que un cambio y su vuelta atrás (un precio de 1 800 a 2 000 y otra vez a 1 800) también cambian el sello y la
+  TV baja la lista otra vez (prueba 582 y 455 S8). Lo único que hace es una bajada de más: una edición que no cambia
+  nada visible (guardar sin cambios) también la provoca. Un cambio normal se ve en la lectura siguiente, como hoy
+  (prueba 455, S2 y S6).
 - **La 0044 suma muy poco a la base:** una fila cada 6 horas (unos 1 400 al año, unos KB cada una).
 - **Una cuenta más con contraseña** (`canopy_consumo`): solo puede tomar la lectura; su contraseña vive solo en el
   secreto de GitHub. Si sospecha que se filtró: paso 3 otra vez (da una nueva) o quítela (abajo).

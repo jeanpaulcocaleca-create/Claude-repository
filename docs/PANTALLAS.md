@@ -191,7 +191,9 @@ El menú real puede ser distinto; por eso hace falta la revisión de 2.3.
   **solo si cambiaron** (y una vez por hora de todos modos). Una respuesta «no cambió» confirma los precios igual que una
   lectura (la regla de 2 y 10 minutos no cambia). Si la pregunta falla, lee todo como antes; si la función no existe
   (antes de la 0044 o después de revertirla), lee como antes y vuelve a preguntar cada hora. Una foto que no cargó se
-  vuelve a pedir como antes (pasado su tiempo de reintento), aunque no se baje nada. Prueba 455.
+  vuelve a pedir como antes (pasado su tiempo de reintento), aunque no se baje nada. El sello lleva la versión de cada
+  fila que la TV lee, no solo su contenido: un cambio que vuelve atrás (1 800 → 2 000 → 1 800) también baja la lista
+  otra vez (revisión del 2026-12-09). Pruebas 455 y 582.
 - **Edad de los precios:** tiempo desde que **empezó** la última petición correcta, con dos relojes (el del aparato y uno que no se mueve aunque cambien la hora) y cuenta el mayor; después de dormir, de volver a mostrarse o de un salto de reloj, los precios cuentan como no verificados hasta la lectura siguiente, que se hace de inmediato.
 
 | Edad de la última lectura correcta | Pantalla A | Pantalla B |

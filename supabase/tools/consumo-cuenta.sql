@@ -15,6 +15,8 @@
 --   ERROR que empieza con "NO SE CAMBIÓ NADA" y nombra el problema (por ejemplo una función que toda cuenta puede
 --   ejecutar: ejecute antes supabase/tools/backup-account.sql, que lo corrige para los disparadores, y luego este
 --   archivo otra vez). Copie ese mensaje en el chat; no cambie ningún ajuste.
+--   También se detiene si la función de la lectura no está protegida contra los objetos temporales de la cuenta (toda
+--   cuenta puede crear tablas y vistas temporales; la versión corregida de la 0044 las pone al final de su búsqueda).
 -- También se niega, SIN cambiar nada, si esta base anotaría la contraseña (pg_stat_statements.track = all, pgaudit
 --   con all o role, mensajes de depuración) o si entrega cada contraseña nueva a una función de revisión (pg_tle).
 -- Resultado esperado: UNA fila con dos celdas: "estado" que empieza con "lista" y "contrasena" (64 caracteres).
@@ -136,6 +138,14 @@ begin
                             join pg_proc f on f.oid = x.fn
                            where f.prosecdef and f.oid <> tomar_fn
                              and (not x.needs_execute or has_function_privilege(rid, f.oid, 'EXECUTE'))
+                           order by 1);
+  -- the function it runs, and every helper that runs inside it with the owner's rights, must name pg_temp LAST in its
+  -- search_path: otherwise PostgreSQL looks FIRST among the account's own temporary objects (every login may create
+  -- them) for tables and types, and a temporary view named like a catalog would run with the owner's rights
+  probs := probs || array(select format('%s no pone pg_temp al final de su search_path (falta la versión corregida de la migración 0044)', p.oid::regprocedure)
+                            from pg_proc p
+                           where p.pronamespace = 'canopy'::regnamespace and (p.oid = tomar_fn or p.proname like '\_consumo%')
+                             and not exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg where cfg ~ '^search_path=.*, pg_temp$')
                            order by 1);
   if not has_function_privilege(rid, tomar_fn, 'EXECUTE') or not has_schema_privilege(rid, 'canopy', 'USAGE') then
     probs := probs || 'no puede ejecutar canopy.consumo_tomar'::text;

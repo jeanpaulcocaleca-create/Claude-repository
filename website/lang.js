@@ -296,6 +296,11 @@
     '{n} % of the free plan by the end of the cycle': '{n} % del cupo gratuito al cierre del ciclo', '{n} % of the free plan in 31 days': '{n} % del cupo gratuito en 31 días',
     '{n} % of the free plan': '{n} % del cupo gratuito', 'what is left lasts about {n} days': 'lo que queda dura unos {n} días',
     'the whole quota lasts about {n} days': 'el cupo entero dura unos {n} días', 'full in about {n} days': 'lleno en unos {n} días',
+    'at the rate of the worst day of the last 14': 'al ritmo del peor día de los últimos 14',
+    'worst day: the quota lasts {n} days (45 or more to return to the free plan)': 'peor día: el cupo dura {n} días (45 o más para volver al plan gratuito)',
+    "today's rate: the quota lasts {n} days (45 or more to return to the free plan)": 'ritmo de hoy: el cupo dura {n} días (45 o más para volver al plan gratuito)',
+    'in 12 months: {n} % (80 % or less to return to the free plan)': 'en 12 meses: {n} % (80 % o menos para volver al plan gratuito)',
+    'a minimum: {n} files without a size noted in Storage': 'un mínimo: {n} archivos sin tamaño anotado en Storage',
 
     /* accounting: suppliers (0016) */
     'What is owed to suppliers': 'Lo que se debe a proveedores', 'Not due yet': 'Sin vencer', '1–30 days late': '1–30 días vencido', '31–60 days late': '31–60 días vencido',

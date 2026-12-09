@@ -35,13 +35,18 @@ select test.ok((select r ->> 'mensaje' like '%sin calibrar%' and not (r ->> 'cal
 select test.eq((select estado || ' ' || (resumen ->> 'estado') || ' ' || (id = (select (r ->> 'id')::bigint from r1))::text from canopy.consumo_lecturas),
                'fallida fallida true', '1 recorded, as failed');
 
--- 2) a second call within 20 minutes answers the last reading again; the job's own failure is recorded with its reason --------
-select test.eq((select (canopy.consumo_tomar() ->> 'repetida') || ' ' || count(*) from canopy.consumo_lecturas), 'true 1', '2 within 20 minutes: «repetida», nothing recorded');
+-- 2) within 20 minutes of a FAILED reading the job measures again (the owner fixed something and runs it by hand: review of
+--    2026-12-09), at most 3 readings in 20 minutes; the job's own failure is recorded with its reason -------------------------
+create temp table r2a as select canopy.consumo_tomar() as r;
+select test.eq((select coalesce(r ->> 'repetida', 'medida') || ' ' || (r ->> 'estado') || ' ' || (select count(*) from canopy.consumo_lecturas) from r2a),
+               'medida fallida 2', '2 right after a failed reading: measured again, never «repetida» of the failure');
 create temp table r2 as select canopy.consumo_tomar(E'respuesta vacía\n\x01 de psql') as r;
 select test.eq((select (r ->> 'estado') || ' | ' || test.motivos580(r) from r2),
                'fallida | el trabajo de lectura no recibió una respuesta válida: respuesta vacía de psql', '2 p_falla: a failed reading with its reason, one line');
 select test.eq((select count(*)::int from canopy.consumo_lecturas where datos is null and estado = 'fallida'), 1, '2 recorded at once (it rejects the reading just taken), nothing measured');
-select test.eq((select (canopy.consumo_tomar('otra vez') ->> 'repetida') || ' ' || count(*) from canopy.consumo_lecturas), 'true 2', '2 a second p_falla at once: «repetida» (once only)');
+create temp table r2b as select canopy.consumo_tomar('otra vez') as r;
+select test.eq((select (r ->> 'repetida') || ' ' || (r ->> 'estado') || ' ' || (select count(*) from canopy.consumo_lecturas) from r2b), 'true fallida 3',
+               '2 a fourth call within 20 minutes: «repetida» of the failed one (at most 3 readings in 20 minutes), still «fallida» (the job stays red)');
 select test.pasar580(6);
 select test.eq((select length(test.motivos580(canopy.consumo_tomar(repeat('x', 5000))))), 255, '2 a long reason is cut to 200 characters');
 
@@ -116,6 +121,10 @@ select test.eq((select (test.item580(r, 'egreso_cache') ->> 'disponible') || ' '
 select test.ok((select not (r -> 'avisar' ?| array['registros', 'egreso', 'egreso_cache']) from r5l), '5 nothing to warn about');
 select test.eq((select r -> 'rutas' -> 0 ->> 'ruta' || ' ' || (r -> 'rutas' -> 0 ->> 'por_dia') from r5l), 'menu_categories 4000', '5 which part asked most, per day');
 select test.eq((select count(*)::int from canopy.consumo_lecturas), 5, '5 five readings recorded');
+select test.eq((select (r ->> 'repetida') || ' ' || (r ->> 'estado') || ' ' || (r ->> 'medido_en' = (select r ->> 'medido_en' from r5l))::text
+                       || ' ' || (select count(*) from canopy.consumo_lecturas)
+                  from (select canopy.consumo_tomar() as r) x),
+               'true ok true 5', '5 within 20 minutes of a good reading: that reading again («repetida»), nothing recorded');
 
 -- 6) 50 %: on the card, the run stays green --------------------------------------------------------------------------------------
 create temp table r6 as select test.dia580(4100) -> 3 as r;
@@ -135,7 +144,9 @@ select test.ok((select a -> 3 ->> 'mensaje' like '%AVISO 75 %: Consultas registr
 create temp table r7b as select test.dia580(6100) as a;
 select test.eq((select string_agg((test.item580(x, 'registros') ->> 'nivel') || '/' || (test.item580(x, 'registros') ->> 'avisa'), ' ')
                   from r7b, jsonb_array_elements(a) x), '75/false 75/false 75/false 75/true', '7 the same level: again only once a day (no storm)');
-select test.ok((select a -> 0 ->> 'mensaje' like '%En la tarjeta de Inicio: AVISO 75 %: Consultas registradas%' from r7b), '7 in between: on the card');
+select test.ok((select a -> 0 ->> 'mensaje' like 'Sigue el AVISO 75 % (ya se avisó en las últimas 20 horas: el correo no se repite hasta entonces): Consultas registradas%'
+                       and a -> 0 -> 'alerta' ? 'registros' and test.item580(a -> 0, 'registros') ->> 'sin_correo' = 'ya_avisado' from r7b),
+               '7 in between: no e-mail, but the message says the warning goes on (never «bien»), and «alerta» names it');
 
 -- 8) 90 %: a higher level warns at once ------------------------------------------------------------------------------------------
 create temp table r8 as select test.dia580(7300) as a;
@@ -144,22 +155,29 @@ select test.eq((select string_agg((test.item580(x, 'registros') ->> 'nivel') || 
 select test.ok((select a -> 3 ->> 'mensaje' like '%AVISO 90 %: Consultas registradas (Logs Ingest) llegaría al 90,5 % %' and (a -> 3 ->> 'nivel')::int = 90 from r8),
                '8 the message and the reading''s level');
 
--- 9) photos: an uncalibrated estimate never turns the run red; calibrated, it does -----------------------------------------------
+-- 9) photos (the quota of the November outage): an uncalibrated estimate counts and turns the run red, saying «sin calibrar»
+--    (review of 2026-12-09: it was only on the card, and the card's headline stayed green) --------------------------------------
 insert into canopy.consumo_calibracion (calibrada, bytes_por_consulta, bytes_registro_por_consulta, bytes_cache_por_lectura_foto, factor_respaldo, nota)
   values (false, 1, 1, 100000, 0, 'prueba sin calibrar');
 delete from canopy.consumo_lecturas;
 select canopy.consumo_tomar() is not null as primera;
-create temp table r9 as select test.dia580(10, 375) -> 3 as r;    -- 1 500 photo reads a day × 100 kB = 150 MB a day
+create temp table r9a as select test.dia580(10, 375) as a;    -- 1 500 photo reads a day × 100 kB = 150 MB a day
+create temp table r9 as select a -> 3 as r from r9a;
 select test.eq((select (test.item580(r, 'egreso_cache') ->> 'porcentaje') || ' ' || (test.item580(r, 'egreso_cache') ->> 'nivel') || ' '
-                       || (test.item580(r, 'egreso_cache') ->> 'cuenta') || ' ' || (r -> 'avisar' ? 'egreso_cache')::text || ' ' || (r ->> 'calibrada') from r9),
-               '93.0 90 false false false', '9 not calibrated: 93 % on the card, no warning');
-select test.ok((select r ->> 'mensaje' like '%Fotos desde la copia rápida (Cached Egress) llegaría al 93,0 %%(estimación sin calibrar: solo en la tarjeta).%'
-                       and r ->> 'mensaje' like '%Las estimaciones de tráfico están sin calibrar%' from r9), '9 the card says «sin calibrar»');
+                       || (test.item580(r, 'egreso_cache') ->> 'cuenta') || ' ' || (r -> 'alerta' ? 'egreso_cache')::text || ' ' || (r ->> 'calibrada')
+                       || ' ' || (r ->> 'nivel') from r9),
+               '93.0 90 true true false 90', '9 not calibrated: 93 % counts, is «alerta» and the reading''s level (the card''s headline)');
+select test.eq((select string_agg((x -> 'avisar' ? 'egreso_cache')::text, ' ') from r9a, jsonb_array_elements(a) x), 'true false false false',
+               '9 it warned (the run turned red) at 90 % after six hours, once that day');
+select test.ok((select a -> 0 ->> 'mensaje' like 'AVISO 90 %: Fotos desde la copia rápida (Cached Egress) llegaría al %(estimación sin calibrar: compárela con Supabase → Usage).%'
+                       and a -> 3 ->> 'mensaje' like '%Fotos desde la copia rápida (Cached Egress) llegaría al 93,0 %(estimación sin calibrar: compárela con Supabase → Usage).%'
+                       and a -> 3 ->> 'mensaje' like '%Las estimaciones de tráfico están sin calibrar%' from r9a), '9 the warning says «sin calibrar» and how to check it');
 insert into canopy.consumo_calibracion (calibrada, bytes_por_consulta, bytes_registro_por_consulta, bytes_cache_por_lectura_foto, factor_respaldo, nota)
   values (true, 1, 1, 100000, 0, 'prueba calibrada');
 create temp table r9b as select test.paso580(10, 375) as r;
-select test.eq((select (test.item580(r, 'egreso_cache') ->> 'cuenta') || ' ' || (r -> 'avisar' ? 'egreso_cache')::text from r9b), 'true true',
-               '9 calibrated: the same rate warns');
+select test.eq((select (test.item580(r, 'egreso_cache') ->> 'cuenta') || ' ' || (r -> 'avisar' ? 'egreso_cache')::text || ' '
+                       || (test.item580(r, 'egreso_cache') ->> 'calibrada') from r9b), 'true true true',
+               '9 calibrated, a day after the first warning: it warns again (once a day while it lasts)');
 
 -- 10) the counters were reset: a failed reading, the rate measured again, never a 0 ----------------------------------------------
 update extensions.pg_stat_statements_info set stats_reset = '2026-12-08 10:00:00+00';
@@ -180,10 +198,13 @@ update extensions.pg_stat_statements set calls = calls - 50 where query like '%"
 create temp table r11 as select test.paso580(0) as r;
 select test.ok((select r ->> 'estado' = 'fallida' and test.motivos580(r) like 'los contadores de consultas se reiniciaron o se recortaron (el total bajó)%' from r11),
                '11 the total went down: failed');
--- 12) the server discarded counted statements (pg_stat_statements.max reached): failed
+-- 12) the server discarded little-used entries (pg_stat_statements.max reached): a note, not a failure (review of 2026-12-09:
+--     on a busy server every reading would have failed); the totals that still grow are a minimum
 update extensions.pg_stat_statements_info set dealloc = 3;
 create temp table r12 as select test.paso580(50) as r;
-select test.ok((select r ->> 'estado' = 'fallida' and test.motivos580(r) like '%(el servidor descartó consultas contadas)%' from r12), '12 entries discarded: failed');
+select test.eq((select (r ->> 'estado') || ' ' || (r ->> 'notas' like '%el servidor descartó entradas poco usadas de su conteo de consultas 3 vez/veces%')::text
+                       || ' ' || (r ->> 'mensaje' like '%Nota: el servidor descartó%')::text || ' ' || (test.item580(r, 'egreso') ->> 'disponible') from r12),
+               'ok true true true', '12 entries discarded: ok, with a note in the message; the traffic still measured');
 
 -- 13) the previous reading is old (the job stopped): failed, saying how old --------------------------------------------------------
 create temp table r13 as select test.paso580(50, 0, 20) as r;
@@ -199,14 +220,17 @@ select test.eq((select string_agg(x ->> 'estado', ' ') from r14, jsonb_array_ele
 select test.ok((select test.motivos580(a -> 3) = 'las consultas de la API no se movieron en 24 horas: el conteo está detenido, o el café, las TV y el vigía de caída estuvieron apagados' from r14),
                '14 the reason');
 
--- 15) the text of other accounts' statements is hidden: photos «no disponible» with the reason, the rest measured -----------------
+-- 15) the text of other accounts' statements is hidden: a permission problem, so a failed reading (the run turns red: review of
+--     2026-12-09, it was a silent green); photos «no disponible» with the reason, the rest still measured ---------------------
 update extensions.pg_stat_statements set query = '<insufficient privilege>' where userid in ('anon'::regrole, 'authenticated'::regrole) and dbid <> 1;
 delete from canopy.consumo_lecturas;
 select canopy.consumo_tomar() is not null as primera;
 create temp table r15 as select test.paso580(1000) as r;
 select test.eq((select (r ->> 'estado') || ' ' || (test.item580(r, 'egreso_cache') ->> 'disponible') || ' ' || coalesce(test.item580(r, 'egreso_cache') ->> 'porcentaje', 'null')
                        || ' | ' || (test.item580(r, 'egreso_cache') ->> 'motivo') || ' | ' || (test.item580(r, 'registros') ->> 'disponible') from r15),
-               'ok false null | sin permiso para ver el texto de las consultas: las lecturas con fotos no se distinguen | true', '15 hidden text: photos not available, the rest measured');
+               'fallida false null | sin permiso para ver el texto de las consultas: las lecturas con fotos no se distinguen | true', '15 hidden text: failed, photos not available, the rest measured');
+select test.ok((select test.motivos580(r) like '%sin permiso para ver el texto de las consultas de la API (la cuenta dueña de la función necesita pg_read_all_stats)%' from r15),
+               '15 the reason names what is missing');
 
 -- 16) permission denied on the view: failed, «sin permiso» ---------------------------------------------------------------------------
 alter table extensions.pg_stat_statements rename to pss_tabla;
@@ -272,6 +296,91 @@ select test.eq((select string_agg(p.oid::regprocedure::text, ' ' order by 1) fro
                  where (p.proname like '\_consumo%' or p.proname in ('consumo_tomar', 'avisos_inicio', 'pantalla_sello'))
                    and has_function_privilege('anon', p.oid, 'execute')),
                'pantalla_sello(text,text)', '20 of the new functions anon may run only the TVs'' stamp');
+
+-- the review of 2026-12-09 ------------------------------------------------------------------------------------------------------------
+-- calibrated constants without a cycle day for what follows (1 000 bytes per logged request: Logs Ingest = requests / 1 000 000 GB)
+insert into canopy.consumo_calibracion (calibrada, bytes_por_consulta, bytes_registro_por_consulta, bytes_cache_por_lectura_foto, factor_respaldo, nota)
+  values (true, 1000, 1000, 100000, 0, 'prueba revisión');
+
+-- 21) a level from the percentage as shown: 49,98 % is shown 50,0 % and is level 50 (never a level that does not match) -----------
+delete from canopy.consumo_lecturas;
+delete from storage.objects;
+insert into storage.objects (bucket_id, name, metadata) values ('menu-photos', 'grande.jpg', jsonb_build_object('size', 499800000));
+create temp table r21 as select canopy.consumo_tomar() as r;
+select test.eq((select (test.item580(r, 'archivos') ->> 'porcentaje') || ' ' || (test.item580(r, 'archivos') ->> 'nivel') from r21), '50.0 50',
+               '21 files at 49,98 %: shown 50,0 %, level 50');
+update storage.objects set metadata = jsonb_build_object('size', 749600000);
+create temp table r21b as select test.paso580(1000) as r;
+update storage.objects set metadata = jsonb_build_object('size', 899700000);
+create temp table r21c as select test.paso580(1000) as r;
+select test.eq((select (test.item580(r, 'archivos') ->> 'porcentaje') || ' ' || (test.item580(r, 'archivos') ->> 'nivel') || ' ' || (r -> 'alerta' ? 'archivos')::text from r21b)
+               || ' / ' || (select (test.item580(r, 'archivos') ->> 'porcentaje') || ' ' || (test.item580(r, 'archivos') ->> 'nivel') from r21c),
+               '75.0 75 true / 90.0 90', '21 74,96 % is 75,0 % and level 75; 89,97 % is 90,0 % and level 90');
+select test.eq((select string_agg(x::text, ' ') from unnest(array[canopy._consumo_nivel(round(49.94, 1)), canopy._consumo_nivel(round(49.95, 1)),
+                                                                   canopy._consumo_nivel(round(74.94, 1)), canopy._consumo_nivel(round(89.95, 1))]) x),
+               '0 50 50 90', '21 the boundaries: 49,94 → 0; 49,95 → 50; 74,94 → 50; 89,95 → 90');
+
+-- 22) files without their size in Storage: the figure is a minimum, said so; none with a size: failed, never 0 bytes -----------------
+insert into storage.objects (bucket_id, name, metadata) values ('menu-photos', 'cortada.jpg', null), ('menu-photos', 'otra.jpg', '{"mimetype": "image/jpeg"}');
+select test.pasar580(6);
+create temp table r22 as select canopy.consumo_tomar() as r;
+select test.eq((select (r ->> 'estado') || ' ' || (test.item580(r, 'archivos') ->> 'minimo') || ' ' || (test.item580(r, 'archivos') ->> 'sin_tamano')
+                       || ' ' || (test.item580(r, 'archivos') ->> 'nota') from r22),
+               'ok true 2 mínimo: 2 sin tamaño anotado', '22 two files without a size: the files'' figure is a minimum (the count for the card)');
+select test.ok((select r ->> 'mensaje' like '%Nota: 2 archivos no tienen su tamaño anotado en Storage: la cifra de Archivos es un mínimo%' from r22), '22 the note in the message');
+update storage.objects set metadata = null;
+select test.pasar580(6);
+create temp table r22b as select canopy.consumo_tomar() as r;
+select test.eq((select (r ->> 'estado') || ' | ' || test.motivos580(r) || ' | ' || (test.item580(r, 'archivos') ->> 'disponible') || ' '
+                       || coalesce(test.item580(r, 'archivos') ->> 'porcentaje', 'null') from r22b),
+               'fallida | ninguno de los 3 archivos tiene su tamaño anotado en Storage: el tamaño no se puede medir | false null',
+               '22 no file with a size: failed, «no disponible», never 0 %');
+
+-- 23) a run by hand right after a failed reading: measured again; a window under an hour gives no rate (never a wild one) --------
+select test.pasar580(10.0 / 60);
+create temp table r23 as select canopy.consumo_tomar() as r;
+select test.ok((select r -> 'repetida' is null from r23), '23 ten minutes after a failed reading: measured again');
+delete from canopy.consumo_lecturas;
+create temp table r23a as select canopy.consumo_tomar() as r;     -- failed (the files), with its counters
+select test.pasar580(10.0 / 60);
+update extensions.pg_stat_statements set calls = calls + 500 where query like '%"menu_categories"%' and dbid <> 1;
+create temp table r23b as select canopy.consumo_tomar() as r;
+select test.eq((select (r23a.r ->> 'estado') || ' ' || coalesce(r23b.r ->> 'repetida', 'medida') || ' ' || (test.item580(r23b.r, 'registros') ->> 'disponible') || ' | '
+                       || (test.item580(r23b.r, 'registros') ->> 'motivo') from r23a, r23b),
+               'fallida medida false | la lectura anterior es de hace 10 minutos: el ritmo se mide en la próxima lectura',
+               '23 the counters ten minutes apart: no rate (500 in 10 minutes would read as 72 000 a day)');
+update storage.objects set metadata = jsonb_build_object('size', 1000);
+
+-- 24) the worst day of the last 14 decides when it is worse than today (review of 2026-12-09: a busy day was forgotten the next) --
+delete from canopy.consumo_lecturas;
+select canopy.consumo_tomar() is not null as primera;
+create temp table r24 as select test.dia580(20000) as busy, test.dia580(500) as quiet;
+create temp table r24l as select quiet -> 3 as r from r24;
+select test.eq((select (test.item580(r, 'registros') ->> 'ritmo_dia') || ' ' || (test.item580(r, 'registros') ->> 'base_ritmo') || ' '
+                       || (test.item580(r, 'registros') ->> 'nivel') || ' ' || ((test.item580(r, 'registros') ->> 'peor_dia')::numeric >= 40000000)::text || ' '
+                       || ((test.item580(r, 'registros') ->> 'dias_cupo')::numeric <= 25)::text || ' ' || (test.item580(r, 'registros') ->> 'dias_cupo_base') from r24l),
+               '2000000 peor 90 true true peor', '24 a quiet day after a busy one: today 2 MB a day, but the projection and «días de cupo» use the worst day');
+select test.ok((select r ->> 'mensaje' like '%Consultas registradas (Logs Ingest) llegaría al %al ritmo del peor día de los últimos 14 (% por día; hoy 2,0 MB)%' and r -> 'alerta' ? 'registros' from r24l),
+               '24 the message says which rate it used');
+select test.ok((select (test.item580(r, 'base') ->> 'porcentaje_12_meses') is not null from r24l), '24 the sizes carry their figure in 12 months');
+
+-- 25) a short window (the first day, or after a reset): 90 % turns the run red, saying so; 75 % waits for a day of readings ------
+delete from canopy.consumo_lecturas;
+select canopy.consumo_tomar() is not null as primera;
+create temp table r25 as select test.paso580(7300) as r;            -- 29 200 a day: 90,5 % of Logs Ingest over 6 hours
+select test.eq((select (r -> 'avisar' ? 'registros')::text || ' ' || (test.item580(r, 'registros') ->> 'ventana_horas') from r25), 'true 6.0',
+               '25 90 % over a 6-hour window: the run turns red');
+select test.ok((select r ->> 'mensaje' like 'AVISO 90 %: Consultas registradas%(estimación de una ventana corta de 6 h)%' from r25), '25 it says the window is short');
+create temp table r25r as select canopy.consumo_tomar() as r;
+select test.eq((select (r ->> 'repetida') || ' ' || (r -> 'avisar' ? 'registros')::text from r25r), 'true true',
+               '25 repeated within 20 minutes: the same warning (the job stays red)');
+delete from canopy.consumo_lecturas;
+select canopy.consumo_tomar() is not null as primera;
+create temp table r25b as select test.paso580(6100) as r;           -- 75,6 % over 6 hours
+select test.eq((select (r -> 'avisar' ? 'registros')::text || ' ' || (r -> 'alerta' ? 'registros')::text || ' ' || (test.item580(r, 'registros') ->> 'sin_correo') from r25b),
+               'false true ventana_corta', '25 75 % over a 6-hour window: no e-mail yet, but «alerta»');
+select test.ok((select r ->> 'mensaje' like 'Posible AVISO 75 % (ventana corta de 6 h: se confirma con un día de lecturas): Consultas registradas%'
+                       and r ->> 'mensaje' not like '%Bien:%' from r25b), '25 the message says «Posible AVISO», never «Bien»');
 
 select test.done();
 rollback;

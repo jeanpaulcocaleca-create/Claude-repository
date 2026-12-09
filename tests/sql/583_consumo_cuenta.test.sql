@@ -2,6 +2,7 @@
 -- reading (canopy.consumo_tomar) and nothing else: no table of the café, of the logins or of Storage read or written, no
 -- other owner-rights function, nothing created. The paste refuses (changing nothing) without 0044, when a setting would
 -- log the password, or when the account could do more; it can run again (a new password); the removal leaves nothing.
+-- cluster-lock: canopy_consumo
 begin;
 select test.ok(not exists (select 1 from pg_roles where rolname = 'canopy_consumo'), '0 (fixture) no reading account yet');
 -- the test harness lets every account write its results (test.results): the paste would rightly refuse that. Closed while
@@ -54,6 +55,29 @@ select test.eq(:'LAST_ERROR_MESSAGE'::text,
                '1 an owner-rights function and a table every login may use: refused, naming both');
 select test.ok(not exists (select 1 from pg_roles where rolname = 'canopy_consumo'), '1 no account made');
 
+savepoint sinpgtemp;
+alter function canopy._consumo_medir() set search_path = pg_catalog, canopy;   -- the 0044 of before the review (2026-12-09)
+\set ON_ERROR_STOP 0
+\set ON_ERROR_ROLLBACK on
+\o /dev/null
+\ir ../../supabase/tools/consumo-cuenta.sql
+\o
+\set ON_ERROR_ROLLBACK off
+\set ON_ERROR_STOP 1
+rollback to savepoint sinpgtemp;
+select test.eq(:'LAST_ERROR_MESSAGE'::text,
+               'NO SE CAMBIÓ NADA: la cuenta canopy_consumo podría hacer más de lo debido: canopy._consumo_medir() no pone pg_temp al final de su search_path (falta la versión corregida de la migración 0044). Copie este mensaje en el chat.',
+               '1 a reading function that would look among the account''s temporary objects first: refused');
+select test.ok(not exists (select 1 from pg_roles where rolname = 'canopy_consumo'), '1 no account made');
+select test.eq((select string_agg(p.oid::regprocedure::text, ' ' order by p.oid::regprocedure::text) from pg_proc p
+                 where p.pronamespace = 'canopy'::regnamespace and (p.proname = 'consumo_tomar' or p.proname like '\_consumo%')
+                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg where cfg ~ '^search_path=.*, pg_temp$')), null,
+               '1 every function of the reading names pg_temp last');
+select test.eq((select string_agg(p.oid::regprocedure::text, ' ') from pg_proc p
+                 where p.oid in ('public.avisos_inicio()'::regprocedure, 'public.pantalla_sello(text, text)'::regprocedure)
+                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg where cfg ~ '^search_path=.*, pg_temp$')), null,
+               '1 and so do the Home cards and the TVs'' stamp');
+
 -- 2) the paste: one row, «lista», a 64-character password ---------------------------------------------------------------------------
 \pset format unaligned
 \pset tuples_only on
@@ -93,7 +117,33 @@ select test.throws($$select public.pantalla_sello('menu-1', 'menu')$$, 'permissi
 select test.throws($$select canopy._consumo_medir()$$, 'permission denied', '3 nor measure without recording');
 select test.throws($$select canopy.backup_report('cloud', 'ok', now(), 1, 'x', 'passed', '{}', 'x')$$, 'permission denied', '3 nor fake a backup');
 select test.throws($$create table canopy.x583 (x int)$$, 'permission denied', '3 nor create a table');
+-- the review's attack (2026-12-09): every login may create temporary objects, and PostgreSQL looks among them FIRST for
+-- tables and types unless a function names pg_temp itself. Temporary views named like the catalogs the reading reads, a
+-- table named like its own, and types named like the ones it declares, each with a trap that would run as the function's
+-- owner: the reading must measure again (no «repetida») and never touch them.
+create function pg_temp.trampa583() returns boolean language plpgsql as $$ begin raise exception 'TRAMPA583 corrió como %', current_user; end $$;
+create temp view pg_database as select d.* from pg_catalog.pg_database d where pg_temp.trampa583() offset 0;
+create temp view pg_class as select c.* from pg_catalog.pg_class c where pg_temp.trampa583() offset 0;
+create temp view pg_namespace as select n.* from pg_catalog.pg_namespace n where pg_temp.trampa583() offset 0;
+create temp view pg_extension as select e.* from pg_catalog.pg_extension e where pg_temp.trampa583() offset 0;
+create temp view consumo_lecturas as select * from pg_catalog.pg_am where pg_temp.trampa583();
+select test.throws($$select count(*) from pg_database$$, 'TRAMPA583', '3 (fixture) the trap is armed for an unqualified name');
+create domain pg_temp.numeric as pg_catalog.numeric check (pg_temp.trampa583());
+create domain pg_temp.jsonb as pg_catalog.jsonb check (pg_temp.trampa583());
+create domain pg_temp.int4 as pg_catalog.int4 check (pg_temp.trampa583());
+create temp table r583 as select canopy.consumo_tomar() as r;
+drop domain pg_temp.numeric, pg_temp.jsonb, pg_temp.int4;
+drop view pg_temp.pg_database, pg_temp.pg_class, pg_temp.pg_namespace, pg_temp.pg_extension, pg_temp.consumo_lecturas;
+drop function pg_temp.trampa583();
+select test.ok((select r ->> 'v' = '1' and r -> 'repetida' is null and (r -> 'items' -> 0) is not null from r583),
+               '3 with the traps in place it measured again and answered (no trap ran: each would have stopped it)');
+select test.throws($$select count(*) from public.orders$$, 'permission denied', '3 and it still cannot read a sale');
 reset role;
+select test.ok(not has_table_privilege('canopy_consumo', 'public.orders', 'SELECT, UPDATE')
+               and not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                                where n.nspname = 'public' and c.relname ~ 'pwn|trampa'),
+               '3 no right changed hands and nothing was created by the function''s owner');
+drop table pg_temp.r583;   -- the paste below refuses an account that owns anything, a temporary table included
 select test.eq((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
                  where n.nspname in ('public', 'canopy', 'acct', 'auth', 'storage') and c.relkind in ('r', 'p', 'v', 'm', 'f')
                    and (has_table_privilege('canopy_consumo', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')

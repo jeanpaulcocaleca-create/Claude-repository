@@ -10,7 +10,10 @@
    S6 a change made while the page downloads is not hidden by a quick change back (the stamp is held only when the
       question before and after the download agree);
    S7 a photo that failed is still asked for again after its retry time, with nothing downloaded (before version 4 every
-      read did it). */
+      read did it);
+   S8 a price changed and changed back WHILE the menu downloads (the database ends as it began, so the content alone
+      looks unchanged): the in-between price does not stay on screen as «al día», because the stamp carries the
+      version of each row (review 2026-12-09). */
 'use strict';
 const assert = require('assert');
 const { page, goto, until, sql } = require('../lib');
@@ -256,6 +259,31 @@ module.exports.tests = [
       await until(async () => (await latte()) === 'foto', 6000, 'the board: the photo back within a cycle or two');
       assert.strictEqual(bajadas(t, t0), 0, 'the board: nothing downloaded meanwhile ' + JSON.stringify(t.api.filter((x) => x.t >= t0).map((x) => x.que)));
       assert.deepStrictEqual(t.errors, []);
+    }
+  },
+  {
+    name: 'S8 a price changed and changed back during the menu download (A, B, A): the in-between price does not stay on screen',
+    run: async ({ browser }) => {
+      const p0 = CAPPU();
+      let armado = false;
+      const pg = await tv(browser, '/pantalla-menu.html?tv=menu-1', { cada: 1000, revisar: 250 },
+        (p) => p.route(/\/rest\/v1\/menu_categories/, async (r) => {
+          if (!armado) return r.continue();
+          armado = false;
+          sql(`update menu_items set price_crc = 4999 where name = 'Cappuccino'`);
+          const resp = await r.fetch();
+          const body = await resp.text();
+          sql(`update menu_items set price_crc = ${p0} where name = 'Cappuccino'`);   // back, before the page has the answer
+          return r.fulfill({ response: resp, body });
+        }));
+      await until(async () => (await info(pg)).sello.ultimo === 'igual', 15000, 'unchanged');
+      armado = true;
+      sql(`update menu_items set price_crc = price_crc + 1 where name = 'Mocha'`);   // another item: the next cycle downloads
+      await until(async () => (await precios(pg)).includes(4999), 6000, 'the in-between price, read during the download');
+      await until(async () => { const pr = await precios(pg); return !pr.includes(4999) && pr.includes(p0); }, 6000,
+        'the price the database holds again, within a few cycles (the reviewer saw 4999 «al día» for 12 s and on)');
+      assert.strictEqual(CAPPU(), p0);
+      assert.deepStrictEqual(pg.errors, []);
     }
   }
 ];

@@ -4,11 +4,14 @@
 # Entra a la base con la cuenta canopy_consumo (secreto CONSUMO_DB_URL), que solo puede ejecutar
 # canopy.consumo_tomar() (migración 0044): la base mide, estima contra los cupos del plan gratuito, anota la lectura y
 # devuelve el resumen. Este script lo revisa y decide el color de la corrida:
-#   * verde: la lectura salió bien y nada llega al 75 % (el 50 % se ve solo en la tarjeta de Inicio);
-#   * ROJA: la lectura falló (sin extensión, sin permiso, contadores reiniciados, lectura anterior vieja, respuesta vacía,
-#     nula o imposible, sin conexión) o algo llegó al 75 % o al 90 % (dice qué, y cuántos días quedan al ritmo de hoy).
+#   * verde: la lectura salió bien y nada llega al 75 % (el 50 % se ve solo en la tarjeta de Inicio); o algo sigue en el
+#     75/90 % ya avisado en las últimas 20 horas, o un «posible aviso» de una ventana corta: el título lo dice
+#     («Sigue el AVISO», «Posible AVISO») y queda una anotación amarilla en la corrida, pero sin otro correo;
+#   * ROJA: la lectura falló (sin extensión, sin permiso, sin ver el texto de las consultas, lectura anterior vieja,
+#     respuesta vacía, nula o imposible, sin conexión) o algo llegó al 75 % o al 90 % (dice qué, y cuántos días quedan).
 #     GitHub manda un correo por cada corrida roja (docs/ACTIVACION-AVISOS.md, paso 4). Nunca una corrida verde con 0 %
-#     en lugar de «no se pudo medir».
+#     en lugar de «no se pudo medir». Una lectura «repetida» (otra corrida en menos de 20 minutos) conserva el color de la
+#     lectura que repite.
 # Nunca muestra la dirección del secreto ni la contraseña (GitHub solo tapa el secreto ENTERO en sus registros).
 # Variables: CONSUMO_DB_URL (secreto, obligatorio), SUPABASE_URL (variable, opcional: revisa que la cuenta sea de ese
 # proyecto), GITHUB_STEP_SUMMARY (la pone GitHub). Para las pruebas: CONSUMO_PSQL (el psql a usar).
@@ -18,7 +21,10 @@ PSQL="${CONSUMO_PSQL:-psql}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-export PGCONNECT_TIMEOUT=20 PGAPPNAME=canopy-consumo PGOPTIONS='-c statement_timeout=60s'
+# the one-minute limit is the account's own (consumo-cuenta.sql: alter role ... set statement_timeout): no startup options,
+# which the Session pooler may refuse
+export PGCONNECT_TIMEOUT=20 PGAPPNAME=canopy-consumo
+unset PGOPTIONS
 
 resumen() { printf '%s\n' "$@" >> "$SUMMARY"; }
 rojo() {   # the run turns red with one plain line (and, when it can, a failed reading in the database)
@@ -138,8 +144,10 @@ if estado not in ('ok', 'fallida'):
 items = r.get('items')
 motivos = r.get('motivos')
 avisar = r.get('avisar')
-if not isinstance(motivos, list) or not isinstance(avisar, list) or not isinstance(items, list):
-    bad('faltan partes de la respuesta (motivos, avisar o items)')
+alerta = r.get('alerta', [])
+notas = r.get('notas', [])
+if not isinstance(motivos, list) or not isinstance(avisar, list) or not isinstance(items, list) or not isinstance(alerta, list) or not isinstance(notas, list):
+    bad('faltan partes de la respuesta (motivos, avisar, alerta, notas o items)')
 if estado == 'fallida' and not motivos:
     bad('una lectura fallida sin motivo')
 if estado == 'ok' and motivos:
@@ -149,7 +157,8 @@ try:
 except Exception:
     bad('sin la hora de la lectura')
 edad = (datetime.datetime.now(datetime.timezone.utc) - t).total_seconds()
-if not r.get('repetida') and abs(edad) > 900:
+# a «repetida» answers the reading of less than 20 minutes ago: it is checked too, with that margin
+if abs(edad) > (1500 if r.get('repetida') else 900):
     bad('la hora de la lectura no es la de ahora (%d minutos de diferencia)' % (edad // 60))
 claves = {'egreso_cache', 'egreso', 'registros', 'base', 'archivos', 'disco'}
 if items or estado == 'ok':
@@ -173,10 +182,15 @@ if items or estado == 'ok':
             bad('%s: tamaño imposible' % i.get('clave'))
         if i.get('clave') == 'base' and disp is True and i.get('bytes', 0) <= 0:
             bad('la base midió 0 bytes')
-    for k in avisar:
+    for k in avisar + alerta:
         it = next((i for i in items if i.get('clave') == k), None)
         if not it or (it.get('nivel') or 0) < 75:
             bad('un aviso de %s sin un nivel de 75 %% o más' % k)
+    if 'alerta' in r and not set(avisar) <= set(alerta):
+        bad('un aviso que no está en la lista de alertas')
+    for i in items:
+        if i.get('disponible') is True and i.get('cuenta', True) and (i.get('nivel') or 0) >= 75 and 'alerta' in r and i.get('clave') not in alerta:
+            bad('%s: %r %% sin alerta' % (i.get('clave'), i.get('porcentaje')))
 
 def num(x, d=1):
     return ('%.*f' % (d, x)).replace('.', ',')
@@ -185,17 +199,27 @@ def gb(b):
         return '?'
     return num(b / 1e9, 2) + ' GB' if b >= 1e9 else num(b / 1e6, 1) + ' MB' if b >= 1e6 else num(b / 1e3, 0) + ' KB'
 lines = []
-titulo = ('FALLÓ' if estado == 'fallida' else 'AVISO' if avisar else 'bien')
+sin_correo = {i.get('sin_correo') for i in items if isinstance(i, dict) and i.get('clave') in alerta}
+if estado == 'fallida':
+    titulo = 'FALLÓ'
+elif avisar:
+    titulo = 'AVISO'
+elif alerta and 'ya_avisado' in sin_correo:
+    titulo = 'Sigue el AVISO (ya avisado en las últimas 20 horas: esta corrida no repite el correo)'
+elif alerta:
+    titulo = 'Posible AVISO (ventana corta: se confirma con un día de lecturas)'
+else:
+    titulo = 'bien'
 if r.get('repetida'):
-    titulo = 'repetida (la de hace menos de 20 minutos; ya se informó entonces)'
+    titulo += ' · repetida (la lectura de hace menos de 20 minutos, con su color)'
 lines.append('### Lectura de consumo: ' + titulo)
 lines.append('')
 for l in str(r.get('mensaje') or '').split('\n'):
     if l.strip():
         lines.append('- ' + l.strip())
 lines.append('')
-lines.append('| Cupo (plan gratuito) | Estimado | Nivel | Días | Nota |')
-lines.append('|---|---|---|---|---|')
+lines.append('| Cupo (plan gratuito) | Estimado | Nivel | Días | Para volver al gratuito | Nota |')
+lines.append('|---|---|---|---|---|---|')
 for i in items:
     if i.get('disponible'):
         est = (num(i['porcentaje']) + ' %') if i.get('porcentaje') is not None else '?'
@@ -203,23 +227,35 @@ for i in items:
             est += ' (' + gb(i.get('ritmo_dia')) + ' por día)'
         else:
             est += ' (' + gb(i.get('bytes')) + ')'
-        nota = '' if i.get('calibrada', True) else 'sin calibrar'
-        if not i.get('cuenta', True):
-            nota = 'sin calibrar: solo en la tarjeta'
+        nota = '' if i.get('calibrada', True) else 'sin calibrar: compárela con Supabase → Usage'
+        if i.get('base_ritmo') == 'peor':
+            nota = (nota + '; ' if nota else '') + 'al ritmo del peor día de los últimos 14 (' + gb(i.get('peor_dia')) + ' por día)'
         if i.get('nota'):
             nota = (nota + '; ' if nota else '') + i['nota']
     else:
         est, nota = 'no disponible', i.get('motivo') or ''
     dias = num(i['dias'], 0) if i.get('dias') is not None else ''
-    lines.append('| %s | %s | %s | %s | %s |' % (i.get('nombre', i.get('clave')), est,
-                 (str(i['nivel']) + ' %') if i.get('nivel') is not None else '', dias, nota.replace('|', '/')))
+    # the two figures the return to the free plan is decided on (docs/ACTIVACION-AVISOS.md, paso 6): 45+ days at the
+    # worst day, 80 % or less in 12 months
+    volver = ''
+    if i.get('disponible') and i.get('tipo') == 'ritmo' and i.get('dias_cupo') is not None:
+        volver = '%s días de cupo al %s (45 o más)' % (num(i['dias_cupo'], 0), 'peor día' if i.get('dias_cupo_base') == 'peor' else 'ritmo de hoy')
+    elif i.get('disponible') and i.get('porcentaje_12_meses') is not None:
+        volver = '%s %% en 12 meses (80 %% o menos)' % num(i['porcentaje_12_meses'])
+    lines.append('| %s | %s | %s | %s | %s | %s |' % (i.get('nombre', i.get('clave')), est,
+                 (str(i['nivel']) + ' %') if i.get('nivel') is not None else '', dias, volver, nota.replace('|', '/')))
 rutas = r.get('rutas') or []
 if rutas:
     lines.append('')
     lines.append('Lo que más consulta (por día): ' + ', '.join('%s %s' % (x.get('ruta'), x.get('por_dia')) for x in rutas[:6]))
 out('resumen.md', '\n'.join(lines) + '\n')
 out('mensaje', str(r.get('mensaje') or ''))
-out('color', 'rojo' if (not r.get('repetida') and (estado == 'fallida' or avisar)) else 'verde')
+out('color', 'rojo' if (estado == 'fallida' or avisar) else 'verde')
+# a level of 75/90 % without an e-mail this time (already warned, or a short window): a yellow note on the run
+# (GitHub's workflow command: % and line breaks escaped)
+anot = '' if (estado == 'fallida' or avisar or not alerta) else \
+    (' / '.join(l.strip() for l in str(r.get('mensaje') or '').split('\n') if 'AVISO' in l)[:900] or ('alerta en ' + ', '.join(alerta)))
+out('anotacion', anot.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
 PY
 [ $? -eq 0 ] || rojo "no se pudo revisar la respuesta (python3 falló)"
 if [ -s "$WORK/mala" ]; then
@@ -227,6 +263,9 @@ if [ -s "$WORK/mala" ]; then
 fi
 cat "$WORK/resumen.md" >> "$SUMMARY"
 cat "$WORK/mensaje"; echo
+if [ -s "$WORK/anotacion" ]; then
+  echo "::warning title=Consumo alto sin correo esta vez::$(cat "$WORK/anotacion")"
+fi
 if [ "$(cat "$WORK/color")" = rojo ]; then
   echo "Corrida en ROJO: vea el resumen (docs/ACTIVACION-AVISOS.md, «Qué hacer con un aviso»)."
   exit 1

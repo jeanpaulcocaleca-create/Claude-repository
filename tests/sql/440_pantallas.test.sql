@@ -111,8 +111,9 @@ select test.eq((select string_agg(p.proname, ' ' order by p.proname) from pg_pro
                '_screen_actor _screen_log _screen_owner_any_device diapositiva_estado diapositiva_guardar pantalla_datos pantalla_guardar pantalla_sello pantallas_estado',
                'the owner-rights functions (0044''s pantalla_sello among them)');
 select test.eq((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(pantalla|diapositiva|_screen|_slide)'
-                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c = 'search_path=public')), 0,
-               'every one of them fixes its search path');
+                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c
+                                    where c = 'search_path=public' or c = 'search_path=pg_catalog, public, pg_temp')), 0,
+               'every one of them fixes its search path (0044''s pantalla_sello also puts pg_temp last)');
 select test.eq((select string_agg(p.proname || '=' || p.provolatile::text, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.proname in ('pantalla_datos', 'pantallas_estado', 'pantalla_guardar', 'diapositiva_guardar', 'diapositiva_estado')),
                'diapositiva_estado=v diapositiva_guardar=v pantalla_datos=s pantalla_guardar=v pantallas_estado=s',

@@ -516,7 +516,10 @@ function showBackupParts(rs){
   card.hidden = false;
 }
 /* the usage estimate (every 6 h, ops/backup/repositorio-respaldos/consumo.yml): each Free-plan quota with its level;
-   75 % and 90 % red, 50 % amber (the job's run turns red at 75 and 90 %; 50 % shows here only) */
+   75 % and 90 % red, 50 % amber (the job's run turns red at 75 and 90 %; 50 % shows here only). The headline takes the
+   highest level of the reading AND of its rows, so a red row never sits under a green title (review 2026-12-09). Each row
+   also gives the figure the return to the free plan is decided on (docs/ACTIVACION-AVISOS.md, paso 6): days of quota at
+   the worst day (45 or more), a size in 12 months (80 % or less). */
 var USE_NAME = {egreso_cache: 'Photos from the fast copy (Cached Egress)', egreso: 'Other traffic (Egress)', registros: 'Logged requests (Logs Ingest)',
                 base: 'Database (Database Size)', archivos: 'Files (Storage Size)', disco: 'Disk (Disk)'};
 function usePct(p){ p = Number(p); return p > 0 && p < 1 ? '<1' : String(Math.round(p)); }
@@ -532,6 +535,7 @@ function showUsage(c){
     card.hidden = false; return;
   }
   var r = c.resumen, nivel = Number(r.nivel) || 0, fallida = r.estado === 'fallida';
+  (r.items || []).forEach(function (it){ if (it.disponible && it.nivel != null) nivel = Math.max(nivel, Number(it.nivel) || 0); });
   card.className = 'card bkcard parts ' + (fallida || nivel >= 75 ? 'red' : c.vieja || nivel >= 50 ? 'amber' : 'green');
   title.textContent = fallida ? 'The usage reading failed' : nivel >= 75 ? "Usage near the free plan's limit"
                     : c.vieja ? 'The usage reading is late' : nivel >= 50 ? 'Usage over half of the free plan' : 'Usage within the free plan';
@@ -539,6 +543,7 @@ function showUsage(c){
                      c.vieja ? 'it runs every 6 h: see docs/ACTIVACION-AVISOS.md' : null,
                      r.calibrada === false ? 'traffic estimates not calibrated yet' : null].filter(Boolean).join(' · ');
   if (fallida && r.motivos && r.motivos.length) why.textContent = ' · ' + r.motivos.join('; ');
+  else if (r.notas && r.notas.length) why.textContent = ' · Nota: ' + r.notas.join('; ');
   (r.items || []).forEach(function (it){
     var row = document.createElement('div');
     row.innerHTML = '<span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span>';
@@ -546,13 +551,18 @@ function showUsage(c){
     if (!it.disponible){ parts.push('not available'); extra = it.motivo; }
     else if (it.tipo === 'ritmo'){
       parts.push(usePct(it.porcentaje) + (r.ciclo ? ' % of the free plan by the end of the cycle' : ' % of the free plan in 31 days'));
+      if (it.base_ritmo === 'peor') parts.push('at the rate of the worst day of the last 14');
       if (it.dias != null) parts.push((r.ciclo ? 'what is left lasts about ' : 'the whole quota lasts about ') + Math.round(it.dias) + ' days');
+      if (it.dias_cupo != null) parts.push((it.dias_cupo_base === 'peor' ? 'worst day: the quota lasts ' : "today's rate: the quota lasts ")
+                                           + Math.round(it.dias_cupo) + ' days (45 or more to return to the free plan)');
       if (it.calibrada === false) parts.push('estimate not calibrated');
     } else {
       parts.push(usePct(it.porcentaje) + ' % of the free plan');
       if (it.dias != null) parts.push('full in about ' + Math.round(it.dias) + ' days');
+      if (it.porcentaje_12_meses != null) parts.push('in 12 months: ' + usePct(it.porcentaje_12_meses) + ' % (80 % or less to return to the free plan)');
+      if (it.minimo) parts.push('a minimum: ' + (Number(it.sin_tamano) || 0) + ' files without a size noted in Storage');
     }
-    bkRow(row, !it.disponible || n == null ? '' : n >= 75 ? 'rojo' : n >= 50 ? 'ambar' : 'verde', parts, extra);
+    bkRow(row, !it.disponible || n == null ? '' : n >= 75 ? 'rojo' : n >= 50 || it.minimo ? 'ambar' : 'verde', parts, extra);
     rows.appendChild(row);
   });
   card.hidden = false;

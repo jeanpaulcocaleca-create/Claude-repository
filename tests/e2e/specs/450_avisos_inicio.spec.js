@@ -159,5 +159,43 @@ module.exports.tests = [
       await says(pg, '#useSub', 'Última lectura · hace 20 h · corre cada 6 h: vea docs/ACTIVACION-AVISOS.md', 'late reading detail');
       assert.deepStrictEqual(pg.errors, []);
     }
+  },
+  {
+    name: 'usage (review 2026-12-09): a red row never sits under a green title; the worst day, the 12-month size, the files without a size and the notes are shown',
+    run: async ({ browser }) => {
+      run('ok', 2, 'passed', `'respaldo completo'`);
+      const it = (clave, tipo, porcentaje, nivel, dias, extra) => Object.assign({ clave, tipo, porcentaje, nivel, dias, disponible: true, cuenta: true, calibrada: tipo === 'tamano' }, extra || {});
+      // the reviewer's case: the uncalibrated photo traffic at 92 % while the reading's own level says 0 (as the first
+      // version of 0044 wrote it): the headline follows the rows
+      const resumen = { v: 1, medido_en: new Date().toISOString(), estado: 'ok', nivel: 0, calibrada: false, avisar: [], alerta: ['egreso_cache'],
+        notas: ['3 archivos no tienen su tamaño anotado en Storage: la cifra de Archivos es un mínimo'], motivos: [],
+        items: [it('egreso_cache', 'ritmo', 92.3, 90, 3.6, { base_ritmo: 'peor', dias_cupo: 3.4, dias_cupo_base: 'peor' }),
+                it('egreso', 'ritmo', 10, 0, 300, { dias_cupo: 310, dias_cupo_base: 'hoy' }), it('registros', 'ritmo', 5, 0, 600),
+                it('base', 'tamano', 20, 0, 400, { porcentaje_12_meses: 85.3 }), it('archivos', 'tamano', 3, 0, null, { minimo: true, sin_tamano: 3 }),
+                it('disco', 'tamano', 10, 0, null)],
+        rutas: [], mensaje: 'x' };
+      sql(`delete from canopy.consumo_lecturas`);   // test data only: the readings of this throw-away database
+      sql(`insert into canopy.consumo_lecturas (medido_en, estado, nivel, resumen) values (now(), 'ok', 0, '${JSON.stringify(resumen).replace(/'/g, "''")}'::jsonb)`);
+      let pg = await home(browser, 'en');
+      await until(async () => (await text(pg, '#useTitle')) === "Usage near the free plan's limit", 10000, 'the red title from the 92 % row');
+      assert.strictEqual(await cls(pg, '#useCard'), 'card bkcard parts red');
+      const rows = await pg.locator('#useRows .bkrow').evaluateAll((els) => els.map((e) => e.className.trim() + ' | ' + e.textContent));
+      assert.deepStrictEqual(rows, [
+        'bkrow red | Photos from the fast copy (Cached Egress) · 92 % of the free plan in 31 days · at the rate of the worst day of the last 14 · the whole quota lasts about 4 days · worst day: the quota lasts 3 days (45 or more to return to the free plan) · estimate not calibrated',
+        "bkrow green | Other traffic (Egress) · 10 % of the free plan in 31 days · the whole quota lasts about 300 days · today's rate: the quota lasts 310 days (45 or more to return to the free plan) · estimate not calibrated",
+        'bkrow green | Logged requests (Logs Ingest) · 5 % of the free plan in 31 days · the whole quota lasts about 600 days · estimate not calibrated',
+        'bkrow green | Database (Database Size) · 20 % of the free plan · full in about 400 days · in 12 months: 85 % (80 % or less to return to the free plan)',
+        'bkrow amber | Files (Storage Size) · 3 % of the free plan · a minimum: 3 files without a size noted in Storage',
+        'bkrow green | Disk (Disk) · 10 % of the free plan']);
+      assert.strictEqual(await text(pg, '#useWhy'), ' · Nota: 3 archivos no tienen su tamaño anotado en Storage: la cifra de Archivos es un mínimo');
+      assert.deepStrictEqual(pg.errors, []);
+      pg = await home(browser, 'es');
+      await until(async () => (await text(pg, '#useTitle')) === 'El consumo está cerca del límite del plan gratuito', 10000, 'the red title in Spanish');
+      await says(pg, '#useRows .bkrow:nth-child(1) .t', 'Fotos desde la copia rápida (Cached Egress) · 92 % del cupo gratuito en 31 días · al ritmo del peor día de los últimos 14 · el cupo entero dura unos 4 días · peor día: el cupo dura 3 días (45 o más para volver al plan gratuito) · estimación sin calibrar', 'the worst day in Spanish');
+      await says(pg, '#useRows .bkrow:nth-child(2) .t', 'Resto del tráfico (Egress) · 10 % del cupo gratuito en 31 días · el cupo entero dura unos 300 días · ritmo de hoy: el cupo dura 310 días (45 o más para volver al plan gratuito) · estimación sin calibrar', "today's rate in Spanish");
+      await says(pg, '#useRows .bkrow:nth-child(4) .t', 'Base de datos (Database Size) · 20 % del cupo gratuito · lleno en unos 400 días · en 12 meses: 85 % (80 % o menos para volver al plan gratuito)', 'the 12-month size in Spanish');
+      await says(pg, '#useRows .bkrow:nth-child(5) .t', 'Archivos (Storage Size) · 3 % del cupo gratuito · un mínimo: 3 archivos sin tamaño anotado en Storage', 'the minimum in Spanish');
+      assert.deepStrictEqual(pg.errors, []);
+    }
   }
 ];
