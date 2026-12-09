@@ -22,6 +22,7 @@ create function test.bucket560(b text) returns text language sql stable as $$
 
 -- 0043 (the chat guard) comes after: reverted first (a reversal refuses while a later migration is applied)
 \o /dev/null
+\ir ../../supabase/tools/reversion-0046.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \o
 -- 1) as built: the limit, the types, what was there before

@@ -48,6 +48,11 @@ CHANGED+=(website/accounting.html website/admin.html website/contabilidad.html w
 # registered by version.js on a published build over https; the kill switch sw-off.txt is NOT a file of this version)
 NEW+=(website/sw.js)
 CHANGED+=(website/version.js)
+# Version 6, «Marcas guardadas en la tableta» (docs/ACTIVACION-MARCAS-GUARDADAS.md; ships OFF): migration 0046; the time
+# clock keeps a punch on the tablet when the switch is on, each person confirms it with their PIN, a manager reviews it in
+# the approvals log; Home records the accountant's confirmation with its date; the payroll's period view lists them
+NEW+=(supabase/migrations/0046_marcas_guardadas.sql)
+CHANGED+=(website/time.html website/home.html website/accounting.html website/lang.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

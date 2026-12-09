@@ -9,6 +9,7 @@ select test.eq(public.manager_save_staff(null, null, null, 'Nuevo', '5284', true
 reset role;
 
 \o /dev/null
+\ir ../../supabase/tools/reversion-0046.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
 \ir ../../supabase/tools/reversion-0041.sql

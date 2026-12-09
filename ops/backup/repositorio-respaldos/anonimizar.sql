@@ -62,13 +62,16 @@ declare
                        'public.supplier_advances.void_reason',
                        -- 0041: where the accountant's approval of the paper sales is written
                        'public.paper_sales_switch.reference',
+                       -- 0046: why the tablet kept a punch (said by the page) and a manager's reason to approve or reject it
+                       'public.clock_kept_punches.reason', 'public.clock_kept_reviews.reason',
                        'acct.entries.memo', 'acct.lines.memo'];
   -- emptied (nullable): a bank account's last digits, the e-invoice receiver and Hacienda's answer about it
   cleared text[] := array['public.bank_accounts.last4', 'public.e_documents.receiver', 'public.e_documents.response',
                           'public.vendors.tax_id',    -- 0034: a supplier's cédula
                           'public.discount_approvals.session_id',    -- 0038: the sign-in that asked for a discount
                           'public.vendor_pay_info.sinpe',            -- 0039: how a supplier is paid (a SINPE number, an account)
-                          'public.paper_notes.session_id'];          -- 0041: the sign-in a paper note was typed with
+                          'public.paper_notes.session_id',           -- 0041: the sign-in a paper note was typed with
+                          'public.clock_kept_punches.session_id'];   -- 0046: the sign-in that sent a kept punch
   -- handled one by one below
   special text[] := array['public.staff.name', 'public.staff.pin_hash', 'public.vendors.name', 'public.vendors.contact_name', 'public.vendors.phone',
                           'public.vendors.whatsapp', 'public.vendors.email', 'public.orders.guest_name', 'public.orders.guest_phone',
@@ -152,7 +155,11 @@ declare
                        -- who took the money, typed it or approved it is "Persona" by name, above; which move of a paper sale a
                        -- count had already seen ('sale' or 'void')
                        'public.paper_notes.number', 'public.paper_notes.payment_method', 'public.paper_notes.lines',
-                       'public.paper_note_stock_skips.kind'];
+                       'public.paper_note_stock_skips.kind',
+                       -- 0046: a kept punch's kind (in/out), its flags, how it came (tablet/pin); a review's action, the switch's
+                       -- mode and what an approval made: codes, no person (the person and the reviewer are "Persona" by name, above)
+                       'public.clock_kept_punches.kind', 'public.clock_kept_punches.flags', 'public.clock_kept_punches.via',
+                       'public.clock_kept_reviews.action', 'public.clock_kept_reviews.mode', 'public.clock_kept_reviews.entry_was'];
   unknown text;
 begin
   if pin !~ '^[0-9]{4,8}$' then raise exception 'STAGING_PIN debe tener de 4 a 8 dígitos'; end if;
