@@ -160,7 +160,7 @@ var TOKEN_KEY = 'hg-room-order-' + CODE;
 
 var T = {
   en: {bad_title:'This card is not valid', bad_body:'Please ask at the café and we will sort it out.',
-       down_title:'We cannot reach the café right now', down_body:'Your card is fine. Please try again in a minute, or order at the counter.', retry:'Try again',
+       down_title:'We cannot reach the café right now', down_body:'So we could not check your card. Please try again in a minute, or order at the counter.', retry:'Try again',
        room:'Room {n}', sub:'Order from your room, pay at the window when you pick up.',
        closed:'Room ordering is open from {o} to {c}. See you then!', closed_off:'Room ordering is paused right now. Please come to the counter.',
        review_title:'Your order', total:'Total', pay_note:'You pay at the window when your order is ready. Cash, card or SINPE.',
@@ -176,7 +176,7 @@ var T = {
        e_closed:'Room ordering is closed right now.', e_item_unavailable:'One of the items just sold out. Please review your order.',
        e_generic:'Could not send the order. Check your connection and try again.', sending:'Sending…'},
   es: {bad_title:'Esta tarjeta no es válida', bad_body:'Consulte en el café y lo resolvemos.',
-       down_title:'No logramos comunicarnos con el café en este momento', down_body:'Su tarjeta está bien. Intente de nuevo en un minuto o pida en el mostrador.', retry:'Intentar de nuevo',
+       down_title:'No logramos comunicarnos con el café en este momento', down_body:'Por eso no pudimos comprobar su tarjeta. Intente de nuevo en un minuto o pida en el mostrador.', retry:'Intentar de nuevo',
        room:'Habitación {n}', sub:'Pida desde su habitación y pague en la ventanilla al recoger.',
        closed:'Los pedidos desde la habitación están abiertos de {o} a {c}. ¡Nos vemos!', closed_off:'Los pedidos desde la habitación están en pausa. Acérquese al mostrador.',
        review_title:'Su pedido', total:'Total', pay_note:'Paga en la ventanilla cuando su pedido esté listo. Efectivo, tarjeta o SINPE.',
@@ -220,9 +220,11 @@ async function start(){
   applyLang();
   if (!CODE){ show('badView'); return; }
   var r = await db.rpc('room_lookup', {p_code: CODE});
-  /* version 7: the café's system not answering is not a bad card (the card is checked again when it answers) */
-  if (r.error && !(r.status >= 400 && r.status < 500)){ show('downView'); return; }
-  if (r.error || !r.data || !r.data.ok){ show('badView'); return; }
+  /* version 7: only room_lookup's own answer says a card is not valid ({ok: false}, as data); any refusal or silence of
+     the café's system (no network, 5xx, the 402 of a restricted project, 429, 401/403) is not a bad card: the outage
+     view, which says the card could not be checked (it is checked again when the system answers) */
+  if (r.data && r.data.ok === false){ show('badView'); return; }
+  if (r.error || !r.data || r.data.ok !== true){ show('downView'); return; }
   room = r.data;
   applyLang();
   var tok = null; try{ tok = localStorage.getItem(TOKEN_KEY); }catch(e){}
@@ -239,19 +241,20 @@ function renderClosed(){
 
 /* ---------- menu ---------- */
 /* version 7 (sitio.js): with the published place set, its copy when the live read confirms it, else the room's own
-   fixed-shape function (the card checked again by room_lookup); a copy the database did not confirm is not used here,
-   since an order needs the database anyway. Without the place (empty, today): the read below, as before; once the
-   tables are closed to visitors (the contract), the same menu from the room's function */
+   fixed-shape function (the card checked again by room_lookup; its code sent in a POST body, never in an address); a
+   copy the database did not confirm is not used here, since an order needs the database anyway, and the tables are
+   never read. Without the place (empty, today, or 0047 not there): the read below, as before; once the tables are
+   closed to visitors (the contract), the same menu from the room's function */
 async function readMenu(){
   if (window.HG_SITIO && HG_SITIO.activo){
     var s = await HG_SITIO.menu({codigo: CODE});
-    if (s && s.confirmado && s.menu) return s.menu;
+    if (s) return s.confirmado && s.menu ? s.menu : null;   /* with the place set: never the tables */
   }
   var r = await db.from('menu_categories')
     .select('name,sort,menu_items(id,name,description,price_crc,photo_url,available,sort)').order('sort');
   if (!r.error) return r.data;
   if ((r.status === 401 || r.status === 403) && window.HG_SITIO){
-    var f = await HG_SITIO.funcion('sitio_menu_habitacion', {p_code: CODE});
+    var f = await HG_SITIO.funcion('sitio_menu_habitacion', {p_code: CODE}, {post: true});
     if (f.ok && f.body && Array.isArray(f.body.menu)) return f.body.menu;
   }
   return null;

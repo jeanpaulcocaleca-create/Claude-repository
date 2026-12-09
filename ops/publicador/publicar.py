@@ -8,17 +8,25 @@ What it does, each run:
   1. ONE read, with the public key only (the anon key of website/config.js, public by design; no secret):
      GET rpc/sitio_publicacion (migration 0047): the menu, the old board, each active TV's data, their stamps and counts,
      all from one consistent snapshot of the database.
-  2. Checks the read before anything is written (fail closed): its exact shape (no unknown key at any level), non-empty,
-     the counts it states equal to what it carries, the stamps well formed, the read not older than the published one,
-     and a sudden drop against the previous copy (products or categories down by more than 30 %, photos by more than
-     half, every product sold out at once) refused unless the owner runs it once by hand with --aceptar-baja.
+  2. Checks the read before anything is written (fail closed): its exact shape (no unknown key at any level), each
+     part's stamp equal to the SHA-256 of its text (the same check every page makes before using a part), at least
+     --minimo products (never an empty or near-empty menu, not even the first time), the counts it states equal to what
+     it carries, the read not older than the published one, and a sudden drop against the largest counts of the copies
+     published in the last 14 days (products or categories down by more than 30 %, photos by more than half, every
+     product sold out at once: also a drop spread over several runs) refused unless the owner runs it once by hand with
+     --aceptar-baja.
   3. Copies the photos the pages show (each product's photo and its thumbnail, every TV's photos), only from the
      project's public Storage, each accepted only whole (the same rules and code as tools/fotos/copiar-fotos.py, version
-     3); a photo that cannot be downloaded keeps its previous copy, or is left out (the pages show it from Supabase).
-  4. Writes, into --salida: datos/<part>-<hash>.json (the menu, the old board, each TV, the photo list; the name changes
-     when the content does, so a browser's or a CDN's cache never serves an old one), fotos/<sha256[:20]>.<ext>, and LAST
-     manifiesto.json (what is published, its stamps, when the database was read, the counts), which the pages fetch
-     without cache. Files of the previous generation stay (a page that read the previous manifest still finds them).
+     3). A photo already in the previous copy (checked by its SHA-256) is NOT asked for again: a photo's address never
+     changes its content (the Menu Manager and Pantallas upload with upsert off, a new name each time), so after the first
+     run only new photos cost Supabase egress. New photos are fetched within a budget (--fotos-max per run, --fotos-segundos
+     in all, 15 s each); one not fetched in time, or that fails, is left out (the pages show it from Supabase) and is
+     tried again on the next run. The data part is always published.
+  4. Writes, into --salida: datos/<part>-<hash>.json (the menu, the old board, each TV: the exact text the database
+     stamped, unchanged; the photo list; the name changes when the content does, so a browser's or a CDN's cache never
+     serves an old one), fotos/<sha256[:20]>.<ext>, and LAST manifiesto.json (what is published, its stamps, when the
+     database was read, the counts and those of the copies before), which the pages fetch without cache. Files of the
+     previous generation stay (a page that read the previous manifest still finds them).
   When nothing changed it writes nothing (no commit, no deploy), except a «heartbeat» every --latido hours: the manifest
   again with the new reading time, so an unchanged copy never looks stopped and the repository has activity (GitHub
   disables a scheduled workflow after 60 days without any).
@@ -28,7 +36,7 @@ What it does, each run:
   instead, as today.
 
 Usage: publicar.py (--origen origen.json | --supabase URL --clave KEY) --salida DIR [--resumen FILE] [--latido HORAS]
-                   [--aceptar-baja]
+                   [--aceptar-baja] [--minimo N] [--fotos-max N] [--fotos-segundos S]
        origen.json: {"url": "https://<project>.supabase.co", "clave": "<the public anon key of website/config.js>"}
 Exit codes: 0 published, or nothing changed; 3 refused (suspicious or failed read: nothing written, last copy kept);
 2 bad arguments (nothing written); 1 an unexpected error (nothing written after the check: the manifest goes last).
@@ -42,25 +50,29 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 
 VERSION = 1
-HEX32 = re.compile(r'^[0-9a-f]{32}$')
+HEX64 = re.compile(r'^[0-9a-f]{64}$')
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 TV_OK = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 ARCHIVO_OK = re.compile(r'^(datos|fotos)/[A-Za-z0-9._-]+$')
 CLAVES = {
     'raiz': {'v', 'now', 'menu', 'tablero', 'pantallas', 'cuentas'},
-    'menu': {'sello', 'menu'},
+    'menu': {'sello', 'texto', 'agotados'},
     'categoria': {'id', 'name', 'sort', 'menu_items'},
-    'producto': {'id', 'name', 'name_es', 'description', 'description_es', 'price_crc', 'photo_url', 'available', 'featured', 'sort'},
-    'tablero': {'sello', 'ajustes', 'grupos'},
+    'producto': {'id', 'name', 'name_es', 'description', 'description_es', 'price_crc', 'photo_url', 'featured', 'sort'},
+    'tablero': {'sello', 'texto'},
+    'tablero_texto': {'ajustes', 'grupos'},
     'ajustes': {'mode', 'rotation', 'menu_seconds', 'slide_seconds', 'tagline', 'theme'},
     'grupo': {'id', 'kicker', 'title', 'item_ids', 'sort'},
-    'pantalla': {'sello', 'datos'},
+    'pantalla': {'sello', 'texto'},
     'cuentas': {'categorias', 'productos', 'disponibles', 'con_foto', 'grupos', 'pantallas'},
 }
+HISTORIAL_DIAS = 14          # the copies whose counts a new read is compared with
+HISTORIAL_MAX = 30
 
 
 class Rechazo(Exception):
@@ -154,20 +166,33 @@ def llave_publica(clave, host):
     return None
 
 
-def validar(r):
-    """the read, checked whole; returns nothing, raises Rechazo with the reason"""
+def parte(p, clave, donde):
+    """a part as the database stamped it: {sello, texto, …}; its stamp must be the SHA-256 of its text (what every page
+    checks before using it), and the text is parsed here; returns the parsed value"""
+    exactas(p, clave, donde)
+    if not isinstance(p['sello'], str) or not HEX64.match(p['sello']):
+        raise Rechazo('el sello de %s no es válido' % donde)
+    if not isinstance(p['texto'], str) or hashlib.sha256(p['texto'].encode('utf-8')).hexdigest() != p['sello']:
+        raise Rechazo('el sello de %s no corresponde a su contenido' % donde)
+    try:
+        return json.loads(p['texto'])
+    except ValueError:
+        raise Rechazo('%s no trae un texto JSON' % donde)
+
+
+def validar(r, minimo=1):
+    """the read, checked whole; returns its parts parsed {menu, agotados, tablero, pantallas}, raises Rechazo with the
+    reason"""
     exactas(r, 'raiz', 'la respuesta')
     if r.get('v') != 1:
         raise Rechazo('versión de respuesta desconocida (%r)' % r.get('v'))
     if not fecha(r.get('now')):
         raise Rechazo('la respuesta no trae la hora del servidor')
-    exactas(r['menu'], 'menu', 'el menú')
-    if not HEX32.match(str(r['menu']['sello'])):
-        raise Rechazo('el sello del menú no es válido')
-    cats = r['menu']['menu']
+    cats = parte(r['menu'], 'menu', 'el menú')
     if not isinstance(cats, list) or not cats:
         raise Rechazo('el menú llegó vacío')
-    productos = disponibles = con_foto = 0
+    productos = con_foto = 0
+    ids = set()
     for c in cats:
         exactas(c, 'categoria', 'una categoría')
         if not UUID.match(str(c['id'])) or not isinstance(c['name'], str) or not c['name'].strip() or not (c['sort'] is None or entero(c['sort'])):
@@ -182,52 +207,74 @@ def validar(r):
                 raise Rechazo('el producto %r trae un precio u orden inválido' % i['name'])
             if not all(texto_o_nada(i[k]) for k in ('name_es', 'description', 'description_es', 'photo_url')):
                 raise Rechazo('el producto %r trae un texto inválido' % i['name'])
-            if i['available'] not in (True, False, None) or i['featured'] not in (True, False, None):
+            if i['featured'] not in (True, False, None):
                 raise Rechazo('el producto %r trae una marca inválida' % i['name'])
             productos += 1
-            disponibles += 1 if i['available'] is True else 0
+            ids.add(i['id'])
             con_foto += 1 if (i['photo_url'] or '').strip() else 0
-    exactas(r['tablero'], 'tablero', 'el tablero')
-    if not HEX32.match(str(r['tablero']['sello'])):
-        raise Rechazo('el sello del tablero no es válido')
-    if r['tablero']['ajustes'] is not None:
-        exactas(r['tablero']['ajustes'], 'ajustes', 'los ajustes del tablero')
-    if not isinstance(r['tablero']['grupos'], list):
+    if productos < max(1, minimo):
+        raise Rechazo('el menú trae %d productos (al menos %d): una lectura vacía o a medias no se publica nunca' % (productos, max(1, minimo)))
+    ag = r['menu']['agotados']
+    if not isinstance(ag, list) or not all(isinstance(x, str) and x in ids for x in ag) or len(set(ag)) != len(ag):
+        raise Rechazo('la lista de agotados no es de productos del menú')
+    t = parte(r['tablero'], 'tablero', 'el tablero')
+    exactas(t, 'tablero_texto', 'el tablero')
+    if t['ajustes'] is not None:
+        exactas(t['ajustes'], 'ajustes', 'los ajustes del tablero')
+    if not isinstance(t['grupos'], list):
         raise Rechazo('el tablero no trae su lista de diapositivas')
-    for g in r['tablero']['grupos']:
+    for g in t['grupos']:
         exactas(g, 'grupo', 'una diapositiva del tablero')
     if not isinstance(r['pantallas'], dict):
         raise Rechazo('las pantallas no vienen como lista por nombre')
+    pantallas = {}
     for tv, p in r['pantallas'].items():
         if not TV_OK.match(tv):
             raise Rechazo('nombre de TV inválido (%r)' % tv)
-        exactas(p, 'pantalla', 'la TV %s' % tv)
-        if not HEX32.match(str(p['sello'])) or not isinstance(p['datos'], dict) or 'now' in p['datos']:
+        d = parte(p, 'pantalla', 'la TV %s' % tv)
+        if not isinstance(d, dict) or 'now' in d:
             raise Rechazo('la TV %s trae datos inválidos' % tv)
-        if not isinstance(p['datos'].get('ok'), bool):
+        if not isinstance(d.get('ok'), bool):
             raise Rechazo('la TV %s no dice si está bien (ok)' % tv)
+        pantallas[tv] = d
     k = r['cuentas']
     exactas(k, 'cuentas', 'los conteos')
     if not all(entero(k[x]) and k[x] >= 0 for x in CLAVES['cuentas']):
         raise Rechazo('los conteos no son números')
-    contado = {'categorias': len(cats), 'productos': productos, 'disponibles': disponibles, 'con_foto': con_foto,
-               'grupos': len(r['tablero']['grupos']), 'pantallas': len(r['pantallas'])}
+    contado = {'categorias': len(cats), 'productos': productos, 'disponibles': productos - len(ag), 'con_foto': con_foto,
+               'grupos': len(t['grupos']), 'pantallas': len(pantallas)}
     for x, v in contado.items():
         if k[x] != v:
             raise Rechazo('los conteos no coinciden con lo que llegó (%s: dice %d, trae %d)' % (x, k[x], v))
+    return {'menu': cats, 'agotados': ag, 'tablero': t, 'pantallas': pantallas}
+
+
+def historial(previo, ahora):
+    """the counts of the copies published in the last HISTORIAL_DIAS days (the previous one included), newest first"""
+    if not previo:
+        return []
+    out = []
+    for h in [{'leido_en': previo.get('leido_en'), 'cuentas': previo.get('cuentas')}] + list(previo.get('historial') or []):
+        f = fecha(h.get('leido_en')) if isinstance(h, dict) else None
+        if f and isinstance(h.get('cuentas'), dict) and (ahora - f).total_seconds() <= HISTORIAL_DIAS * 86400 \
+                and not any(x['leido_en'] == h['leido_en'] for x in out):
+            out.append({'leido_en': h['leido_en'], 'cuentas': {x: v for x, v in h['cuentas'].items() if x in CLAVES['cuentas'] and entero(v)}})
+    return out[:HISTORIAL_MAX]
 
 
 def comparar(r, previo, aceptar_baja):
-    """a sudden drop against the copy published now is refused (a half-empty read published would hide the menu)"""
-    if not previo:
-        return []
-    p = previo.get('cuentas') if isinstance(previo.get('cuentas'), dict) else {}
+    """a sudden drop against the largest counts published in the last 14 days is refused (a half-empty read published
+    would hide the menu; several smaller drops in a row add up); returns (the drops accepted by hand, the history to keep)"""
+    ahora = fecha(r['now'])
+    ant = fecha((previo or {}).get('leido_en'))
+    if ant and ahora < ant:
+        raise Rechazo('la lectura (%s) es más vieja que la publicada (%s)' % (r['now'], previo.get('leido_en')))
+    hist = historial(previo, ahora)
     k = r['cuentas']
     bajas = []
 
     def n(x):
-        v = p.get(x)
-        return v if entero(v) else 0
+        return max([h['cuentas'].get(x, 0) for h in hist] or [0])
     if n('productos') >= 5 and k['productos'] < 0.7 * n('productos'):
         bajas.append('productos: %d → %d' % (n('productos'), k['productos']))
     if n('categorias') >= 3 and k['categorias'] < 0.7 * n('categorias'):
@@ -237,18 +284,15 @@ def comparar(r, previo, aceptar_baja):
     if n('disponibles') >= 5 and k['disponibles'] == 0:
         bajas.append('disponibles: %d → 0 (todo agotado a la vez)' % n('disponibles'))
     if bajas and not aceptar_baja:
-        raise Rechazo('baja repentina contra la copia publicada (%s). Si es real (un cambio grande del menú), corra el '
-                      'publicador una vez a mano con «aceptar baja»' % '; '.join(bajas))
-    ant = fecha(previo.get('leido_en'))
-    if ant and fecha(r['now']) < ant:
-        raise Rechazo('la lectura (%s) es más vieja que la publicada (%s)' % (r['now'], previo.get('leido_en')))
-    return bajas
+        raise Rechazo('baja repentina contra las copias publicadas en los últimos %d días (%s). Si es real (un cambio grande '
+                      'del menú), corra el publicador una vez a mano con «aceptar baja»' % (HISTORIAL_DIAS, '; '.join(bajas)))
+    return bajas, ([] if bajas else hist)
 
 
-def fotos_pedidas(r, publico):
+def fotos_pedidas(leido, publico):
     """every photo the pages and the TVs show, only from the project's public Storage"""
     out, fuera = [], []
-    for c in r['menu']['menu']:
+    for c in leido['menu']:
         for i in c['menu_items']:
             u = (i.get('photo_url') or '').strip()
             if u:
@@ -256,8 +300,8 @@ def fotos_pedidas(r, publico):
                 t = CF.miniatura(u)
                 if t:
                     out.append(t)
-    for p in r['pantallas'].values():
-        out += [u.strip() for u in CF.fotos_de_tv(p['datos']) if isinstance(u, str) and u.strip()]
+    for d in leido['pantallas'].values():
+        out += [u.strip() for u in CF.fotos_de_tv(d) if isinstance(u, str) and u.strip()]
     vistas, buenas = set(), []
     for u in out:
         if u in vistas:
@@ -318,6 +362,9 @@ def main(argv=None):
     ap.add_argument('--resumen')
     ap.add_argument('--latido', type=float, default=6.0, help='hours between heartbeats when nothing changes')
     ap.add_argument('--aceptar-baja', action='store_true')
+    ap.add_argument('--minimo', type=int, default=3, help='fewest products a menu may have to be published (never fewer than 1)')
+    ap.add_argument('--fotos-max', type=int, default=40, help='new photos fetched at most per run (the rest on the next runs)')
+    ap.add_argument('--fotos-segundos', type=float, default=120.0, help='time for all the new photos of a run')
     a = ap.parse_args(argv)
     salida = os.path.abspath(a.salida)
     lineas = []
@@ -364,38 +411,49 @@ def main(argv=None):
             r = CF.leer_json(base + '/rest/v1/rpc/sitio_publicacion', clave)
         except CF.ERRORES as e:
             raise Rechazo('no se pudo leer la publicación (%s)' % CF.causa(e))
-        validar(r)
-        bajas = comparar(r, previo, a.aceptar_baja)
+        leido = validar(r, a.minimo)
+        bajas, hist = comparar(r, previo, a.aceptar_baja)
 
-        # 3) the photos
-        pedidas, fuera = fotos_pedidas(r, publico)
+        # 3) the photos: those already copied are never asked for again (an address never changes its content); the new
+        #    ones within this run's budget, each whole
+        pedidas, fuera = fotos_pedidas(leido, publico)
         previas = fotos_previas(salida, previo)
         lista, archivos, notas = {}, {}, []
         for u in fuera:
             notas.append('%s: no es del depósito público del proyecto; no se copia' % u)
+        CF.ESPERA = min(CF.ESPERA, 15)
+        inicio, nuevas, pendientes = time.monotonic(), 0, 0
         for u in pedidas:
-            try:
-                _, tipo, b, con_largo = CF.pedir(u)
-                ext = CF.clase(b)
-                if not ext or not tipo.lower().startswith('image/'):
-                    raise ValueError('no es una foto (%s)' % (tipo or 'sin tipo'))
-                if not con_largo and not CF.entera(b, ext):
-                    raise ValueError('llegó cortada')
-            except CF.ERRORES as e:
-                if u in previas:
-                    b, ext = previas[u], CF.clase(previas[u]) or 'jpg'
-                    notas.append('%s: no se pudo bajar (%s); queda la copia anterior' % (u, CF.causa(e)))
-                else:
-                    notas.append('%s: no se pudo bajar (%s); las páginas la muestran desde Supabase' % (u, CF.causa(e)))
+            if u in previas:
+                b = previas[u]
+                ext = CF.clase(b) or 'jpg'
+            elif nuevas >= a.fotos_max or time.monotonic() - inicio >= a.fotos_segundos:
+                pendientes += 1
+                continue
+            else:
+                nuevas += 1
+                try:
+                    _, tipo, b, con_largo = CF.pedir(u)
+                    ext = CF.clase(b)
+                    if not ext or not tipo.lower().startswith('image/'):
+                        raise ValueError('no es una foto (%s)' % (tipo or 'sin tipo'))
+                    if not con_largo and not CF.entera(b, ext):
+                        raise ValueError('llegó cortada')
+                except CF.ERRORES as e:
+                    notas.append('%s: no se pudo bajar (%s); las páginas la muestran desde Supabase y se intenta otra vez en la '
+                                 'próxima vuelta' % (u, CF.causa(e)))
                     continue
             h = CF.sha(b)
             ruta = 'fotos/%s.%s' % (h[:20], ext)
             archivos[ruta] = b
             lista[u] = {'ruta': ruta, 'bytes': len(b), 'sha256': h}
+        if pendientes:
+            notas.append('%d fotos nuevas quedan para las próximas vueltas (máximo %d por vuelta, %d s en total): mientras tanto '
+                         'las páginas las muestran desde Supabase' % (pendientes, a.fotos_max, a.fotos_segundos))
 
-        # 4) the files: named by their content
-        partes = {'menu': {'v': 1, 'sello': r['menu']['sello'], 'menu': r['menu']['menu']},
-                  'tablero': {'v': 1, 'sello': r['tablero']['sello'], 'ajustes': r['tablero']['ajustes'], 'grupos': r['tablero']['grupos']},
+        # 4) the files: each part's text exactly as the database stamped it, named by their content
+        partes = {'menu': {'v': 1, 'sello': r['menu']['sello'], 'texto': r['menu']['texto'], 'agotados': r['menu']['agotados']},
+                  'tablero': {'v': 1, 'sello': r['tablero']['sello'], 'texto': r['tablero']['texto']},
                   'fotos': {'v': 1, 'fotos': lista}}
         rutas = {}
         for k, o in partes.items():
@@ -404,7 +462,7 @@ def main(argv=None):
             archivos[rutas[k]] = b
         rutas['pantallas'] = {}
         for tv, pt in sorted(r['pantallas'].items()):
-            b = json_bytes({'v': 1, 'tv': tv, 'sello': pt['sello'], 'datos': pt['datos']})
+            b = json_bytes({'v': 1, 'tv': tv, 'sello': pt['sello'], 'texto': pt['texto']})
             rutas['pantallas'][tv] = 'datos/pantalla-%s-%s.json' % (tv, hashlib.sha256(b).hexdigest()[:16])
             archivos[rutas['pantallas'][tv]] = b
         sellos = {'menu': r['menu']['sello'], 'tablero': r['tablero']['sello'],
@@ -414,9 +472,12 @@ def main(argv=None):
         latido = igual and ant and (fecha(r['now']) - ant).total_seconds() >= a.latido * 3600
         if igual and not latido:
             resumen('**Sin cambios:** lo publicado (%s) sigue siendo lo que tiene la base (%s). No se escribió nada.' % (previo.get('leido_en'), r['now']))
+            for n in notas:
+                resumen('- ' + n)
             return fin(0)
         manifiesto = {'v': 1, 'publicador': VERSION, 'leido_en': r['now'], 'hecho_en': ahora_utc().isoformat(timespec='seconds'),
-                      'origen': p.netloc, 'sellos': sellos, 'archivos': rutas, 'cuentas': r['cuentas']}
+                      'origen': p.netloc, 'sellos': sellos, 'archivos': rutas, 'cuentas': r['cuentas'],
+                      'historial': hist if not latido else list((previo or {}).get('historial') or [])}
         for ruta, b in sorted(archivos.items()):
             destino = os.path.join(salida, ruta)
             if not (os.path.isfile(destino) and open(destino, 'rb').read() == b):
@@ -441,6 +502,7 @@ def main(argv=None):
             resumen('**Publicado:** la lectura de %s — %d categorías, %d productos (%d disponibles), %d diapositivas del tablero, %d TV, %d fotos.'
                     % (r['now'], r['cuentas']['categorias'], r['cuentas']['productos'], r['cuentas']['disponibles'],
                        r['cuentas']['grupos'], r['cuentas']['pantallas'], len(lista)))
+        resumen('Fotos pedidas a Supabase en esta vuelta: %d (las demás ya estaban copiadas).' % nuevas)
         if bajas:
             resumen('Baja aceptada a mano: ' + '; '.join(bajas) + '.')
         for n in notas:

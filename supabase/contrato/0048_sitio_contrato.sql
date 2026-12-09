@@ -14,16 +14,18 @@
 --      escribe en el chat (INSERT, sin leer) sigue funcionando.
 --   3. Las tablas NUEVAS que se creen en public tampoco se podrán leer sin sesión (privilegios por defecto del rol
 --      postgres): una lectura pública nueva se hace con una función de forma fija, no con una tabla.
---   4. Fotos del menú (depósito menu-photos): quien no inició sesión ya no puede LISTAR el depósito (la regla «menu
---      photos read» queda solo para el personal con sesión). Las fotos siguen viéndose por su dirección pública, como
---      hoy, porque el depósito sigue siendo público.
+--   4. Fotos del menú (depósito menu-photos): quien no inició sesión ya no puede LISTAR el depósito. Cada regla de
+--      Storage que hoy deja leer el depósito sin sesión (la «menu photos read» del repositorio, o la que se haya creado
+--      a mano con otro nombre o «para todos» = public) queda solo para el personal con sesión; si al final queda
+--      alguna, no se cambia nada. Las fotos siguen viéndose por su dirección pública, como hoy, porque el depósito
+--      sigue siendo público.
 --      Cerrar también la LECTURA pública de las fotos (depósito privado) es OPCIONAL y no lo hace este archivo: el
 --      publicador necesitaría entonces una sesión propia (un secreto) para copiarlas, y cada foto nueva tardaría en
 --      verse hasta la publicación siguiente. Ver la guía, «Opcional: cerrar las fotos».
 -- Qué cambia para el personal: nada. Las cajas, la cocina, el reloj, el Gestor del menú y las demás páginas del personal
 --   leen con su sesión (authenticated), que no cambia.
 -- Qué cambia en la base: una tabla nueva (canopy.sitio_contrato_antes, solo la nota de lo cerrado), permisos de anon y la
---   lista de roles de una regla de Storage. Ningún registro del negocio se toca.
+--   lista de roles de las reglas de Storage que dejaban listar las fotos. Ningún registro del negocio se toca.
 -- Lo que se rompe A PROPÓSITO: una página pública VIEJA, guardada en la memoria de un navegador o abierta desde antes en
 --   una TV, que todavía lee las tablas: muestra «no se pudo cargar el menú» (o se queda con lo último que mostró) hasta
 --   que se recarga. Por eso el paso 6 de la guía recarga cada TV ANTES de aplicar esto.
@@ -47,7 +49,7 @@ end $contrato$;
 
 -- 1) what is closed, noted first (the reversal gives back exactly this)
 create table canopy.sitio_contrato_antes (
-  cosa       text primary key,          -- 'tabla:<name>' | 'defecto:postgres' | 'regla:menu photos read'
+  cosa       text primary key,          -- 'tabla:<name>' | 'defecto:postgres' | 'regla:<policy name>'
   valor      jsonb not null,            -- the privileges / the roles it had
   anotado_en timestamptz not null default now()
 );
@@ -66,11 +68,14 @@ select 'defecto:postgres', jsonb_build_array('SELECT')
                 where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r'
                   and a.grantee = 'anon'::regrole and a.privilege_type = 'SELECT');
 
+-- every Storage rule that lets a visitor list the menu photos: reading (SELECT or ALL), for anon or for everyone
+-- (public, what a rule created without «to» gets), and about that bucket or about any bucket (no condition, or true)
 insert into canopy.sitio_contrato_antes (cosa, valor)
-select 'regla:menu photos read', to_jsonb(p.roles)
+select 'regla:' || p.policyname, to_jsonb(p.roles)
   from pg_policies p
- where p.schemaname = 'storage' and p.tablename = 'objects' and p.policyname = 'menu photos read'
-   and 'anon' = any (p.roles);
+ where p.schemaname = 'storage' and p.tablename = 'objects' and p.cmd in ('SELECT', 'ALL')
+   and p.roles && array['anon', 'public']::name[]
+   and (p.qual is null or btrim(p.qual) in ('true', '(true)') or p.qual like '%menu-photos%');
 
 -- 2) no SELECT for anon on the tables it reads today
 do $cerrar$
@@ -91,10 +96,11 @@ end $defecto$;
 
 -- 4) the menu photos: listed only by the staff (the public addresses keep working: the bucket stays public)
 do $fotos$
+declare r record;
 begin
-  if exists (select 1 from canopy.sitio_contrato_antes where cosa = 'regla:menu photos read') then
-    alter policy "menu photos read" on storage.objects to authenticated;
-  end if;
+  for r in select substr(cosa, 7) as regla from canopy.sitio_contrato_antes where cosa like 'regla:%' order by 1 loop
+    execute format('alter policy %I on storage.objects to authenticated', r.regla);
+  end loop;
 end $fotos$;
 
 -- nothing left readable without a session
@@ -107,6 +113,14 @@ begin
      and (has_table_privilege('anon', c.oid, 'SELECT') or has_any_column_privilege('anon', c.oid, 'SELECT'));
   if quedan is not null then
     raise exception 'Quedan tablas legibles sin sesión (%): no se cambió nada.', quedan;
+  end if;
+  select string_agg(p.policyname, ', ' order by p.policyname) into quedan
+    from pg_policies p
+   where p.schemaname = 'storage' and p.tablename = 'objects' and p.cmd in ('SELECT', 'ALL')
+     and p.roles && array['anon', 'public']::name[]
+     and (p.qual is null or btrim(p.qual) in ('true', '(true)') or p.qual like '%menu-photos%');
+  if quedan is not null then
+    raise exception 'Quedan reglas de Storage que dejan listar las fotos sin sesión (%): no se cambió nada.', quedan;
   end if;
 end $revisar$;
 

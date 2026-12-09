@@ -892,7 +892,7 @@ select test.ok((select starts_with(test.first480(prosrc), 'if not public._insigh
 select test.eq((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype and p.prosecdef
                    and has_function_privilege('anon', p.oid, 'execute')),
-               'canopy_schema_version order_status pantalla_datos pantalla_sello place_room_order room_lookup sitio_menu sitio_menu_habitacion sitio_publicacion sitio_tablero sitio_vivo',
+               'canopy_schema_version order_status pantalla_datos pantalla_sello place_room_order room_lookup sitio_menu sitio_menu_habitacion sitio_pantalla sitio_publicacion sitio_tablero sitio_vivo',
                '12 what a visitor runs is unchanged (the same five, the TVs'' stamp of 0044 and 0047''s fixed-shape public reads)');
 select test.eq((select string_agg(p.oid::regprocedure::text || ':' || p.prosecdef || ':' || has_function_privilege('anon', p.oid, 'execute') || ':'
                                   || has_function_privilege('authenticated', p.oid, 'execute'), ' ' order by p.oid::regprocedure::text) from pg_proc p

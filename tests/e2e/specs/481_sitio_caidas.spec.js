@@ -55,7 +55,7 @@ module.exports.tests = [
         assert.strictEqual(await precio(pg, '#menu .it', 'Latte'), 2345);
         assert.strictEqual(await visible(pg, '#failed'), false);
         assert.strictEqual(await pg.evaluate(() => HG_SITIO.info().ultimo), 'copia-sin-confirmar');
-        assert.deepStrictEqual(S.tablas(pg).filter((t) => t !== 'tabla:menu_categories'), []);
+        assert.deepStrictEqual(S.tablas(pg), [], 'never the tables with the place set (review 2026-12-09)');
         await pg.context().close();
         /* without a published copy: as before, «could not load» */
         const vacio = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-vacio-'));
@@ -70,6 +70,7 @@ module.exports.tests = [
         await until(async () => (await pg.evaluate(() => HG_SITIO.info().fallos)) >= 1, 15000, 'the home page tried');
         await S.sleep(2500);
         assert.strictEqual(await precio(pg, '.menu-grid .mi', 'Latte'), 2200, 'the baked-in price');
+        assert.deepStrictEqual(S.tablas(pg), [], 'the home page: never the tables with the place set');
         assert.deepStrictEqual(pg.errors, []);
         await pg.context().close();
         /* the room page: the café cannot be reached (the card is fine), and «Try again» works once it answers */
@@ -77,6 +78,7 @@ module.exports.tests = [
         await until(() => visible(pg, '#downView'), 15000, 'the room page: cannot reach the café');
         assert.strictEqual(await visible(pg, '#badView'), false, 'not «invalid card»');
         assert.strictEqual(await visible(pg, '#menuView'), false);
+        assert.deepStrictEqual(S.tablas(pg), [], 'the room page: never the tables with the place set');
         setFault(null);
         await pg.click('#retryBtn');
         await until(async () => (await precio(pg, '#cats .it', 'Latte')) === 2345, 15000, 'the room page: the menu after «Try again»');

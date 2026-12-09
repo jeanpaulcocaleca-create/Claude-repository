@@ -1,7 +1,8 @@
 -- supabase/tools/reversion-0048.sql: undoes the contract (supabase/contrato/0048_sitio_contrato.sql) and gives back EXACTLY
--- what it closed: every table's rights, the default rights of new tables, the photo rule's roles; it changes no row and
--- leaves 0047 as it is. It refuses while 0048 is not applied, without its note, or with a later migration. The contract
--- then applies again over it, and the chain 0048 → 0047 reverts in order. Twice.
+-- what it closed: every table's rights, the default rights of new tables, each photo rule's roles (also one made «for
+-- everyone», public); it changes no row and leaves 0047 as it is. It refuses while 0048 is not applied, without its
+-- note, or with a later migration. The contract then applies again over it, and the chain 0048 → 0047 reverts in order.
+-- Twice.
 begin;
 -- the refusal before anything (its own connection: this file's transaction holds no lock yet)
 \set db635 :DBNAME
@@ -39,7 +40,8 @@ begin
   return res;
 end $$;
 
--- 0) under 0047, before the contract ------------------------------------------------------------------------------------------------
+-- 0) under 0047, before the contract, with a second photo reading rule made «for everyone» (public) ------------------------------------
+create policy "fotos para todos 635" on storage.objects for select using (bucket_id = 'menu-photos');
 create temp table r47 as select * from test.rights635();
 create temp table d47 as select * from test.data635();
 select test.eq(public.canopy_schema_version(), 47, '0 (fixture) version 47');
@@ -91,6 +93,9 @@ reset role;
 select test.eq((:'j635'::jsonb) -> 'anon_reads_tables',
                '["app_settings", "board_group_slides", "board_settings", "chat_questions", "menu_categories", "menu_items"]'::jsonb,
                '2 release-check.sql: anon_reads_tables is the six tables again');
+select test.eq((:'j635'::jsonb) -> 'anon_reads_new_tables', 'true'::jsonb, '2 release-check.sql: new tables readable without a session again, as before');
+select test.eq((:'j635'::jsonb) -> 'anon_lists_menu_photos', '["fotos para todos 635", "menu photos read"]'::jsonb,
+               '2 release-check.sql: both photo reading rules as before (one for anon and the staff, one for everyone)');
 
 -- 3) the contract again, the same; and the chain 0048 → 0047 reverts in order ------------------------------------------------------
 \o /dev/null

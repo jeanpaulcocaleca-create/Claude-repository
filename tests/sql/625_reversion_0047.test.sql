@@ -1,5 +1,5 @@
 -- supabase/tools/reversion-0047.sql alone: undoes migration 0047 (version 7's fixed-shape public reads) and 0047 then
--- applies again. It refuses while 0047 is not applied or a later migration is; it drops exactly the seven functions of 0047
+-- applies again. It refuses while 0047 is not applied or a later migration is; it drops exactly the nine functions of 0047
 -- and nothing else, changes no row and no right, and takes version 47 off the ledger. 0047 then applies again over that:
 -- the same functions with the same rights. Twice.
 begin;
@@ -55,8 +55,8 @@ select test.eq(test.diff625('f47', '(select * from test.fns625())') || test.diff
 set local lock_timeout = 0;   -- as before the reversal (it sets its own for the transaction)
 select test.eq(public.canopy_schema_version(), 44, '2 back at the version before (44 on this branch)');
 select test.eq((select string_agg(f.k, ' ' order by f.k) from f47 f where not exists (select 1 from test.fns625() g where g.k = f.k)),
-               'canopy._sitio_menu(boolean) canopy._sitio_tablero() sitio_menu() sitio_menu_habitacion(text) sitio_publicacion() sitio_tablero() sitio_vivo(text,text)',
-               '2 exactly the seven functions of 0047 are gone');
+               'canopy._sitio_menu(boolean) canopy._sitio_sello(text) canopy._sitio_tablero() sitio_menu() sitio_menu_habitacion(text) sitio_pantalla(text) sitio_publicacion() sitio_tablero() sitio_vivo(text,text)',
+               '2 exactly the nine functions of 0047 are gone');
 select test.eq(test.diff625('(select * from f47 where k !~ ''sitio_'')', '(select * from test.fns625())'), '', '2 every other function as it was (text and rights)');
 select test.eq(test.diff625('d47', '(select * from test.data625())'), '', '2 no row deleted or changed');
 select test.eq((select count(*)::int from g47 g join pg_class c on c.oid = g.t::regclass where coalesce(c.relacl::text, '-') <> g.acl), 0, '2 no table''s rights changed');

@@ -9,8 +9,11 @@
 --   * funciones de la API que cualquiera sin iniciar sesión podría ejecutar (debe estar vacío salvo las públicas
 --     del menú, los pedidos de habitación y lo que leen las pantallas de los clientes, pantalla_datos y, desde la 0044,
 --     su sello «¿cambió algo?», pantalla_sello; desde la 0047, las lecturas públicas de forma fija sitio_*);
---   * tablas que cualquiera sin iniciar sesión puede leer (anon_reads_tables: hoy las seis del menú, el tablero, los
---     ajustes y el chat; vacío después del contrato de la versión 7, supabase/contrato/0048_sitio_contrato.sql);
+--   * tablas que cualquiera sin iniciar sesión puede leer, enteras o algunas columnas (anon_reads_tables: hoy las seis
+--     del menú, el tablero, los ajustes y el chat; vacío después del contrato de la versión 7,
+--     supabase/contrato/0048_sitio_contrato.sql), si las tablas NUEVAS de public nacerán legibles sin sesión
+--     (anon_reads_new_tables: hoy true; false después del contrato) y las reglas de Storage que dejan LISTAR las fotos
+--     del menú sin sesión (anon_lists_menu_photos: hoy «menu photos read»; vacío después del contrato);
 --   * tablas expuestas sin RLS (debe estar vacío);
 --   * Storage (storage_buckets_missing y storage_policies_missing deben estar vacíos, receipt_upload_rule_current en
 --     true): el depósito de facturas de gastos y sus dos reglas (desde la 0015), la regla de subida de la 0025, y las
@@ -64,7 +67,15 @@ select jsonb_pretty(jsonb_build_object(
                       and has_function_privilege('anon', p.oid, 'execute') and p.prosecdef),
   'anon_reads_tables', (select coalesce(jsonb_agg(c.relname order by c.relname collate "C"), '[]')
                           from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                         where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and has_table_privilege('anon', c.oid, 'select')),
+                         where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+                           and (has_table_privilege('anon', c.oid, 'select') or has_any_column_privilege('anon', c.oid, 'select'))),
+  'anon_reads_new_tables', (select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) a
+                              where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r'
+                                and a.grantee = 'anon'::regrole and a.privilege_type = 'SELECT')),
+  'anon_lists_menu_photos', (select coalesce(jsonb_agg(p.policyname order by p.policyname collate "C"), '[]') from pg_policies p
+                              where p.schemaname = 'storage' and p.tablename = 'objects' and p.cmd in ('SELECT', 'ALL')
+                                and p.roles && array['anon', 'public']::name[]
+                                and (p.qual is null or btrim(p.qual) in ('true', '(true)') or p.qual like '%menu-photos%')),
   'tables_without_rls', (select coalesce(jsonb_agg(c.relname order by c.relname collate "C"), '[]')
                            from pg_class c join pg_namespace n on n.oid = c.relnamespace
                           where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity),

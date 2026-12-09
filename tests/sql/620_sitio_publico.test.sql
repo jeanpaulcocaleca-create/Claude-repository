@@ -3,7 +3,9 @@
 -- who changed what); the live read is tiny and cheap; the stamps are of the content, the same in the live read and in the
 -- publisher's snapshot, so «same stamp» means «the published copy is what the database has now»; availability goes apart
 -- (agotados); the room page's menu needs a valid room code (room_lookup's own rules); the public key runs the five reads and
--- never the helpers; nothing is written.
+-- never the helpers; nothing is written. The stamps are SHA-256 of the exact text the publisher stores (a page hashes what it
+-- downloaded before using it), and what a TV downloads from a function carries its own stamp from the same read (sitio_menu,
+-- sitio_tablero, sitio_pantalla): a change undone during a download (A→B→A) never confirms B.
 begin;
 create function test.claves(j jsonb) returns text language sql immutable as $$
   select coalesce(string_agg(k, ' ' order by k), '') from jsonb_object_keys(j) k $$;
@@ -45,16 +47,31 @@ select test.eq(test.claves(public.sitio_vivo()), 'agotados datos menu now v', '1
 select test.eq(test.claves(public.sitio_publicacion()), 'cuentas menu now pantallas tablero v', '1 sitio_publicacion: v, now, menu, tablero, pantallas, cuentas');
 select test.eq(test.claves(public.sitio_publicacion() -> 'cuentas'), 'categorias con_foto disponibles grupos pantallas productos', '1 the counts the publisher checks');
 select test.eq(test.claves(public.sitio_publicacion() -> 'pantallas'), 'menu-1 promos-1', '1 one entry per active TV');
-select test.eq((select string_agg(distinct test.claves(v), '|') from jsonb_each(public.sitio_publicacion() -> 'pantallas') e(k, v)), 'datos sello', '1 each TV: its data and its stamp');
-select test.eq((select count(*)::int from jsonb_each(public.sitio_publicacion() -> 'pantallas') e(k, v) where v -> 'datos' <> public.pantalla_datos(k) - 'now'), 0,
+select test.eq((select string_agg(distinct test.claves(v), '|') from jsonb_each(public.sitio_publicacion() -> 'pantallas') e(k, v)), 'sello texto', '1 each TV: its data as text and its stamp');
+select test.eq((select count(*)::int from jsonb_each(public.sitio_publicacion() -> 'pantallas') e(k, v) where (v ->> 'texto')::jsonb <> public.pantalla_datos(k) - 'now'), 0,
                '1 each TV''s data is exactly what pantalla_datos gives that TV (without its clock), nothing more');
-select test.eq(public.sitio_publicacion() -> 'menu' -> 'menu', public.sitio_menu() -> 'menu', '1 the publisher''s menu is the pages'' menu');
+select test.eq(test.claves(public.sitio_publicacion() -> 'menu'), 'agotados sello texto', '1 the menu: its text, its stamp, the products sold out when read');
+select test.eq(test.claves(public.sitio_publicacion() -> 'tablero'), 'sello texto', '1 the board: its text and its stamp');
+create function test.sin_disp(m jsonb) returns jsonb language sql immutable as $$
+  select coalesce(jsonb_agg(c - 'menu_items' || jsonb_build_object('menu_items', (select coalesce(jsonb_agg(i - 'available' order by n), '[]')
+                                                                                    from jsonb_array_elements(c -> 'menu_items') with ordinality x(i, n))) order by k), '[]')
+    from jsonb_array_elements(m) with ordinality y(c, k) $$;
+select test.eq((select test.sin_disp(public.sitio_menu() -> 'menu')),
+               (public.sitio_publicacion() -> 'menu' ->> 'texto')::jsonb, '1 the publisher''s menu is the pages'' menu (availability apart)');
+select test.eq(public.sitio_publicacion() -> 'menu' -> 'agotados', (select jsonb_agg(id order by id) from public.menu_items where available is not true),
+               '1 … and its products sold out');
+select test.eq((public.sitio_publicacion() -> 'tablero' ->> 'texto')::jsonb, public.sitio_tablero() - 'v' - 'now' - 'sello', '1 the publisher''s board is tv.html''s');
+select test.eq(test.claves(public.sitio_pantalla('menu-1')), test.claves(public.pantalla_datos('menu-1') || '{"sello": ""}'), '1 sitio_pantalla: pantalla_datos'' answer plus its stamp');
+select test.eq(public.sitio_pantalla('menu-1') - 'sello' - 'now', public.pantalla_datos('menu-1') - 'now', '1 … exactly pantalla_datos'' answer');
+select test.eq(public.sitio_pantalla('no-existe') ->> 'error', 'unknown_tv', '1 … an unknown TV: pantalla_datos'' own error');
+select test.eq(public.sitio_pantalla(repeat('x', 65)) ->> 'error', 'unknown_tv', '1 … a TV name over 64 letters is not looked up');
 select test.eq((public.sitio_publicacion() -> 'cuentas' ->> 'disponibles')::int + 1, (public.sitio_publicacion() -> 'cuentas' ->> 'productos')::int, '1 the counts: one product sold out');
 select test.eq((public.sitio_publicacion() -> 'cuentas' ->> 'con_foto')::int, 1, '1 the counts: one photo');
 
 -- 2) nothing internal: no staff name, no screen's «who changed it», no internal column name, in any answer --------------------------------
 create temp table todo620 as
   select public.sitio_menu()::text || public.sitio_tablero()::text || (public.sitio_publicacion() - 'pantallas')::text || public.sitio_vivo('menu', 'menu-1')::text
+         || (public.sitio_publicacion() -> 'menu' ->> 'texto') || (public.sitio_publicacion() -> 'tablero' ->> 'texto')
          || public.sitio_vivo('tablero')::text || public.sitio_menu_habitacion('hab-prueba-620')::text as t;
 select test.eq((select count(*)::int from public.staff s, todo620 where length(s.name) >= 3 and position(s.name in t) > 0), 0, '2 no staff name anywhere');
 select test.eq((select string_agg(k, ' ') from unnest(array['"tax_code"', '"cabys"', '"color"', '"quick"', '"kitchen"', '"updated_by"', '"updated_at"', '"created_at"', '"pin', '"cost', '"category_id"']) k, todo620
@@ -64,6 +81,8 @@ select test.eq((select count(*)::int from todo620 where position('hab-prueba-620
 -- 3) the live read: tiny, cheap, its stamps equal the publisher's ------------------------------------------------------------------------
 select test.ok(length(public.sitio_vivo('sitio')::text) < 400, '3 «sitio» answers in under 400 bytes', length(public.sitio_vivo('sitio')::text)::text);
 select test.ok(length(public.sitio_vivo('menu', 'menu-1')::text) < 400, '3 «menu» with its TV in under 400 bytes', length(public.sitio_vivo('menu', 'menu-1')::text)::text);
+select test.ok(public.sitio_vivo('menu', 'menu-1') ->> 'menu' ~ '^[0-9a-f]{64}$' and public.sitio_vivo('menu', 'menu-1') ->> 'datos' ~ '^[0-9a-f]{64}$',
+               '3 the stamps are SHA-256 in hexadecimal');
 select test.ok(test.buffers('select public.sitio_vivo(''menu'', ''menu-1'')') < 200, '3 EXPLAIN: the live read of a TV touches under 200 buffers',
                test.buffers('select public.sitio_vivo(''menu'', ''menu-1'')')::text);
 select test.ok(test.buffers('select public.sitio_vivo(''sitio'')') < 100, '3 EXPLAIN: the live read of a page touches under 100 buffers',
@@ -72,11 +91,18 @@ select test.ok(test.buffers('select public.sitio_publicacion()') < 1000, '3 EXPL
                test.buffers('select public.sitio_publicacion()')::text);
 select test.eq(public.sitio_vivo('sitio') -> 'agotados', (select jsonb_agg(id order by id) from public.menu_items where available is not true), '3 agotados: the products sold out');
 select test.eq(public.sitio_vivo('sitio') ->> 'menu', public.sitio_publicacion() -> 'menu' ->> 'sello', '3 the live menu stamp is the publisher''s');
+select test.eq(public.sitio_publicacion() -> 'menu' ->> 'sello', encode(sha256(convert_to(public.sitio_publicacion() -> 'menu' ->> 'texto', 'UTF8')), 'hex'),
+               '3 … and is the SHA-256 of exactly the text the publisher stores (what a page hashes before using it)');
+select test.eq((select count(*)::int from jsonb_each(public.sitio_publicacion() -> 'pantallas') e(k, v)
+                 where v ->> 'sello' <> encode(sha256(convert_to(v ->> 'texto', 'UTF8')), 'hex')), 0, '3 … each TV''s too');
+select test.eq(public.sitio_publicacion() -> 'tablero' ->> 'sello', encode(sha256(convert_to(public.sitio_publicacion() -> 'tablero' ->> 'texto', 'UTF8')), 'hex'),
+               '3 … and the board''s');
 select test.eq(public.sitio_vivo('sitio') ->> 'menu', public.sitio_menu() ->> 'sello', '3 … and sitio_menu''s');
 select test.eq(public.sitio_vivo('tablero') ->> 'datos', public.sitio_publicacion() -> 'tablero' ->> 'sello', '3 the live board stamp is the publisher''s');
 select test.eq(public.sitio_vivo('tablero') ->> 'datos', public.sitio_tablero() ->> 'sello', '3 … and sitio_tablero''s');
 select test.eq(public.sitio_vivo('menu', 'menu-1') ->> 'datos', public.sitio_publicacion() -> 'pantallas' -> 'menu-1' ->> 'sello', '3 Screen A''s live data stamp is the publisher''s');
 select test.eq(public.sitio_vivo('promos', 'promos-1') ->> 'datos', public.sitio_publicacion() -> 'pantallas' -> 'promos-1' ->> 'sello', '3 Screen B''s live data stamp is the publisher''s');
+select test.eq(public.sitio_vivo('promos', 'promos-1') ->> 'datos', public.sitio_pantalla('promos-1') ->> 'sello', '3 … and sitio_pantalla''s');
 select test.eq(test.claves(jsonb_strip_nulls(public.sitio_vivo('promos', 'promos-1'))), 'datos now v', '3 Screen B reads no menu: no menu stamp, no list');
 select test.eq(test.claves(jsonb_strip_nulls(public.sitio_vivo('otra'))), 'now v', '3 an unknown page: only the clock');
 select test.eq(public.sitio_vivo('menu', repeat('x', 65)) -> 'datos', 'null'::jsonb, '3 a TV name over 64 letters is not looked up');
@@ -92,6 +118,15 @@ select test.eq((select (public.sitio_vivo('menu', 'menu-1') ->> 'menu') = (m ->>
 select test.eq(public.sitio_vivo('sitio') ->> 'menu', public.sitio_publicacion() -> 'menu' ->> 'sello', '4 … and equals the publisher''s new one');
 update public.menu_items set price_crc = price_crc - 100 where name = (select min(name) from public.menu_items);
 select test.eq((select (public.sitio_vivo('menu', 'menu-1') ->> 'menu') = (m ->> 'menu') from s0), true, '4 the price put back: the same content, the same stamp (the copy of that content is right again)');
+-- A→B→A: what a TV downloads from a function carries the stamp of THAT content, so the in-between one never matches the live stamp
+update public.menu_items set price_crc = price_crc + 100 where name = (select min(name) from public.menu_items);
+create temp table b620 as select public.sitio_menu() as m, public.sitio_tablero() as t, public.sitio_pantalla('menu-1') as p;
+update public.menu_items set price_crc = price_crc - 100 where name = (select min(name) from public.menu_items);
+select test.eq((select (m ->> 'sello') <> (public.sitio_vivo('menu', 'menu-1') ->> 'menu') from b620), true,
+               '4 A→B→A: the menu downloaded in between carries B''s stamp, not the live one (A): a TV does not hold it');
+select test.eq((select (m ->> 'sello') = canopy._sitio_sello(test.sin_disp(m -> 'menu')::text) from b620), true, '4 … its stamp is the SHA-256 of its own content (availability apart)');
+select test.eq((select p ->> 'sello' = canopy._sitio_sello((p - 'sello' - 'now')::text) from b620), true, '4 sitio_pantalla''s stamp is the SHA-256 of its own answer (without its clock)');
+select test.eq((select t ->> 'sello' = canopy._sitio_sello((t - 'v' - 'now' - 'sello')::text) from b620), true, '4 sitio_tablero''s stamp is the SHA-256 of its own answer');
 create temp table es620 as select id, name_es from public.menu_items where name = (select min(name) from public.menu_items);
 update public.menu_items set name_es = coalesce(name_es, '') || ' (nuevo)' where id = (select id from es620);
 select test.eq((select (public.sitio_vivo('menu', 'menu-1') ->> 'menu') = (m ->> 'menu') from s0), false, '4 a Spanish name changed: the menu stamp changes');
@@ -102,6 +137,7 @@ update public.board_settings set tagline = 'Lema de prueba' where id = 1;
 select test.eq((select (public.sitio_vivo('tablero') ->> 'datos') = (t ->> 'datos') from s0), false, '4 the board''s tagline: the board stamp changes');
 update public.screens set page_seconds = page_seconds + 1 where id = 'menu-1';
 select test.eq((select (public.sitio_vivo('menu', 'menu-1') ->> 'datos') = (m ->> 'datos') from s0), false, '4 Screen A''s settings: its data stamp changes');
+select test.eq(public.sitio_vivo('menu', 'menu-1') ->> 'datos', public.sitio_pantalla('menu-1') ->> 'sello', '4 … to sitio_pantalla''s new one');
 select test.eq((select (public.sitio_vivo('promos', 'promos-1') ->> 'datos') = (p ->> 'datos') from s0), true, '4 … Screen B''s stays');
 
 -- 5) the room page: the menu only with a valid code --------------------------------------------------------------------------------------
@@ -116,17 +152,19 @@ select test.eq(public.sitio_menu_habitacion(repeat('x', 65)) ->> 'error', 'unkno
 create temp table d620 as select count(*) as n, md5(string_agg(x::text, '' order by x::text)) as h from public.menu_items x;
 grant select on d620 to anon;
 select test.login('anon'); set role anon;
-select test.ok(public.sitio_menu() ->> 'sello' ~ '^[0-9a-f]{32}$', '6 the public key reads sitio_menu');
-select test.ok(public.sitio_tablero() ->> 'sello' ~ '^[0-9a-f]{32}$', '6 … sitio_tablero');
-select test.ok(public.sitio_vivo('menu', 'menu-1') ->> 'datos' ~ '^[0-9a-f]{32}$', '6 … sitio_vivo');
+select test.ok(public.sitio_menu() ->> 'sello' ~ '^[0-9a-f]{64}$', '6 the public key reads sitio_menu');
+select test.ok(public.sitio_tablero() ->> 'sello' ~ '^[0-9a-f]{64}$', '6 … sitio_tablero');
+select test.ok(public.sitio_pantalla('menu-1') ->> 'sello' ~ '^[0-9a-f]{64}$', '6 … sitio_pantalla');
+select test.ok(public.sitio_vivo('menu', 'menu-1') ->> 'datos' ~ '^[0-9a-f]{64}$', '6 … sitio_vivo');
 select test.ok(public.sitio_publicacion() ->> 'v' = '1', '6 … sitio_publicacion (the publisher needs no secret)');
 select test.eq(public.sitio_menu_habitacion('hab-prueba-620') ->> 'ok', 'true', '6 … sitio_menu_habitacion');
 select test.throws('select canopy._sitio_menu(true)', 'permission denied', '6 the public key cannot run the helpers');
-select test.throws('select canopy._sitio_tablero()', 'permission denied', '6 … either of them');
+select test.throws('select canopy._sitio_tablero()', 'permission denied', '6 … nor _sitio_tablero');
+select test.throws('select canopy._sitio_sello(''x'')', 'permission denied', '6 … nor _sitio_sello');
 reset role;
 select test.eq((select string_agg(p.oid::regprocedure::text || ':' || p.prosecdef::text || ':' || p.provolatile::text, ' ' order by p.proname)
-                  from pg_proc p where p.proname in ('sitio_menu', 'sitio_tablero', 'sitio_vivo', 'sitio_publicacion', 'sitio_menu_habitacion')),
-               'sitio_menu():true:s sitio_menu_habitacion(text):true:s sitio_publicacion():true:s sitio_tablero():true:s sitio_vivo(text,text):true:s',
+                  from pg_proc p where p.proname in ('sitio_menu', 'sitio_tablero', 'sitio_vivo', 'sitio_publicacion', 'sitio_menu_habitacion', 'sitio_pantalla')),
+               'sitio_menu():true:s sitio_menu_habitacion(text):true:s sitio_pantalla(text):true:s sitio_publicacion():true:s sitio_tablero():true:s sitio_vivo(text,text):true:s',
                '6 owner rights, read only (stable)');
 select test.eq((select count(*)::int from pg_proc p where (p.proname like 'sitio\_%' or p.proname like '\_sitio\_%')
                    and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%pg_temp')), 0,

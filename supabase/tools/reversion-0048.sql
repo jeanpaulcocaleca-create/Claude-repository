@@ -7,8 +7,8 @@
 -- Qué hace: devuelve EXACTAMENTE lo que la 0048 anotó al aplicarse (canopy.sitio_contrato_antes):
 --   * el permiso de leer (SELECT) a quien no inició sesión (anon) en cada tabla anotada que todavía exista;
 --   * el mismo permiso en las tablas nuevas de public (privilegios por defecto del rol postgres), si lo tenía;
---   * la regla de Storage «menu photos read» otra vez con los roles anotados (anon y authenticated: listar el depósito
---     de fotos sin sesión), si los tenía;
+--   * cada regla de Storage anotada («menu photos read», o la que dejaba listar las fotos con otro nombre) otra vez
+--     con los roles anotados (anon y authenticated, o public: listar el depósito de fotos sin sesión);
 --   * quita la nota canopy.sitio_contrato_antes y la 0048 del registro de migraciones.
 -- Qué NO hace: no toca ningún registro ni las funciones de la 0047 (las páginas siguen leyendo la copia publicada).
 -- Se niega si la 0048 no está aplicada, si falta su nota, o si hay una migración posterior aplicada (revierta esa primero).
@@ -40,12 +40,13 @@ begin
   if exists (select 1 from canopy.sitio_contrato_antes where cosa = 'defecto:postgres') then
     alter default privileges for role postgres in schema public grant select on tables to anon;
   end if;
-  if exists (select 1 from canopy.sitio_contrato_antes where cosa = 'regla:menu photos read')
-     and exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'menu photos read') then
-    execute format('alter policy %I on storage.objects to %s', 'menu photos read',
-                   (select string_agg(quote_ident(x), ', ' order by x) from canopy.sitio_contrato_antes, jsonb_array_elements_text(valor) x
-                     where cosa = 'regla:menu photos read'));
-  end if;
+  for r in select substr(a.cosa, 7) as regla, a.valor from canopy.sitio_contrato_antes a where a.cosa like 'regla:%' order by 1 loop
+    if exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = r.regla) then
+      execute format('alter policy %I on storage.objects to %s', r.regla,
+                     (select string_agg(case when x = 'public' then 'public' else quote_ident(x) end, ', ' order by x)
+                        from jsonb_array_elements_text(r.valor) x));
+    end if;
+  end loop;
 end $devolver$;
 
 drop table canopy.sitio_contrato_antes;

@@ -100,9 +100,12 @@ module.exports.tests = [
     name: 'without 0044 (after supabase/tools/reversion-0044.sql): the card before, one line, and no usage card',
     run: async ({ browser }) => {
       run('ok', 2, 'passed', `'respaldo completo'`);
-      const r = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-d', process.env.CANOPY_E2E_DB,
-        '-f', path.join(ROOT, 'supabase/tools/reversion-0044.sql')], { encoding: 'utf8' });
-      assert.strictEqual(r.status, 0, 'the rollback runs: ' + r.stderr);
+      /* the migrations after 0044 are reverted first, newest first (each reversal refuses while a later one is applied) */
+      for (const f of ['reversion-0047.sql', 'reversion-0044.sql']) {
+        const r = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-d', process.env.CANOPY_E2E_DB,
+          '-f', path.join(ROOT, 'supabase/tools', f)], { encoding: 'utf8' });
+        assert.strictEqual(r.status, 0, f + ' runs: ' + r.stderr);
+      }
       const pg = await home(browser, 'es');
       await says(pg, '#bkTitle', 'Respaldos al día', 'title');
       await says(pg, '#bkSub', 'Última copia verificada · hace 2 h · prueba de restauración aprobada', 'the old detail line');

@@ -193,7 +193,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
   var combo = 0;          /* the combo saving in colones, from the till's combo line in Extras & Combos (0: no combo) */
   var shown = '';         /* what is on screen (menu + language), so a check that finds nothing new changes nothing */
   var withEs = true, withFeat = true;   /* optional columns: Spanish text (menu-spanish.sql) and the TV star */
-  var loading = false, lastTry = 0, liveAt = 0, lbItem = null;
+  var loading = false, lastTry = 0, liveAt = 0, liveSrv = null, lbItem = null;
 
   function lang(){ return window.HG_LANG === 'es' ? 'es' : 'en'; }
   /* Spanish typed in the Menu Manager first, then an exact dictionary entry, else the text as typed */
@@ -233,7 +233,8 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
     return off;
   }
 
-  function save(m, off){ try { localStorage.setItem(CACHE, JSON.stringify({at: Date.now(), menu: m, combo: off})); } catch (e) {} }
+  /* srv (version 7): the server's time of the read, when known; compared with a published copy's, never this phone's clock */
+  function save(m, off, srv){ try { localStorage.setItem(CACHE, JSON.stringify({at: Date.now(), srv: srv || null, menu: m, combo: off})); } catch (e) {} }
   function saved(){
     try { var v = JSON.parse(localStorage.getItem(CACHE) || 'null'); return v && Array.isArray(v.menu) && v.menu.length ? v : null; }
     catch (e) { return null; }
@@ -445,14 +446,16 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
   });
 
   /* version 7 (sitio.js): with the published place set, its copy when the live read confirms it, else the fixed-shape
-     function; with the database silent, the copy as published (copia: shown with its time, never as confirmed) */
-  var copia = null;
+     function, never the tables; with the database silent, the copy as published (copia: shown with its time, never as
+     confirmed). srvAt: the server's time of the read that gave the menu (null without the place: no server clock) */
+  var copia = null, srvAt = null;
   async function fetchMenu(){
-    copia = null;
+    copia = null; srvAt = null;
     if (window.HG_SITIO && HG_SITIO.activo){
       var s = await HG_SITIO.menu();
-      if (s && s.menu && s.confirmado) return s.menu;
+      if (s && s.menu && s.confirmado){ srvAt = isFinite(s.ahora) ? s.ahora : null; return s.menu; }
       if (s && s.menu){ copia = s; throw new Error('not confirmed'); }
+      if (s) throw new Error('no menu');
     }
     return fetchTables();
   }
@@ -487,20 +490,23 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
     try {
       var raw = await fetchMenu(), m = clean(raw);
       if (!m.length) throw new Error('empty menu');
-      menu = m; combo = comboOf(raw); save(m, combo); liveAt = Date.now();
+      menu = m; combo = comboOf(raw); save(m, combo, srvAt); liveAt = Date.now(); liveSrv = srvAt;
       $('offlineNote').hidden = true; $('copiaNote').hidden = true; $('failed').hidden = true; $('status').hidden = true;
       render();
     } catch (e) {
       /* the published copy, unconfirmed: shown when nothing newer is on screen (a live read of this visit, or the copy
-         this phone saved from one), with the time it was read */
+         this phone saved from one), with the time it was read. Newer is decided on the server's clock (the copy's read
+         time against the server time of this phone's own read); only a phone copy saved without one (before version 7,
+         or read with the place empty) falls back to this phone's clock */
       var cm = copia ? clean(copia.menu) : [], ct = copia ? Date.parse(copia.leido_en) : NaN;
-      var propio = Math.max(liveAt || 0, keep ? Number(keep.at) || 0 : 0);
+      var propio = liveAt ? (liveSrv != null ? liveSrv : liveAt) : 0;
+      if (keep && !liveAt) propio = Number(keep.srv) > 0 ? Number(keep.srv) : Number(keep.at) || 0;
       if (cm.length && !(propio >= ct)){
         menu = cm; combo = comboOf(copia.menu); $('failed').hidden = true; $('status').hidden = true; $('offlineNote').hidden = true;
-        /* its time in Costa Rica; a copy from an earlier day says the day too */
+        /* its time in Costa Rica; a copy from an earlier day says the day too («today» on the server's clock when known) */
         var cr = {timeZone: 'America/Costa_Rica'}, d = isFinite(ct) ? new Date(ct) : null;
         var hh = d ? d.toLocaleTimeString('en-GB', Object.assign({hour: '2-digit', minute: '2-digit', hour12: false}, cr)) : '?';
-        var dia = d ? d.toLocaleDateString('en-GB', cr) : '', hoy = new Date().toLocaleDateString('en-GB', cr);
+        var dia = d ? d.toLocaleDateString('en-GB', cr) : '', hoy = new Date(HG_SITIO.ahora().ms).toLocaleDateString('en-GB', cr);
         $('copiaNote').textContent = d && dia !== hoy
           ? 'This is the menu as published on ' + dia + ', ' + hh + '. We could not confirm it just now: prices and what is available are confirmed at the counter.'
           : 'This is the menu as published at ' + hh + '. We could not confirm it just now: prices and what is available are confirmed at the counter.';

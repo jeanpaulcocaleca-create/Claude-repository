@@ -1175,10 +1175,15 @@ addEventListener('scroll',function(){
       throw new Error('menu http ' + r.status);
     });
   }
-  /* version 7 (sitio.js): with the published place set, its copy when the live read confirms it, else the function.
-     A copy the database did not confirm is not shown here (this page has no line to say so): with the database silent
-     the baked-in menu stays, as today. Without the place (empty, today): the read above, as before */
-  (window.HG_SITIO && HG_SITIO.activo ? HG_SITIO.menu().then(function(s){ return s && s.menu && s.confirmado ? s.menu : deTablas(); }, deTablas) : deTablas())
+  /* version 7 (sitio.js): with the published place set, its copy when the live read confirms it, else the function,
+     never the tables. A copy the database did not confirm is not shown here (this page has no line to say so): with
+     the database silent the baked-in menu stays, as today. Without the place (empty, today, or 0047 not there): the
+     read above, as before */
+  (window.HG_SITIO && HG_SITIO.activo ? HG_SITIO.menu().then(function(s){
+     if (!s) return deTablas();
+     if (s.menu && s.confirmado) return s.menu;
+     throw new Error('menu not confirmed');
+   }) : deTablas())
   .then(function(cats){
     var grid = document.querySelector('.menu-grid');
     cats = (cats || []).filter(function(c){
