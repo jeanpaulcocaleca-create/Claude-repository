@@ -97,8 +97,15 @@ riesgo, la versión 7 va antes.
 ### B. Las cifras: 14 días seguidos
 
 **Qué días cuentan.** 14 días seguidos, que empiezan el día después del último cambio que mueve el consumo:
-una publicación de Caja, Cocina, Reloj, las TV o las fotos; el cambio del respaldo; un cambio de horario de las TV.
-Sin ningún día de corte dentro. Con dos fines de semana.
+una publicación de Caja, Cocina, Reloj, las TV o las fotos; el cambio del respaldo; un cambio de horario de las TV; el
+encendido del publicador de la versión 7 o de su «publico» en `config.js`. Sin ningún día de corte dentro. Con dos
+fines de semana.
+
+*El publicador de la versión 7* (`ops/publicador/`, `docs/ACTIVACION-SITIO-PUBLICO.md`) pide cada foto a Supabase una
+sola vez: sus primeras corridas copian unos 13 MB con el menú de hoy (a lo sumo 40 fotos y 2 minutos por corrida), y
+después solo las fotos nuevas. El resumen de cada corrida lo dice en «Fotos pedidas a Supabase en esta vuelta», que
+debe decir 0 casi siempre. Además, cada corrida hace una sola lectura de la base. Empiece a medir después de esas
+primeras corridas.
 
 *Por qué 14:* el café tiene un ritmo semanal; dos semanas muestran cada día de la semana dos veces, y un día raro no
 decide. Supabase aconseja mirar varios días (punto 8). Pro guarda 7 días de registros: una lectura el día 7 y otra el
