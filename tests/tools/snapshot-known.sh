@@ -51,6 +51,9 @@ psql -X -At -F'|' -d "$DB" -c "$COLS" > "$OUT/cols_legacy"
 echo legacy > "$OUT/states"
 psql -X -At -F'|' -d "$DB" -c "$TRIGS" | sed 's/^/legacy|/' > "$OUT/trig"
 for m in $(ls "$ROOT/supabase/migrations"/*.sql | sort); do
+  # a number held by a version built on another branch (tests/db/hueco-NNNN.sql, test only; tests/build-db.sh does the same)
+  prev="$(printf '%04d' $((10#$(basename "$m" | cut -c1-4) - 1)))"
+  if ! ls "$ROOT/supabase/migrations/$prev"_*.sql >/dev/null 2>&1 && [ -f "$HERE/db/hueco-$prev.sql" ]; then run "$HERE/db/hueco-$prev.sql"; fi
   run "$m" --single-transaction
   v="$(basename "$m" | cut -c1-4)"
   psql -X -At -F'|' -d "$DB" -c "$HASHES" | sed "s/\$/|$v/" >> "$OUT/fn"

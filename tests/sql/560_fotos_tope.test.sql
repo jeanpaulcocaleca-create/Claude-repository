@@ -22,6 +22,9 @@ create function test.bucket560(b text) returns text language sql stable as $$
 
 -- 0043 (the chat guard) comes after: reverted first (a reversal refuses while a later migration is applied)
 \o /dev/null
+-- version 5: 0045 and, until version 4 is merged, the place held for 0044 (tests/db/hueco-0044*.sql) come after: reverted first
+\ir ../../supabase/tools/reversion-0045.sql
+\ir ../db/hueco-0044-quitar.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \o
 -- 1) as built: the limit, the types, what was there before

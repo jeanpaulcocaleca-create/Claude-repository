@@ -43,6 +43,9 @@ select test.eq(pg_temp.anon_definer(), 'canopy_schema_version order_status panta
 -- 0038 (the POS discounts), 0039 and 0040 (Proveedores) come after: they are reverted first (each reversal refuses while a
 -- later migration is applied)
 \o /dev/null
+-- version 5: 0045 and, until version 4 is merged, the place held for 0044 (tests/db/hueco-0044*.sql) come after: reverted first
+\ir ../../supabase/tools/reversion-0045.sql
+\ir ../db/hueco-0044-quitar.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
 \ir ../../supabase/tools/reversion-0041.sql
@@ -120,7 +123,7 @@ reset role;
 \set rc `cat :'rc_file'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'rc'::jsonb) -> 'migrations_missing', '[36, 37, 38, 39, 40, 41, 42, 43]'::jsonb, 'release-check.sql: 36 to 43 are missing (37 to 43 reverted first)');
+select test.eq((:'rc'::jsonb) -> 'migrations_missing', '[36, 37, 38, 39, 40, 41, 42, 43, 44, 45]'::jsonb, 'release-check.sql: 36 to 45 are missing (37 to 45 reverted first)');
 select test.eq((:'rc'::jsonb) -> 'functions_missing', '["descuento_autorizar", "descuento_caja_quitar", "descuento_caja_reanudar", "descuento_caja_registrar", "descuento_caja_volver", "descuento_cajas", "descuento_cupo_devolver", "descuento_estado", "descuento_liberar", "descuento_quitar_cuenta", "descuentos_informe", "diapositiva_estado", "diapositiva_guardar", "pantalla_datos", "pantalla_guardar", "pantallas_estado", "papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", "proveedor_anticipos_aplicar", "proveedor_borrador_descartar", "proveedor_borrador_guardar", "proveedor_factura_anular", "proveedor_factura_registrar", "proveedor_ficha", "proveedor_guardar", "proveedor_historial", "proveedor_pago_anular", "proveedor_pago_registrar", "proveedor_pedido", "proveedor_pedido_asignar", "proveedor_pedido_cancelar", "proveedor_pedido_cerrar", "proveedor_pedido_confirmar", "proveedor_pedido_crear", "proveedor_pedido_editar", "proveedor_producto_guardar", "proveedor_recepcion_corregir", "proveedor_recibir", "proveedores_alertas", "proveedores_bitacora", "proveedores_lista", "proveedores_por_recibir", "turno_aqui", "turno_desde_caja", "turno_estado", "turno_terminar"]'::jsonb,
                'and the five functions of the screens (and the eleven of 0038, the 28 of 0039/0040 and the six of 0041, reverted first)');
 select test.eq((:'rc'::jsonb) -> 'anon_can_run', '["canopy_schema_version", "order_status", "place_room_order", "room_lookup"]'::jsonb,

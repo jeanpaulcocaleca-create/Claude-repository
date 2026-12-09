@@ -39,6 +39,9 @@ done < "$HERE/db/legacy-order.txt"
 if [ -n "${CANOPY_LEGACY_ONLY:-}" ]; then echo "built $DB (legacy only)"; exit 0; fi
 if [ -d "$ROOT/supabase/migrations" ]; then
   for m in $(ls "$ROOT/supabase/migrations"/*.sql 2>/dev/null | sort); do
+    # a number held by a version built on another branch (tests/db/hueco-NNNN.sql, test only): marked as applied first
+    prev="$(printf '%04d' $((10#$(basename "$m" | cut -c1-4) - 1)))"
+    if ! ls "$ROOT/supabase/migrations/$prev"_*.sql >/dev/null 2>&1 && [ -f "$HERE/db/hueco-$prev.sql" ]; then run "$HERE/db/hueco-$prev.sql" "hueco $prev"; fi
     # one transaction per file, like a paste into the Supabase SQL Editor
     run "$m" "migration $(basename "$m")" --single-transaction
   done

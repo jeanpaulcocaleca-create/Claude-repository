@@ -11,7 +11,9 @@
    {hang: true, only} (the request never gets an answer); only = 'auth' | 'rest' | 'refresh' | undefined (everything).
    Also: {preflight: <status>} refuses the CORS preflight too (no CORS headers: an unreadable refusal, seen by a page that
    is not routed); {lost: true, match: /regex/, method} lets a database request reach PostgREST (it is committed) and
-   never delivers the answer (a reply lost on the way), other requests answering normally. */
+   never delivers the answer (a reply lost on the way), other requests answering normally.
+   Version 5: opts.delay() holds every request that many ms (a slow connection) and opts.log() gets each request with its
+   answer's status and body bytes (see logged() below). */
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -80,8 +82,24 @@ function faultFor(f, u) {
   if (f.only === 'refresh' && !(u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'refresh_token')) return null;
   return f;
 }
+/* version 5 («Menos consultas», docs/ACTIVACION-CONSULTAS.md): every request to the stand-in can be logged (opts.log gets
+   {at, method, path, ua, status, bytes}: the answer's body bytes, headers not counted; the user agent tells which test
+   device sent it, CORS preflights included) and held opts.delay() ms before it is handled (a slow connection) */
+function logged(opts, req, res) {
+  if (!opts.log) return;
+  const e = { at: Date.now(), method: req.method, path: req.url, ua: req.headers['user-agent'] || '', status: 0, bytes: 0 };
+  const size = (c) => (c && typeof c !== 'function' ? Buffer.byteLength(c) : 0);
+  const write = res.write.bind(res), end = res.end.bind(res);
+  res.write = (c, ...a) => { e.bytes += size(c); return write(c, ...a); };
+  res.end = (c, ...a) => { e.bytes += size(c); return end(c, ...a); };
+  res.on('finish', () => { e.status = res.statusCode; });
+  opts.log(e);
+}
 function supabaseHandler(opts) {
   return async (req, res) => {
+    logged(opts, req, res);
+    const wait = opts.delay ? Number(opts.delay(req)) || 0 : 0;
+    if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
     const u = new URL(req.url, 'http://x');
     const pf = req.method === 'OPTIONS' && faultFor(opts.fault && opts.fault(), u);
     if (pf && pf.preflight) { res.writeHead(pf.preflight, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(pf.body || {})); }

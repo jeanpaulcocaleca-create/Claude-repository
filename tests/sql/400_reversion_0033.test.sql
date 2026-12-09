@@ -9,6 +9,9 @@ select test.eq(public.manager_save_staff(null, null, null, 'Nuevo', '5284', true
 reset role;
 
 \o /dev/null
+-- version 5: 0045 and, until version 4 is merged, the place held for 0044 (tests/db/hueco-0044*.sql) come after: reverted first
+\ir ../../supabase/tools/reversion-0045.sql
+\ir ../db/hueco-0044-quitar.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
 \ir ../../supabase/tools/reversion-0041.sql

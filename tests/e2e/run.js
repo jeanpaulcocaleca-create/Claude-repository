@@ -76,9 +76,11 @@ async function startPostgrest(bin, db, port) {
   }
   const bin = postgrestBin();
   const gw = require('./gateway');
-  const state = { offline: false, release: null, fault: null, faulted: [] };
+  const state = { offline: false, release: null, fault: null, faulted: [], delay: 0, log: [] };
   const server = await gw.start({ siteRoot: SITE_ROOT, sitePort: SITE_PORT, postgrestPort: PGRST_PORT, offline: () => state.offline, release: () => state.release,
-                                  fault: () => state.fault, faultSeen: (r) => state.faulted.push(r) });
+                                  fault: () => state.fault, faultSeen: (r) => state.faulted.push(r),
+                                  /* version 5: a delay on every request to the stand-in, and the log of what reached it */
+                                  delay: () => state.delay, log: (e) => { if (state.log.length < 200000) state.log.push(e); } });
   const { chromium } = playwright();
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 
@@ -90,12 +92,14 @@ async function startPostgrest(bin, db, port) {
     for (const t of tests) {
       psql(['-d', 'postgres', '-c', `drop database if exists "${DB}" with (force)`, '-c', `create database "${DB}" template "${TPL}"`]);
       const pgrst = await startPostgrest(bin, DB, PGRST_PORT);
-      state.offline = false; state.release = null; state.fault = null; state.faulted = []; gw.dropHung();
+      state.offline = false; state.release = null; state.fault = null; state.faulted = []; state.delay = 0; state.log = []; gw.dropHung();
       const t0 = Date.now();
       try {
         await t.run({ browser, setOffline: (v) => { state.offline = !!v; }, setRelease: (r) => { state.release = r || null; },
                       /* the stand-in refuses or stays silent like Supabase (gateway.js); faulted() lists what it refused */
-                      setFault: (f) => { state.fault = f || null; if (!f || !f.hang) gw.dropHung(); }, faulted: () => state.faulted.slice() });
+                      setFault: (f) => { state.fault = f || null; if (!f || !f.hang) gw.dropHung(); }, faulted: () => state.faulted.slice(),
+                      /* version 5: every request held ms before it is handled; requests() = what reached the stand-in so far */
+                      setDelay: (ms) => { state.delay = Number(ms) || 0; }, requests: () => state.log.slice() });
         pass++; console.log(`  ok    ${f} › ${t.name} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
       } catch (e) {
         fail++; failed.push(`${f} › ${t.name}`);

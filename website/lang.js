@@ -1746,6 +1746,9 @@
     "Tour guide courtesy 100 % (needs the accountant's IVA confirmation, A-13)": 'Cortesía Guía Turista 100 % (necesita la confirmación del IVA por el contador, A-13)',
     'On (until the activation ends)': 'Encendida (hasta que termine la activación)', 'Off (only the four discounts)': 'Apagada (solo los cuatro descuentos)',
     'Off (until the accountant confirms the IVA)': 'Apagada (hasta que el contador confirme el IVA)', 'On (IVA confirmed by the accountant)': 'Encendida (IVA confirmado por el contador)',
+    /* Home › System settings: the quiet rhythm of the tills and the kitchen (version 5, migration 0045, E-50) */
+    'Tills and kitchen when the café is quiet': 'Cajas y cocina con el café quieto',
+    'Off (as today: every 5 s and 4 s)': 'Apagado (como hoy: cada 5 s y 4 s)', 'On (every 15 s after 10 quiet minutes)': 'Encendido (cada 15 s después de 10 minutos quietos)',
     /* POS: devices (front register, iPad) */
     'This device': 'Este dispositivo', 'Which device is this?': '¿Qué dispositivo es este?',
     'Every order keeps the name of the device that took it. Every device shows the orders still to deliver at the top, and the orders still to charge under the menu.':

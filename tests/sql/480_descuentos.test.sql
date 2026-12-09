@@ -971,6 +971,9 @@ select test.eq(test.pins480(jsonb_build_array(:'l1'::jsonb, :'lb1'::jsonb, :'e1'
 -- the database before 0038 (the reversal keeps every row and column), the café's old discounts made with the old
 -- functions, then 0038 again
 \o /dev/null
+-- version 5: 0045 and, until version 4 is merged, the place held for 0044 (tests/db/hueco-0044*.sql) come after: reverted first
+\ir ../../supabase/tools/reversion-0045.sql
+\ir ../db/hueco-0044-quitar.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
 \ir ../../supabase/tools/reversion-0041.sql

@@ -31,6 +31,13 @@ begin
 end $$;
 create function test.rows575() returns int language sql security definer as $$ select count(*)::int from public.chat_questions $$;
 
+-- version 5: 0045 and, until version 4 is merged, the place held for 0044 (tests/db/hueco-0044*.sql) come after: reverted
+-- first (a reversal refuses while a later migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0045.sql
+\ir ../db/hueco-0044-quitar.sql
+\o
+
 -- 0) under 0043: questions from visitors, a few kept, one over the minute's cap not kept ------------------------------------
 delete from public.chat_questions;
 select test.login('anon'); set role anon;
@@ -88,7 +95,7 @@ select test.eq(test.rows575(), 21, '2 without 0043 the 21st of the minute is kep
 \set j575 `cat :'tmp575'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j575'::jsonb) -> 'migrations_missing', '[43]'::jsonb, '2 release-check.sql: migrations_missing = [43]');
+select test.eq((:'j575'::jsonb) -> 'migrations_missing', '[43, 44, 45]'::jsonb, '2 release-check.sql: migrations_missing = [43, 44, 45] (44 and 45 reverted first)');
 select test.eq((:'j575'::jsonb) -> 'functions_missing', '[]'::jsonb, '2 release-check.sql: no function the pages need is missing');
 create temp table d42 as select * from test.data575();
 

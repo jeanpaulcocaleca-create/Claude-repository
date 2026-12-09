@@ -45,5 +45,17 @@ if [ -z "${1:-}" ] || [[ "$c" == *"$1"* ]]; then
     fail=$((fail+1)); failed+=("$c")
   fi
 fi
+# 0045's two-connection checks (version 5: the stamp of the till's and the kitchen's one-call read changes with every
+# commit, also one that commits after a later one or brings an older time): the same way
+c="concurrency-consultas"
+if [ -z "${1:-}" ] || [[ "$c" == *"$1"* ]]; then
+  if out=$(bash "$HERE/sql/$c.sh" "$DB" 2>&1); then
+    n=$(echo "$out" | grep -Eo '[0-9]+ passed' | tail -1 || true)
+    echo "  ok    $c ${n:+($n)}"; pass=$((pass+1))
+  else
+    echo "  FAIL  $c"; echo "$out" | grep -E 'FAIL|ERROR|failed' | sed 's/^/        /' | head -40
+    fail=$((fail+1)); failed+=("$c")
+  fi
+fi
 echo "SQL tests: $pass passed, $fail failed${failed:+ (${failed[*]})}"
 [ "$fail" -eq 0 ]
