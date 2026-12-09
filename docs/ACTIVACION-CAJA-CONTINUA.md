@@ -1,6 +1,7 @@
 # La Caja sigue vendiendo · versión 1 (D-071) · cómo activarla
 
-Para el dueño y el personal. Martes 8 de diciembre de 2026.
+Para el dueño y el personal. Martes 8 de diciembre de 2026. Registro D-076; sus pasos: E-66 (y A-22, el contador, para
+las ventas que una caja sube tarde).
 
 **Estado: construida y probada en copias locales. No está publicada.** Publicarla es un permiso suyo (docs/PUBLICAR.md).
 No lleva cambio de base de datos: no hay nada que pegar en el SQL Editor. Lo que dice esta guía se comprobó en pruebas
@@ -73,8 +74,20 @@ reales), la cocina vuelve a leer, el reloj vuelve a la vista normal. No hay que 
 
 ## 4. Publicar
 
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
+contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
+5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
+plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
+rama de integración trae juntas las versiones 0 a 4.
+
+Esta guía es el paso 2.
+
 Como cualquier versión: docs/PUBLICAR.md («Publicar»). No hay migración. Guarde antes el sitio de hoy como
-`sitio-AAAA-MM-DD` (para volver atrás exacto).
+`sitio-AAAA-MM-DD` (para volver atrás exacto). Etiquete **solo el commit que el asistente le nombre para esta
+versión**: un commit de la rama de integración trae también las versiones 0, 2, 3 y 4, que tienen su propio paso en el
+orden (por ejemplo, la versión 2 reduce las fotos nuevas al subirlas: su decisión 6, E-61). Revise con el asistente la
+lista de lo que trae la etiqueta antes de publicar.
 
 ## 5. Después de publicar: abrir la versión nueva en CADA aparato con el sistema sano
 

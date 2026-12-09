@@ -1,6 +1,7 @@
 # Activar los avisos y el respaldo a la vista (versión 4)
 
-Plan del corte de noviembre (`docs/INCIDENTE-2026-11-29-PLAN.md`, D-071), versión 4 «Avisos y respaldo a la vista».
+Plan del corte de noviembre (`docs/INCIDENTE-2026-11-29-PLAN.md`, D-071), versión 4 «Avisos y respaldo a la vista»;
+registro D-077. Sus pasos: E-54 (paso 1), E-67 (pasos 2 a 5) y E-68 (paso 6).
 Esta guía la sigue el dueño. Claude preparó y probó todo **en copias locales**: **no publicó nada, no aplicó nada en
 Supabase, no entró a ninguna cuenta y no abrió su repositorio privado**. Cada paso que toca producción lo hace usted,
 cuando lo decida, y cada uno se puede deshacer solo (vea «Cómo deshacer»).
@@ -68,7 +69,9 @@ la misma base.
    viejo `tv.html`). La pregunta pesa de 110 a 150 bytes (más los encabezados); la lista completa se baja **solo
    cuando cambió** (y una vez por hora de todos modos). Una respuesta «no cambió» cuenta como confirmación de los
    precios (la regla de 2 y 10 minutos sigue igual). Si la pregunta falla o la función no existe, la TV hace
-   **exactamente lo de hoy**. Una foto que no cargó se vuelve a pedir como hoy, aunque no se baje nada.
+   **exactamente lo de hoy**. Una foto que no cargó se vuelve a pedir pasado su tiempo de espera (1 minuto en las
+   Pantallas A y B, 5 minutos en el tablero viejo), aunque no se baje nada; cada foto se baja una sola vez y queda en la
+   memoria de la TV (versión 3).
    Medido en las pruebas (prueba 455, 2026-12-09, a escala de los intervalos reales; «después» incluye la bajada
    completa de cada hora):
    | Página | Antes, por hora | Después, por hora |
@@ -95,9 +98,18 @@ Qué **no** cambia para el personal: nada. Cajas, cocina, reloj, menú QR y cont
 
 ## Orden de los pasos
 
-Los pasos 1 y 2 no dependen de nada. El 3 y el 4 necesitan la 0044 (paso 2). El 5 (publicar) puede ir antes o después
-de la 0044: las páginas nuevas funcionan sin ella (la tarjeta de siempre, las TV como hoy). Lo más simple: 1, 2, 3, 4, 5,
-y el 6 una semana después.
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
+contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
+5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
+plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
+rama de integración trae juntas las versiones 0 a 4.
+
+Esta guía es el paso 4 (su paso 1, el vigía) y el paso 6 (sus pasos 2 a 6). El paso 1 no depende de nada: puede ir hoy
+mismo. El paso 2 (la 0044) necesita la 0043 aplicada (sin ella se niega sin cambiar nada; la 0043 va con la 0041 y la
+0042, E-64) y un «Respaldo inmediato» en verde justo antes. El 3 y el 4 necesitan la 0044. El 5 (publicar) puede ir
+antes o después de la 0044: las páginas nuevas funcionan sin ella (la tarjeta de siempre, las TV como hoy). Lo más
+simple: el 1 hoy; el 2, el 3, el 4 y el 5 después de la primera tanda de cambios de base; el 6 una semana después.
 
 ### Paso 1 · Vigía de caída (hoy mismo, 15 minutos)
 
@@ -157,7 +169,10 @@ sí mismo antes de terminar y se niega si no fuera así (prueba SQL 583).
 ### Paso 5 · Publicar la versión 4
 
 Como siempre (`docs/PUBLICAR.md`): la versión trae `website/home.html`, `website/lang.js`, `website/pantalla-menu.html`,
-`website/pantalla-promos.html` y `website/tv.html`. Después:
+`website/pantalla-promos.html` y `website/tv.html`. Etiquete **solo el commit que el asistente le nombre para esta
+versión**: un commit de la rama de integración trae también las versiones 0 a 3, cada una con su paso en el orden de
+todo (arriba); publicarlo antes de tiempo pondría en uso, por ejemplo, las fotos livianas antes de su decisión 6.
+Revise con el asistente la lista de lo que trae la etiqueta antes de publicar. Después:
 
 - Inicio (dueño, con el código del teléfono): la tarjeta **Respaldos** con dos filas y la tarjeta **Consumo del plan
   gratuito**.
@@ -181,12 +196,23 @@ La lectura estima el tráfico con constantes de partida (del estudio del corte).
    - Volver a la calibración anterior: `volver_a_la_anterior := true`. Nunca se borra ninguna.
 4. Repita cada 3 meses, o si cambia mucho el café (otra TV, otra página pública).
 
-**Cuándo se puede volver al plan gratuito:** con las dos cifras que la tarjeta y el resumen de cada corrida ya
-muestran (la guía del dueño para volver al plan gratuito usa las mismas): **ya calibrada**, durante **dos semanas seguidas**, cada cupo de tráfico con
-**45 días o más de cupo al peor día** («peor día: el cupo dura N días») y cada tamaño con **80 % o menos en 12 meses**;
-y la página Usage de Supabase lo confirma para el mismo período. (Que la tarjeta esté por debajo del 75 % no basta: el
-75 % de un ciclo de 31 días es un cupo de unos 41 días al peor día.) Es una decisión suya: la lectura la mide, no la
-supone. Hasta entonces, no baje de plan.
+**Cuándo se puede volver al plan gratuito.** La regla está en `docs/VOLVER-AL-PLAN-GRATUITO.md` (sección 3, con su
+hoja en la sección 5 y los pasos en la 7); aquí es la misma, sin cambiar nada:
+
+- **las cuatro condiciones**, todas: la versión 1 en todas las cajas, cada una abierta una vez con ella; toda entrada
+  pública que guarda algo con tope (la guardia del chat, 0043); el respaldo en dos partes 14 noches seguidas en verde,
+  una restauración de prueba y una copia fuera de GitHub; el vigía con su simulacro (paso 1), una segunda persona con
+  rol Owner o Administrator y la tarjeta vigente;
+- **14 días seguidos** (dos semanas), medidos después del último cambio que mueve el consumo, sin días de corte;
+- tráfico sin caché, tráfico con caché y registros: **días de cupo = cupo gratuito ÷ (peor día × factor de
+  temporada) ≥ 45** (38 si mira Usage dos veces por semana);
+- base de datos y archivos: **lo de hoy + 12 meses de crecimiento ≤ 80 %** del cupo; **disco usado ≤ 1 GB**.
+
+La tarjeta y el resumen de cada corrida ya muestran dos de esas cifras, ya calibradas: «peor día: el cupo dura N días»
+(sin el factor de temporada: divida N por él) y «en 12 meses: N %». Sirven para mirar más seguido; la hoja se llena con
+la página Usage de Supabase, que decide. (Que la tarjeta esté por debajo del 75 % no basta: el 75 % de un ciclo de 31
+días es un cupo de unos 41 días al peor día.) Es una decisión suya: la lectura la mide, no la supone. Hasta entonces, no
+baje de plan.
 
 ---
 

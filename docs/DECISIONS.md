@@ -4306,7 +4306,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     the window: past days only, at most 28 of them, starting no more than 92 days ago. Every change is logged. The
     café tablet never reads an e-mail. *Noted by the review of the filing (D-075): SQL 540 checks the 28-day limit
     (`range_too_long`) but not the 92-day one (`range_too_old`), which has no test yet. For 24 November the switch can
-    be turned on until 24 February 2027.*
+    be turned on until 24 February 2027. Since the integration of versions 1 and 4 (2026-12-09, D-077) 540 checks it
+    too: a first day 93 days ago is refused with `range_too_old`, one 92 days ago is accepted (in a savepoint).*
   - **`paper_notes`:** keyed by the normalised number, immutable.
   - **`papel_registrar`:**
     - Checks the manager PIN through `_verify_pin` (failed tries count; the lock is respected).
@@ -4904,7 +4905,10 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     no new run file there is nothing to download; the step says to tell the assistant that day instead.
   - *Not done here (outside `docs/`):* the header of `supabase/tools/reversion-0041.sql` still says that afterwards
     `migrations_missing` = `[41]` and the series ends at 40 (it is `[41, 42, 43]`, as the paper-sales guide §11 says);
-    a 540 check for `range_too_old`. Both wait for the next code commit.
+    a 540 check for `range_too_old`. Both wait for the next code commit. *Done at the integration of versions 1 and 4
+    (2026-12-09, D-077): the header now says `[41, 42, 43, 44]` (0044 joined the chain; the headers of
+    `reversion-0042.sql` and `reversion-0043.sql` were corrected the same way, to `[42, 43, 44]` and `[43, 44]`), and
+    540 refuses a first day 93 days ago (`range_too_old`) and accepts one 92 days ago.*
 - **Verified:** `bash tests/lint.sh` and `bash tests/pantallas/no-tocar.sh` on the filed tree. The review's figures
   are as checked by the reviewer on 2026-12-09.
   - The suites behind this filing (asked by the review of the filing): `7737f03` and `9a511a7`, documents only, ran
@@ -4925,3 +4929,249 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   digital services). After the review of the filing: E-48, E-49, E-53, E-58, E-59, E-61, E-64 and E-65 corrected.
 - **Not done, on purpose:** no request to the production project or the café's site; no sign-in; no secret asked for or
   seen; no publish, tag, push or workflow run; no migration applied; no code changed in this entry (documents only).
+
+## D-076 · 2026-12-08/09 · Version 1 of the outage plan, «La Caja sigue vendiendo»: the tills keep their sign-in and sell through a refusal of the whole service, supabase-js from the site, an offline start (no migration; nothing published)
+
+- **Status:** built under the owner's authorisation of 2026-12-08, reviewed twice and fixed on 2026-12-09, integrated
+  in `wip/integracion` the same day. Nothing published, no migration, nothing changed in production.
+- **Asked:** the plan of D-071 was approved on 2026-12-08 and versions 0 to 7 authorised for development, tests and
+  documentation only. The conditions that bind this version: priority to the sales with their real dates and to the
+  tills working without connection; keep the design, colours, features and ease of use; no new paid platform; tests,
+  risks and a rollback for each version.
+- **Why:** D-071, links 1 and 2. During the 402 the library ended each device's sign-in when a renewal was refused, and
+  the POS could not open a sale without a sign-in; the kitchen showed «Nada que preparar» and the time clock lost
+  punches without saying so.
+- **What was built (no migration; the pages work with the database as it is):**
+  - *supabase-js from the site.* `website/vendor/supabase-js-2.49.1/supabase.js` (with its lazy chunk and MIT licence) is
+    the npm package's UMD file byte for byte. Every page that loaded jsDelivr's copy now loads it, `papel.html` (version
+    0) included since the integration. Lint 17 (`tests/tools/vendor-check.js`) pins its SHA-256, compares it with
+    `tests/e2e/node_modules` and fails if any page loads supabase-js from the internet. This closes D-075's L2.
+  - *The sign-in survives a refusal (`login.js`, shared by every staff page through `HG_LOGIN.options`).*
+    1. A renewal the sign-in service did not explicitly revoke reaches the library as a network failure, so the
+       session is kept: 402, 429, 5xx, other 4xx, 15 s without an answer, no network.
+    2. Only these codes end the sign-in: `refresh_token_not_found`, `refresh_token_already_used`, `session_not_found`,
+       `session_expired`, `user_not_found`, `user_banned`, or the legacy `invalid_grant` about the refresh token.
+    3. While the system refuses, the device remembers it (`hg-svc`, nothing secret) and hands the library the stored
+       session as valid for ten more minutes.
+    4. When only the sign-in service refuses, the hold is marked as such; the database's 401 «JWT expired» then keeps
+       the pages «sin sistema», and a light question to `/auth/v1/health` (at once, then every 30 s; never a renewal)
+       releases the hold.
+    5. A database request is given up after 30 s, a sign-in request after 15 s.
+    6. `HG_LOGIN.signOut(db)` always signs the device out: with the system healthy an expired token is renewed first,
+       so the logout carries a valid one; a refused or unanswered logout is completed on the device within about 3 s
+       when the system is known down («Cerrando sesión…»).
+    7. On the other staff pages, «Cerrar sesión» and the owner's 30-minute idle sign-out also end the sign-in on the
+       device when the system refuses or does not answer within 15 s. With no connection at all they keep it (D-053,
+       spec 350).
+    8. A sign-in refused with 402 says the system is refusing every request («no es su contraseña»). No password is
+       kept anywhere.
+  - *The POS* opens the sale screen at once from what the device holds, also after a reload or a restart, and uploads
+    each sale once with its own time and day when the system answers. A refusal of the whole service or a timeout is
+    reported as «the system», never as «El sistema rechazó esta venta»; the bar, the chip and the queue list agree. The
+    unsent sales get a second copy in IndexedDB (`persist()` requested); the sign-in box counts them, including those
+    found only in that copy, and prints or downloads their list. A kitchen order that cannot reach the screen gets
+    «Imprimir comanda». PGRST000–003 and lost answers never switch off the sale function or forget the stations.
+  - *The kitchen screen* says «Esta pantalla no está recibiendo pedidos.» with the reason and «Última lectura a las
+    HH:MM.»; an outage is checked before any setup or column check, so it never shows the setup screen; today's last
+    tickets are kept on the device (`hg-kitchen-last`), shown after a reload or a restart (still turning amber and red),
+    forgotten at «Cerrar sesión» and ignored on another day; a «Listo» whose answer never came says «No se sabe si se
+    guardó…».
+  - *The time clock* keeps no punch on the device (that is version 6). With no system it shows the team's names from the
+    last read and the paper sheet; a refused punch says «No se guardó: el sistema no responde…»; a punch whose answer
+    never came says «No se sabe si la marca se guardó…» (staff write «?» on paper and a manager checks Hours).
+  - *`website/contingencia.html` «Un día sin el sistema»:* static, in the staff pages' design, always in Spanish first;
+    it adds the check of a till's date and time and the «?» punch.
+  - *The offline start (`website/sw.js`).* Registered only on a published build, on the POS, kitchen, time clock and
+    contingency pages, over https. It keeps only those pages and their own scripts, each under its build
+    (`?v=<build>`), plus the vendored library, so a page never runs another build's script. Network first; the kept
+    copy is used when the network fails, takes more than 4 s or the site answers 5xx. It never handles the API, the
+    photos, the photo list (`fotos-lista.js`) or any other page. Kill switch: `sw-off.txt`, or a release without
+    `sw.js`.
+  - *The tests' stand-in* (`tests/e2e/gateway.js`) refuses like a restricted Supabase (also the preflight), can perform
+    a request and lose its answer, slow down or tag one file, stamps scripts with the build and serves a published copy
+    under its short addresses (`/pos` → `pos.html`), as GitHub Pages does. `lib.js` adds browsers with no page routing,
+    whose outside hosts resolve to nowhere.
+- **Choices, and why:**
+  - *A whitelist of revocation codes:* the owner's condition is that only an explicit revocation ends a sign-in.
+  - *The held session is handed over as valid; a health question releases it, never a renewal:* each refused renewal
+    costs the library a 25-s retry loop holding its lock.
+  - *Other pages: a refusal or a timeout ends the sign-in at «Cerrar sesión»; no connection at all does not:* the first
+    was a reviewer's finding (the session survived and was renewed); the second keeps D-053 and spec 350.
+  - *An outcome that is not known is said as unknown, never «not saved»;* the «?» on paper avoids a doubled shift.
+  - *The unsent list prints without a PIN:* a PIN cannot be checked without the server.
+  - *Left out:* «Empezar sin el sistema», the sales-file import, punches on the device (D-071, A-17, A-18).
+- **Review fixes (2026-12-09).** Every finding of the two adversarial reviews was reproduced first and none was
+  rejected: other pages' sign-out during a refusal; a lost-reply punch reported «No se guardó» (and the kitchen's
+  «Listo»); the worker mixing builds; a «402 without routing» test that was routed; an auth-only refusal with an
+  expired token; no fallback on a 5xx from the site; contradictory messages for an unreadable refusal; the kitchen
+  losing its tickets on a reload; the sign-in box ignoring IndexedDB-only sales; a 15–25-s sign-out with no feedback;
+  the device clock undocumented; PGRST002 or a body with «status» showing setup screens; contingencia in English; no
+  kitchen or clock session tests; the logout carrying an expired token; a flaky revocation test. Each has a test in
+  430, 431 or 432; the build test fails against the earlier `sw.js`.
+- **Integration (2026-12-09).** First onto the line of versions 0, 2 and 3 (`wip/integracion-v1`), then into
+  `wip/integracion` with version 4:
+  - `tests/e2e/gateway.js`: both sides kept (versions 2 and 3's public Storage reads, byte log, listing and overlay;
+    version 1's refusal modes, hang, lost answer, slow and tagged site files, build stamp).
+  - `papel.html` (version 0) loaded supabase-js from jsDelivr, which version 1's lint forbids: it loads the vendored
+    copy.
+  - The worker and the published photo list work together (445 C9; first numbered C8 on its line, renumbered because
+    the slow-photo test of `wip/integracion` is C8): a publish that changes only the photo list gets a new build, an
+    open TV and a new public page take the new list and photos from the site, never through the worker, and the POS
+    keeps only the staff files. On `wip/integracion` the old board draws each photo from its memory copy (a `blob:`
+    address, 445 C4), so C9 names the photo by the board's `data-foto` address.
+  - Test fixes, each reproduced at will: 050's «hours without keeping the PIN» check is deterministic (the seeded
+    shift's times end in the PIN's digits) and stricter; the rehearsal's empty-day kitchen waits past «Cargando…»; 431
+    waits out the café's midnight before seeding a 20-minute ticket (the kitchen shows only orders since the device's
+    midnight, a filter of 2026-10-09) and waits for the translated «Última lectura…» line.
+  - `tests/pantallas/no-tocar.sh` lists the vendored library, `contingencia.html`, `sw.js`, `version.js` and the pages
+    that load the library.
+- **Accounting implications (verified on the local database):** none new on the server. A kept sale goes up with its
+  own time and day (0003 trigger: `late_sync` when more than 12 hours old, `after_close` when that day's register was
+  closed); its cost of sales lands on the upload day; cash received and change are kept for 14 days (0010). A-22 asks
+  the accountant to confirm this treatment.
+- **Not verified:** iPad, iPhone, Safari, Firefox; the café's printer; the real Supabase (a 402 cannot be rehearsed;
+  `/auth/v1/health` was not checked there); Safari's 7-day rule; the real token lifetime; GitHub Pages' real https.
+- **The owner's order** (one wording in the plan §4, `docs/MIGRACIONES.md` and every owner's guide; it extends D-075's):
+  (1) version 0 with the accountant (A-19), bounded by November's IVA return (A-20), its 0041 not needing the
+  accountant; (2) version 1 published, «Enforce HTTPS» on first, and opened once on every device while the system is
+  healthy (E-66); (3) the two-part backup green (E-55); (4) the outage watch (E-54), which depends on nothing; (5)
+  version 2 published and its button pressed, then 0041, 0042 and 0043 in one window (E-64 (a); (c) puts 0041 alone
+  earlier), version 3 after version 2; (6) 0044 after 0043 and a green «Respaldo inmediato», its account and job, and
+  version 4's publish before or after it (E-67), calibration a week later (E-68); (7) the 14-day window for the return
+  to Free after the last change that moves consumption (E-65). Each publish tags only the commit the assistant names
+  for that step: a commit of the integration branch carries versions 0 to 4 together.
+- **Dependencies:** new E-66 (the owner's steps) and A-22 (the accountant: late sales). CHECKLIST's «Left for later»
+  row loses its first item (the POS opening with no internet at all), which this version builds.
+- **Tests:** browser 430 (17), 431 (8), 432 (8), 445 C9; lint 17; the full `tests/run.sh` on the integrated tree (D-077,
+  «Verified»).
+- **Branch and commits:** `wip/v1-caja-continua`: 3925ba3, d9b1760, 105451d, e8402a3, 5d1fd87; `wip/integracion-v1`:
+  420cb8a, 7fa1745, 15d973d, c346986, 51bed53, aa9837f; merged into `wip/integracion` as d3d1558.
+- **Not done, on purpose:** nothing published; no tag; no migration; nothing in production; no business record touched;
+  `access.js` unchanged.
+
+## D-077 · 2026-12-08/09 · Version 4 of the outage plan, «Avisos y respaldo a la vista»: the outage watch, a usage estimate every 6 hours against each Free quota, the backup card in two rows, TVs that ask «¿cambió algo?» (migration 0044; nothing applied or published); the integration of versions 1 and 4
+
+- **Status:** built under the owner's authorisation of 2026-12-08, revised after two adversarial reviews (rv40, rv41) on
+  2026-12-09 and integrated in `wip/integracion` the same day with version 1 (D-076). Built and tested locally only:
+  nothing published, no migration applied, no Google account or private repository touched.
+- **Why:**
+  - D-071 found that the café learned of the 402 restriction from staff, hours late, and that no one could see the
+    quotas filling.
+  - The nightly backup failed whole at its photo step, and a green photo line could hide an old database copy.
+  - The TVs polling every 30 to 45 seconds were the largest steady source of API egress and logs.
+  - Version 4 makes each of these visible and smaller, without a new paid platform, and without assuming when the café
+    can return to Free: that is measured (D-075, E-65).
+- **Outage watch (`ops/vigia/`, version 2; guide `ops/vigia/INSTALAR.md`):**
+  - A Google Apps Script in the owner's own account checks the project every 5 minutes with the public key. It tells
+    apart a 402, other HTTP errors (a refused key, a paused project), a timeout and no answer.
+  - After two failures in a row it mails two people, once per outage, and again on recovery.
+  - Mail priorities, revised in review because an earlier 8-mail daily cap could hold a real 402 until midnight: a 402
+    (URGENTE) goes whenever Google's own quota has room; only short outages (under 30 minutes, no 402) are capped, 3 a
+    day, then one «sube y baja» mail; long outages and recoveries go out while 20 recipients stay in reserve for 402s;
+    a held alert is retried on every probe; an alerted outage that becomes a 402 sends one URGENTE escalation.
+  - A weekly «sigo vigilando» mail proves the watch still runs. The key is checked from inside the JWT: service_role,
+    another role and another project's key are refused. The drill (`simulacroCompleto`) runs beside the real watch with
+    its own state. 81 tests on stand-ins for Google (`tests/ops/test-vigia.js`).
+- **Usage estimate (0044, `consumo.sh`, `consumo.yml` in the private repository):**
+  - `canopy.consumo_tomar` (SECURITY DEFINER, search_path with pg_temp last, catalogs schema-qualified) measures the
+    database size, the files per bucket (files without a size make the figure a minimum; none with a size fails the
+    reading) and the anon and authenticated requests from `pg_stat_statements`. It never reads Supabase's logs.
+  - It estimates each Free quota with the calibration constants. Traffic is projected at the worse of today's rate and
+    the worst whole day of the last 14. It also reports the two return-to-Free figures: days of quota at the worst day
+    (45 or more) and each size in 12 months (80 % or less). The constants live in one place, the latest row of
+    `canopy.consumo_calibracion`; the starting values come from D-071 and are marked uncalibrated, and uncalibrated
+    estimates warn too and say so.
+  - A job in the private repository calls it every 6 hours as `canopy_consumo`, an account that can execute only that
+    function and cannot hijack it through pg_temp (SQL 583).
+  - Thresholds: 50 % appears on the Home card only; 75 % and 90 % turn the run red, once every 20 hours and at once on a
+    higher level, the level taken from the rounded percentage; a traffic rate needs 20 h of readings to e-mail, except
+    at 90 % with 6 h or more; otherwise the run is green with a «Sigue el AVISO» or «Posible AVISO» heading and a yellow
+    annotation, never «bien».
+  - Fail-loud: a red run and a reading recorded as «fallida», never a 0, for no extension, no permission or hidden
+    query text, counters that reset or go down, a stale previous reading, impossible values. A rerun after a failure
+    measures again (at most 3 readings in 20 minutes). Discarded `pg_stat_statements` entries are only a note.
+- **Home cards (`public.avisos_inicio`, owner only):** the backup card shows the database and the photos apart; the
+  database row is amber after 26 h and red after 50 h, judged by its last verified copy, so a green photo line never
+  hides an old database copy; the photo rows say complete, incomplete N of M, skipped, or old after 36 h. The usage
+  card's title takes the highest level of its rows; each row shows the worst day and the 12-month size. Without 0044,
+  Home shows today's card.
+- **TVs:** Screen A, Screen B and the old `tv.html` first ask `public.pantalla_sello` (public key, 110 to 150 bytes: md5
+  stamps and the time). They download only when a stamp changed, and fully once an hour. The stamps include each row's
+  version (xmin), so a change and its undo during one download is seen (SQL 582, 455 S8); the cost is one extra
+  download after a no-op save. A stamp is held only if it is the same before and after the download. On a failed
+  question or a missing function they behave as before (a 404 is asked again after an hour). Measured body bytes per
+  hour (455 on the integrated tree, the hourly full download included; headers, about 1.5 KB per request, not
+  included): Screen A 240 requests · 952 KB → 124 · 25 KB; Screen B 120 · 67 KB → 122 · 14 KB; old board 240 · 834 KB
+  → 84 · 22 KB.
+- **Migration 0044:** two new tables and nine new functions; no existing object changes. Reversal
+  `supabase/tools/reversion-0044.sql`. It refuses without 0043 (`canopy.migration_begin(44)`).
+- **What differs from D-075's plan for version 4, and why:**
+  - *Readings every 6 hours with 50/75/90 % levels, plus the days-of-quota figures,* not «one daily logs window» with
+    45/38 levels. D-075's M2 limited reads of Supabase's logs, which Supabase asks not to query programmatically at
+    short intervals; this reading never touches the logs (the database's own sizes and `pg_stat_statements`), so the
+    interval is free. The days of quota at the worst day are shown on every row and run; the decision rule stays the
+    companion's (below).
+  - *One migration, not three:* the reading, the Home cards and the TV stamp fit in one additive migration.
+  - *The watch mails once per outage, not once an hour while down:* Google's 100 recipients a day are kept for what
+    matters (a 402 is never capped).
+  - *Not built:* slowing the TVs when switched off; any Supabase usage API (none is documented).
+- **Review outcome (rv40, rv41):** all 3 blockers and 10 majors fixed, each with a test; 8 of 9 minors fixed. Left and
+  documented: a job that stops sends no e-mail (the card turns amber at 14 h and the next run fails red). Rejected:
+  revoking TEMP from PUBLIC (database-wide; the search_path fix is the documented remedy) and a per-run name for the
+  reading account (the tool and the job require `canopy_consumo`; a lock file isolates test runs instead).
+- **Integration (2026-12-09), in `wip/integracion` after version 1:**
+  - *The TV pages hold both the stamp and the photo memory of `wip/integracion` (`HG_FOTOS.enMemoria`, one copy of each
+    photo for the life of the page, never cut at the TV's limit).* `tv.html`: `refresh` asks the stamp, and on an
+    unchanged stamp it draws the board again from what it holds only while a photo has failed (`fotoMal`), so the
+    failed photo is asked again once its retry time is up (`guardada`, 5 minutes) and every other photo comes from its
+    memory copy, with no menu download. The retry time is a field of the stamp's test settings (`TVT.foto`) so that 455
+    S7 can shorten it; nothing changes on a TV. Screen B (`mismo`, `selloBueno`) and Screen A (`mismoMenu`,
+    `mismosDatos`) call their preload on an unchanged stamp; a failed photo is asked again after `T.reintento` (1
+    minute) by the same memory, which survives the preload. No visual change.
+  - *455 S7* first expected the old board to ask a failed photo again on the next cycle (version 4's board drew a new
+    `<img>` on every read). With the memory copies the board asks it again after its retry time, not on every cycle:
+    S7 now checks that over 8 s with a 0.5-s cycle and a 1.5-s retry (2 to 8 requests, not 16), then that the photo
+    comes back with nothing downloaded. 370 and 380 keep version 4's changes (the stamp question in their request
+    lists) next to the photo-memory checks of `wip/integracion`; 390 needed none.
+  - *Migrations:* the chained reversal tests revert 0044 first; `release-check.sql` reaches 44; `production-snapshot.sql`
+    was regenerated with `tests/tools/snapshot-known.sh` on a throwaway chain database (0044 = 9); 550 compares the
+    report's migration with `max(version)`; `anonimizar.sql` classifies 0042's `canopy.deposito_fotos_antes` and 0044's
+    `consumo_calibracion.nota` and `consumo_lecturas.estado`, `datos` and `resumen` (0043 adds no column).
+  - *Shared files:* `home.html` (version 4's two cards and version 1's vendored script), `lang.js` (both sides' strings;
+    `tests/tools/lang-check.js` passes), `tests/pantallas/no-tocar.sh` (the union: version 4 adds 0044 and `home.html`;
+    the TV pages and `lang.js` were already listed), `docs/PANTALLAS.md`, `docs/RESPALDOS.md`.
+  - *Numbers:* this entry and D-076 replace the two branches' placeholder decision numbers. Version 4's draft rows «E-60» (version 4 in
+    production) and «E-61» (calibration) collided with the existing E-60 (the migration level before 0041) and E-61
+    (version 2): they are E-67 and E-68. The draft's «E-56» (the return to Free) is E-65, since E-56 was replaced by
+    D-075. E-54 keeps the outage watch. Version 1's draft rows are E-66 and A-22.
+  - *Documents:* the version 4 guide had dropped its pointers to `docs/VOLVER-AL-PLAN-GRATUITO.md` (not in its branch).
+    They are back (step 6), and its return-to-Free criteria are now word for word the companion's: the four
+    preconditions; 14 consecutive days after the last change that moves consumption; days of quota = Free quota ÷
+    (worst day × season factor) ≥ 45 (38 with two looks a week); sizes today + 12 months ≤ 80 %; disk ≤ 1 GB. The
+    card's «peor día» figure has no season factor: the guide says to divide by it, and that Usage decides.
+  - *One owner's order* in the plan §4, `docs/MIGRACIONES.md` and the guides of versions 0, 1, 2–3, 4 and the backup
+    (D-076, «The owner's order»): 0044 goes after 0043 and a green «Respaldo inmediato»; each publish tags only the
+    commit the assistant names for that step, never a commit of the integration branch as such. The step-2 note of the
+    version 4 guide («steps 1 and 2 depend on nothing») was wrong for 0044 and is corrected.
+  - *D-075's «Not done here»:* 540 now checks `range_too_old` (93 days refused, 92 accepted) and the headers of
+    `reversion-0041.sql`, `reversion-0042.sql` and `reversion-0043.sql` give `[41, 42, 43, 44]`, `[42, 43, 44]` and
+    `[43, 44]`.
+- **Rollback:** each part undoes on its own: the watch with `desinstalar`; the job by disabling the workflow and
+  `consumo-cuenta-quitar.sql`; the pages by publishing the previous version; the database with `reversion-0044.sql`.
+- **Verified (2026-12-09, on the integrated tree):** SQL 580 (83), 581 (26), 582 (41), 583 (44), 585 (16), 440 (181),
+  540 (128); ops: vigía 81, consumo 230; browser 450 (7), 455 (8), 060 (2), 370 (34), 380 (31), 390 (27), 445 (9). The
+  full `tests/run.sh` in full Chromium: lint, 81 SQL files, the backup pipeline, the ops tests, the rehearsal of
+  0000–0044 with its live (14 and 14) and empty-café (2) pages, and no-tocar pass; the browser tests pass 469 of 471,
+  the two failures being 320_home_reviews R2 and R3, which open the outside review pages this machine cannot reach
+  (they fail the same way without these changes and pass on GitHub). Then 050, 370, 380, 390, 430, 431, 432, 440, 445,
+  446, 450 and 455 one at a time in GitHub's headless shell (Chromium 141).
+- **Not verified:** whether postgres on the café's project holds `pg_read_all_stats` and whether `pg_stat_statements`
+  is readable from the function there; any Google account; the real TVs; the estimate's accuracy before calibration.
+- **Dependencies:** E-54 updated (built, never run); new E-67 (version 4 in production: 0044, the account and its
+  secret, the job, the `pg_read_all_stats` check, publishing, TV reload hours) and E-68 (calibration); E-50 (Usage
+  figures) and E-55 (photo rows) as before.
+- **Branch and commits:** `wip/v4-avisos`: 34a4251, dc38864, d053fe7, 91b09ec, e8c2afc, 288f7b2, 2c9c6d5, 56a24e3;
+  merged into `wip/integracion` as a2ad84e; integration fixes 93769e3 (the TV photo retry, 445 and 455) and 1ccd3ee (540,
+  the reversal headers); filed in the commit after them.
+- **Not done, on purpose:** no publish, tag, push or workflow run; no migration applied outside local test databases; no
+  Google account, no private repository, no production request; no business record touched.

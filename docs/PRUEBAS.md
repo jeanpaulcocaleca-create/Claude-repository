@@ -499,8 +499,8 @@ nueva sobre el café vacío (`tests/rehearsal/reset-pages/`).
 
 No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local y la imitación local de Supabase (`tests/e2e/gateway.js`), nunca sobre producción. Una línea por archivo; entre paréntesis, las comprobaciones de la última corrida (2026-12-09).
 
-- `tests/sql/540_ventas_papel.test.sql` (126): la migración 0041, ventas en papel con su fecha real (D-072). Todo es relativo a hoy: la ventana son los últimos cuatro días del mes anterior (un día con la caja abierta, uno con la caja cerrada y asentada, uno sin caja, uno con una venta de la caja). Comprueba:
-  - El interruptor: sale apagado. Solo lo mueven el dueño con el código o el contador, con el nombre del contador, la fecha de la aprobación (no futura ni anterior al primer día permitido, tampoco 1900) y como mucho 28 días seguidos, todos antes de hoy (el primero a lo sumo 92 días antes de hoy: ese límite todavía no tiene prueba); cada cambio queda en la bitácora; la tableta del café lee «contador», sin correo ni dónde consta.
+- `tests/sql/540_ventas_papel.test.sql` (128): la migración 0041, ventas en papel con su fecha real (D-072). Todo es relativo a hoy: la ventana son los últimos cuatro días del mes anterior (un día con la caja abierta, uno con la caja cerrada y asentada, uno sin caja, uno con una venta de la caja). Comprueba:
+  - El interruptor: sale apagado. Solo lo mueven el dueño con el código o el contador, con el nombre del contador, la fecha de la aprobación (no futura ni anterior al primer día permitido, tampoco 1900) y como mucho 28 días seguidos, todos antes de hoy (el primero a lo sumo 92 días antes de hoy: a los 93 se niega con `range_too_old`, a los 92 se acepta; prueba agregada el 9 de diciembre al integrar las versiones 1 y 4); cada cambio queda en la bitácora; la tableta del café lee «contador», sin correo ni dónde consta.
   - El PIN del encargado: un PIN equivocado cuenta; con 5, el PIN correcto también espera; alguien del equipo que no es encargado no aprueba.
   - Las negativas, sin escribir nada: hoy, un día futuro, fuera de la ventana, un número sin su día, un número no válido, una hora no válida, dólares, una línea en ₡0, sin productos, un total distinto y un día con la caja abierta.
   - Una nota del día cerrado: su día y hora reales; las marcas `late_sync`, `after_close`, `operator_unverified` y `paper_sale`; sin cocina; sin efectivo recibido; IVA 460 de 4000; su fila con quién cobró, digitó y aprobó; la bitácora.
@@ -525,7 +525,7 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
   - Deja el interruptor apagado, con su última aprobación y una línea en la bitácora.
   - Quita exactamente 13 funciones y el disparador del inventario.
   - No cambia ningún registro del negocio (las notas, sus ventas, el inventario), y las tablas siguen protegidas.
-  - Con la 0041 revertida: `release-check.sql` da `migrations_missing` = `[41, 42, 43]` y las seis funciones de las páginas; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
+  - Con la 0041 revertida (la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44]` y las seis funciones de las páginas; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
   - La 0041 se aplica otra vez igual: empieza apagada y no registra hasta encenderla, y sigue sabiendo la nota registrada.
 - `tests/sql/550_ventas_papel_herramienta.test.sql` (41): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, y dos ventas de Caja con un número de nota en «Nombre o mesa». Comprueba:
   - una fila con una celda de JSON válido y sus seis partes en orden;
@@ -585,7 +585,7 @@ No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local
     - La primera visita se cuenta sin presupuesto: en el menú QR pide menos fotos de las que tiene la página (la carga
       perezosa), antes y después, también en el teléfono 3x.
   - R8: con el tope de la 0042 imitado, todo lo nuevo sube y se rechaza lo de más de 1 MB o WebP. Usa los mensajes en singular.
-- `tests/e2e/specs/445_fotos_publicas.spec.js` (8 pruebas):
+- `tests/e2e/specs/445_fotos_publicas.spec.js` (9 pruebas):
   - C1: el programa copia cada foto del menú y de las TV con sus bytes y SHA-256.
   - C2: con la copia publicada, seis páginas piden cero fotos a Supabase.
   - C3: una copia que falta no muestra foto ni pide a Supabase; una foto nueva sale de Supabase.
@@ -606,6 +606,7 @@ No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local
     - una sin tamaño;
     - una redirección a otro servidor.
   - C7: una TV que no responde o está apagada conserva sus copias. El titular dice lo que pasó. Sin `--supabase`, o con `--produccion` fuera de GitHub, el programa se niega sin pedir nada.
+  - C9 (de la versión 1, D-076; antes C8 en su rama): con el programa que guarda Caja, Cocina y Reloj para abrir sin internet (`website/sw.js`) instalado en el aparato, dos publicaciones del mismo commit que solo cambian la lista de fotos: una TV abierta y un menú QR nuevo toman la lista y la foto nuevas del sitio, nunca de esa copia; la Caja pasa a la versión nueva, guarda solo sus archivos y borra los viejos, y sigue abriendo sin internet.
 
 ## Pruebas automáticas del respaldo en dos partes y de la guardia del chat (0043, D-074)
 
@@ -668,7 +669,7 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
 **`tests/sql/575_reversion_0043.test.sql`** (19):
 - La reversión se niega con una migración posterior o con la 0043 ya quitada.
 - Quita exactamente la función, el disparador y el índice, sin tocar filas.
-- La 0028 sigue; `migrations_missing` = `[43]`.
+- La 0028 sigue; `migrations_missing` = `[43, 44]` (la 0044 se revierte antes).
 - La 0043 se aplica otra vez igual, dos veces.
 
 **`tests/e2e/specs/446_chat_guardia.spec.js`** (3; antes 445, número que usa otra versión), con el código del chat de la portada publicada:
@@ -680,7 +681,167 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
   cada 201; no se sabe qué es) se guarda con su método, tipo, error y la respuesta que ya había tenido, se muestra en el
   mensaje y se escribe en el registro aunque la prueba pase, sin contarlo.
 
-**Pruebas de reversión anteriores:** con la 0043, la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0043, la 0042 y la 0041. La 310 mueve sus preguntas dos minutos atrás antes de la última visita.
+**Pruebas de reversión anteriores:** con la 0044 (D-077), la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0044, la 0043, la 0042 y la 0041. La 310 mueve sus preguntas dos minutos atrás antes de la última visita.
+
+## Pruebas automáticas de «La Caja sigue vendiendo» (versión 1, D-076)
+
+No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local y el sustituto local de Supabase (`tests/e2e/gateway.js`), nunca sobre producción.
+
+El sustituto puede negarse como Supabase del 24 al 29 de noviembre (`setFault`):
+- un 402 legible con sus encabezados CORS, 429, 503, o una solicitud que nunca responde;
+- negarse solo en el ingreso, solo en la base o solo en la renovación;
+- negar también la verificación previa de CORS (un rechazo que el navegador no puede leer);
+- hacer el trabajo y perder la respuesta (`lost`);
+- quedar inalcanzable.
+
+Las pruebas del 402 corren en un navegador sin ninguna ruta de Playwright (`lib.bareBrowser`, `bareProfile`, `barePage`). Playwright contesta él mismo la verificación previa de una página enrutada, y en ese navegador sin rutas los dominios de afuera no llevan a ningún lado.
+
+Para el arranque sin conexión, el sustituto:
+- sella las páginas y sus scripts con un número de versión, como la publicación real, y sirve una copia publicada por sus direcciones cortas (`/pos` → `pos.html`), como GitHub Pages;
+- puede contestar un archivo del sitio con otro estado (`sw-off.txt`, `sw.js` ausente, un 503);
+- puede demorar un archivo;
+- puede no contestar nada.
+
+Una línea por archivo; entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el árbol integrado:
+
+- lint 17 (`tests/tools/vendor-check.js`): supabase-js 2.49.1 se sirve desde `website/vendor/supabase-js-2.49.1/`, byte por byte el paquete npm; ninguna página lo carga de internet (también `papel.html`, de la versión 0, desde la integración).
+- `tests/e2e/specs/430_caja_continua.spec.js` (17):
+  - un 402 legible del propio sustituto, sin enrutar la página (el sustituto contesta él mismo la verificación previa): el ingreso sobrevive a una renovación y a una recarga, la Caja vende con el aviso verdadero y cada venta sube una vez con su hora;
+  - 429, 503, una solicitud que nunca responde, el sustituto inalcanzable y sin conexión: lo mismo;
+  - el 402 con la página enrutada;
+  - solo una revocación explícita cierra el ingreso (determinista);
+  - reiniciar el navegador con el token vencido durante el 402;
+  - tres días simulados, cada venta en su día;
+  - la segunda copia en IndexedDB;
+  - «Cerrar sesión» durante el corte pregunta y cierra; la pantalla de ingreso cuenta, imprime y descarga las ventas pendientes; contraseña equivocada rechazada con el sistema sano; la contraseña nunca se guarda;
+  - lo que necesita el sistema lo dice en español; «Cobrar después»; la comanda imprimible;
+  - supabase-js del propio sitio;
+  - otra página (Inicio, dueño) con el sistema rechazando o sin responder: su «Cerrar sesión» y el cierre a los 30 minutos terminan el ingreso en el aparato y no se renueva al volver;
+  - «Cerrar sesión» con el sistema sano y el token vencido: se renueva primero y el sistema lo termina con un token válido;
+  - «Cerrar sesión» mientras la biblioteca renueva hacia un 402 y con todo colgado: cierra en pocos segundos, con «Cerrando sesión…»;
+  - un rechazo ilegible: la barra, el indicador y la lista dicen que el sistema no responde, nunca «sin internet»;
+  - la pantalla de ingreso cuenta también las ventas que solo quedaron en IndexedDB;
+  - solo el servicio de ingreso rechaza (402 y 503) con el token vencido: la Caja muestra la barra y nunca pide cerrar sesión, el Reloj la hoja de papel, la Cocina su aviso; al volver se renueva y cada venta sube una vez;
+  - «Un día sin el sistema» abre en español en un navegador en inglés y advierte revisar la fecha y la hora.
+- `tests/e2e/specs/431_cocina_reloj_continuos.spec.js` (8):
+  - Cocina bajo un 402, sin enrutar: «Esta pantalla no está recibiendo pedidos.», la comanda pasa a rojo sin lecturas, y una recarga conserva el aviso y la comanda; vuelve sola;
+  - Cocina con 429, 503, colgado, inalcanzable y sin conexión;
+  - Reloj bajo un 402, sin enrutar: la marca va al papel y no guarda nada, los nombres tras una recarga, tocar un nombre no marca;
+  - Reloj con 429, 503, colgado, inalcanzable y sin conexión; un error del servidor en una marca se lee en español;
+  - Cocina y Reloj bajo un 402: una renovación forzada conserva el ingreso; «Cerrar sesión» pregunta y cierra en segundos; la Cocina olvida sus comandas guardadas; con el sistema sano, la contraseña equivocada se rechaza y la buena entra;
+  - Cocina y Reloj: reinicio del navegador con el token vencido durante un 402: abren de inmediato, la Cocina con las comandas de su última lectura, el Reloj con los nombres y la hoja;
+  - el 503 PGRST002 de PostgREST, una página 522 y un 402 que mencionan «status»: aviso y hoja de papel, nunca la pantalla de configuración; la Caja conserva su función de venta y sus estaciones;
+  - una respuesta perdida (la base guardó, la respuesta no llegó): el Reloj dice que no se sabe si la marca se guardó (nunca «No se guardó») y la muestra al volver; el «Listo» de la Cocina lo mismo.
+  - Desde la integración: la comanda de 20 minutos espera, solo entre las 23:55 y las 00:21 de Costa Rica, a que pase la medianoche del café (la Cocina muestra solo los pedidos del día); la línea «Última lectura a las…» se espera ya traducida.
+- `tests/e2e/specs/432_arranque_sin_conexion.spec.js` (8):
+  - reinicio sin internet: la Caja abre de la copia y vende; solo archivos del propio sitio;
+  - wifi sin internet: una sola espera de 4 s y los scripts de la misma copia;
+  - una versión nueva reemplaza al programa;
+  - el interruptor `sw-off.txt`;
+  - republicar sin `sw.js`;
+  - sin service worker la Caja arranca como antes;
+  - justo después de publicar, una página de la versión nueva nunca usa un script de la vieja: con un script lento espera el suyo (falla con el `sw.js` anterior);
+  - el sitio contesta 5xx para la Caja (una caída de GitHub Pages): abre de la copia y vende.
+- `tests/e2e/specs/445_fotos_publicas.spec.js` C9: el programa de la versión 1 y la lista de fotos publicada conviven (arriba, en las pruebas de las fotos).
+- `tests/e2e/specs/050_device_hygiene.spec.js`: «horas sin guardar el PIN» ya no puede coincidir por azar (las horas del turno de prueba terminan en los dígitos del PIN, así que la coincidencia que antes fallaba a veces está en cada corrida) y pide que lo guardado sea exactamente id, hasta y filas, sin cambios del servidor.
+- Ensayo, páginas del café vacío (`tests/rehearsal/reset-pages/010_empty_day.spec.js`): la Cocina dice «Cargando…» hasta su primera lectura; la prueba espera a que termine y pide el mismo texto exacto.
+- Todo lo demás de `tests/run.sh` corre con esta versión: vea la corrida completa al final de la sección de la versión 4.
+
+## Pruebas automáticas de los avisos y el respaldo a la vista (0044, versión 4, D-077)
+
+No son parte del ensayo. Corren con `tests/run.sh` (y en GitHub en cada cambio) sobre bases de prueba locales, con dobles de Google y de psql. Nunca corren sobre producción ni contra Supabase, Google o GitHub.
+
+Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el árbol integrado. Cada arreglo de las dos revisiones tiene su prueba, y esa prueba falla con el código anterior (comprobado en su rama).
+
+- **`tests/sql/580_avisos_consumo.test.sql` (83):** la lectura de consumo `canopy.consumo_tomar`.
+  - Lo que mide y cómo estima contra los cupos del plan gratuito.
+  - Nunca da un 0 por algo que no pudo medir. Queda una lectura «fallida» y la corrida en rojo en estos casos:
+    - sin la extensión;
+    - sin permiso;
+    - sin ver el texto de las consultas;
+    - contadores reiniciados o que bajan;
+    - lectura anterior de más de 14 h;
+    - Storage sin el tamaño de ningún archivo;
+    - valores imposibles.
+  - Las entradas descartadas por el servidor son solo una nota.
+  - Los bordes: 50,0 / 75,0 / 90,0 % dan el nivel 50 / 75 / 90.
+  - Lo sin calibrar también avisa (las fotos incluidas).
+  - El peor día de los últimos 14 manda en la proyección y en los «días de cupo».
+  - Una ventana corta dice «Posible AVISO», salvo 90 % con 6 h o más.
+  - «Sigue el AVISO» cuando ya se avisó en las últimas 20 horas.
+  - Después de una lectura fallida, una corrida mide de nuevo (hasta 3 lecturas en 20 minutos).
+  - Una ventana de menos de una hora no calcula ritmo.
+  - Los archivos sin tamaño dan un mínimo, con nota y con cuántos son.
+- **`tests/sql/581_avisos_inicio.test.sql` (26):** `avisos_inicio`, solo el dueño.
+  - La base, por su última copia verificada: ámbar después de 26 h, roja después de 50 h.
+  - Las fotos, por su línea más nueva.
+  - También: el respaldo de una parte y la última lectura.
+- **`tests/sql/582_pantalla_sello.test.sql` (41):** `pantalla_sello` con la llave pública.
+  - Devuelve sellos md5 y nada de ninguna tabla.
+  - Cada sello cambia exactamente cuando cambia lo que lee esa página, también con un cambio que vuelve atrás (A-B-A): un precio, una categoría, una diapositiva, el tablero.
+- **`tests/sql/583_consumo_cuenta.test.sql` (44):** la cuenta `canopy_consumo`.
+  - Solo puede tomar la lectura.
+  - La trampa de pg_temp ya no sirve: con vistas, dominios y una función temporales, la cuenta no corre nada como dueña.
+  - El pegado se niega:
+    - sin la 0044;
+    - con una 0044 vieja (sin `pg_temp` al final);
+    - si un ajuste anotaría la contraseña;
+    - si la cuenta pudiera más.
+  - Quitarla no deja nada.
+  - Corre con el candado de la cuenta del servidor compartido (`-- cluster-lock`).
+- **`tests/sql/585_reversion_0044.test.sql` (16):** la reversión y la vuelta a aplicar; después `migrations_missing` = `[44]`.
+- **`tests/sql/440_pantallas.test.sql` (181):** acepta el `search_path` más seguro de `pantalla_sello`.
+- **`tests/ops/test-vigia.js` (81):** el vigía, con dobles de Google.
+  - Instalar y desinstalar.
+  - Una caída 402 de 2 horas.
+  - «No contestó a tiempo».
+  - Un día que sube y baja: 3 avisos cortos y un «sube y baja».
+  - Un 402 esa misma mañana o esa noche se avisa en 10 minutos.
+  - Una caída corta retenida que llega a 30 minutos sale.
+  - La escalada a URGENTE.
+  - La reserva de 20 destinatarios para los 402.
+  - El cupo de Google agotado.
+  - El simulacro al lado del vigía real, con un 402 real durante el simulacro.
+  - Las llaves:
+    - una JWT `service_role` real, rechazada;
+    - la `anon` del proyecto, aceptada;
+    - la de otro proyecto, rechazada;
+    - una que no es base64url, rechazada.
+  - El correo semanal.
+- **`tests/ops/test-consumo.sh` (230):** el trabajo «Lectura de consumo».
+  - Con un doble de psql, cada respuesta posible.
+  - La corrida en rojo si falla o hay un aviso nuevo, también repetida.
+  - En verde con «Sigue el AVISO» o «Posible AVISO» y una anotación amarilla.
+  - La hora de una «repetida» se revisa.
+  - Los bordes de nivel.
+  - Las columnas del peor día y de los 12 meses.
+  - Ningún PGOPTIONS llega a la conexión.
+  - De verdad, sobre una base local: después de una falla mide de nuevo, y la cuarta corrida en 20 minutos repite en rojo. Esta parte corre con candado.
+- **Navegador `450_avisos_inicio` (7):**
+  - Los casos de antes.
+  - Una fila al 92 % sin calibrar pone el título en rojo aunque la lectura diga nivel 0.
+  - Las filas dicen «peor día: el cupo dura N días (45 o más…)» y «en 12 meses: N % (80 % o menos…)».
+  - Archivos en ámbar con «un mínimo: N archivos sin tamaño anotado».
+  - La nota.
+  - En inglés y en español.
+- **Navegador `455_pantallas_sello` (8):**
+  - S1 a S6: una pregunta pequeña por ciclo en vez de las bajadas (Pantalla A, Pantalla B y el tablero viejo), un cambio se ve al ciclo siguiente, la pregunta que falla o la función que falta hacen lo de antes, la regla de 2 y 10 minutos sigue.
+  - S7: una foto que no cargó se vuelve a pedir pasado su tiempo de espera, sin bajar nada y no en cada ciclo, en las tres TV. Desde la integración, el tablero viejo guarda una sola copia de cada foto (versión 3, 445 C4) y la vuelve a pedir pasados sus 5 minutos; la prueba acorta ese tiempo a 1,5 s con un ajuste de prueba (`foto`).
+  - S8: un precio cambiado y devuelto mientras la TV baja el menú no se queda en pantalla («al día» con un precio que la base ya no tiene).
+  - `370_pantalla_menu` (34), `380_pantalla_promos` (31), `390_pantallas_admin` (27) y `445_fotos_publicas` (9) siguen pasando con el sello y la copia de cada foto juntos.
+- **Ensayo:** pasa, con la 0044 en la cadena de migraciones (las páginas en vivo y las del reinicio).
+- **Corrida completa** (`tests/run.sh`, 9 de diciembre, en el árbol integrado de las versiones 0 a 4, con Chromium
+  completo):
+  - lint, pasa;
+  - pruebas SQL: 81 archivos, todos pasan;
+  - respaldo en dos partes, pasa; vigía 81 y lectura de consumo 230, pasan;
+  - ensayo de migraciones 0000–0044, pasa; páginas en vivo 14 y 14, páginas del café vacío 2;
+  - navegador: 469 pasan y 2 fallan, `320_home_reviews` R2 y R3: abren las páginas de reseñas de Tripadvisor y Google,
+    que desde esta máquina no se alcanzan (la dirección de la pestaña nueva queda vacía); fallan igual en la rama sin
+    estos cambios y pasan en GitHub;
+  - «no tocar», pasa.
+  - Además, con el navegador de GitHub (Chromium 141 sin pantalla), una a la vez: 050, 370, 380, 390, 430, 431, 432,
+    440, 445, 446, 450 y 455 pasan.
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

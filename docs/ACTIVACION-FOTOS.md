@@ -69,12 +69,22 @@ sumo 13 MB (hoy 34,2 MB).
 
 ### Orden
 
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
+contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
+5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
+plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
+rama de integración trae juntas las versiones 0 a 4.
+
+Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de la 0041 y la 0043; la versión 3
+(abajo) se publica después de la versión 2 (E-62).
+
 1. **Respaldo** verde (docs/RESPALDOS.md, «Respaldo inmediato») y, si quiere, `supabase/tools/production-snapshot.sql`
    guardado.
 2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md), solo después de su decisión 6 (E-61). Antes de
    publicar, guarde el sitio de hoy (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida. Etiquete el
-   commit que el asistente le nombre: uno de la rama de integración (`wip/integracion`) trae también la versión 3 (la
-   copia de fotos al publicar) y la versión 0; revise con el asistente la lista de lo que trae la etiqueta.
+   commit que el asistente le nombre para este paso: un commit de la rama de integración trae también las versiones 0,
+   1, 3 y 4, que tienen su propio paso en el orden; revise con el asistente la lista de lo que trae la etiqueta.
 3. **Antes del botón: el respaldo en dos partes instalado y en verde** (plan, «En paralelo»: «Debe estar antes del botón
    de la versión 2»). El botón agrega unas 74 fotos (unos 13 MB) y sus líneas de registro al depósito; el respaldo de
    hoy baja cada foto cada noche y se detiene entero si una sola falla. Con el respaldo en dos partes, la base se
@@ -86,7 +96,8 @@ sumo 13 MB (hoy 34,2 MB).
    productos en producción** (su decisión 6).
 5. **Aplicar la 0042** en el SQL Editor (docs/MIGRACIONES.md, pasos 1–5), fuera del horario de atención. Requiere la
    0041 (versión 0): en la misma ventana, antes de la 0042, o en una anterior. La 0043 (la guardia del chat,
-   `docs/ACTIVACION-RESPALDO-Y-CHAT.md`, parte B) va enseguida en la misma ventana (E-64). **Siempre después de los
+   `docs/ACTIVACION-RESPALDO-Y-CHAT.md`, parte B) va enseguida en la misma ventana (E-64); la 0044 (versión 4) va
+   después, en el paso 6 del orden. **Siempre después de los
    pasos 2 y 4**: con la 0042 aplicada, una página vieja del Gestor ya no podría subir una foto pesada. Si usa el
    «Ensayo en pruebas» (paso 2 de MIGRACIONES): suba antes a `canopy-respaldos` el `anonimizar.sql` y el
    `restore-stub.sql` de esta versión (conocen la tabla nueva `canopy.deposito_fotos_antes` y las dos columnas del

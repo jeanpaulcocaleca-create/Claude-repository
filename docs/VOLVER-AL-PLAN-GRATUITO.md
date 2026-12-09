@@ -86,10 +86,11 @@ Cada punto lleva la frase original de Supabase (en inglés) y su dirección.
 | 1 | La versión 1 está en uso en **todas** las cajas, y cada caja se abrió al menos una vez con ella | Sin plazo de gracia, el próximo exceso corta de inmediato (punto 2). La caja tiene que seguir vendiendo durante ese corte |
 | 2 | **Toda entrada pública que guarda algo tiene tope**: la guardia del chat (migración 0043) aplicada, y cualquier otra página pública que guarde algo, con su tope | Con el disco de 2 GB lleno, la base se apaga y solo vuelve pagando Pro (punto 6). Es el único daño que no se arregla en minutos |
 | 3 | **Respaldo propio**: la versión en dos partes, en verde 14 noches seguidas, una restauración de prueba hecha y una copia fuera de GitHub | El plan gratuito no trae copias de Supabase. GitHub guarda cada copia 14 días: tras 14 noches en verde, todas las copias guardadas son buenas |
-| 4 | **Aviso y reacción**: el vigía de caída avisa a dos personas (con simulacro), una segunda persona con rol Owner o Administrator en Supabase puede volver a Pro («Upgrade»; sección 7, paso 2), y la tarjeta está vigente | Supabase solo avisa al correo de facturación y ya no da plazo (puntos 2 y 9). Volver a Pro quita el corte enseguida (punto 3) |
+| 4 | **Aviso y reacción**: el vigía de caída avisa a dos personas, con su simulacro (`ops/vigia/INSTALAR.md`, paso 1 de `docs/ACTIVACION-AVISOS.md`, E-54), una segunda persona con rol Owner o Administrator en Supabase puede volver a Pro («Upgrade»; sección 7, paso 2), y la tarjeta está vigente | Supabase solo avisa al correo de facturación y ya no da plazo (puntos 2 y 9). Volver a Pro quita el corte enseguida (punto 3) |
 
-No son condiciones, salvo que la hoja lo pida: las versiones 3 (fotos fuera de Supabase), 4 (avisos), 5 (menos
-consultas), 6 (marcas guardadas) y 7 (sitio público aparte). La versión 7 protege contra abusos desde afuera. Sin
+No son condiciones, salvo que la hoja lo pida: las versiones 3 (fotos fuera de Supabase), 4 (avisos: la lectura de
+consumo y las tarjetas; su vigía sí es la condición 4), 5 (menos consultas), 6 (marcas guardadas) y 7 (sitio público
+aparte). La versión 7 protege contra abusos desde afuera. Sin
 ella, un abuso terminaría en un corte que la caja aguanta y que se quita volviendo a Pro. Si usted no acepta ese
 riesgo, la versión 7 va antes.
 
@@ -161,6 +162,11 @@ tráfico «Shared Pooler». Por eso el renglón del tráfico se revisa también 
 Mande capturas o cifras; tape los últimos dígitos de la tarjeta si aparecen. El asistente hace las cuentas; usted
 las puede comprobar con la hoja.
 
+Con la versión 4 en uso, la tarjeta «Consumo del plan gratuito» de Inicio y cada corrida «Lectura de consumo» muestran
+dos de estas cifras ya calculadas: «peor día: el cupo dura N días» (sin el factor de temporada: divida N por él) y
+«en 12 meses: N %» (`docs/ACTIVACION-AVISOS.md`, paso 6, con la misma regla). Son estimaciones, y valen solo
+calibradas (E-68): sirven para mirar más seguido. La hoja se llena con **Usage**, que decide.
+
 ## 5. Hoja para llenar
 
 Ventana medida: del ____ al ____ (14 días). Último cambio antes de la ventana: ________.
@@ -191,7 +197,9 @@ los registros: hace falta la versión 5 y medir otros 14 días después de publi
 1. Antes de empezar a medir: lo que cambia el consumo ya está en uso (la versión 1 en todas las cajas, la guardia
    0043, el respaldo en dos partes instalado, la versión 2 con su botón). Las 14 noches en verde, la restauración de
    prueba, la copia fuera de GitHub y el simulacro del vigía pueden completarse durante la medición. Las cuatro
-   condiciones de la sección 3.A se cumplen todas antes de bajar (sección 7).
+   condiciones de la sección 3.A se cumplen todas antes de bajar (sección 7). Lo que vaya a publicar y mueva el consumo
+   (la versión 4, con sus TV que preguntan «¿cambió algo?»; la versión 3) va antes: publicarlo después vuelve a empezar
+   los 14 días (es el paso 7 del orden de sus pasos, plan sección 4).
 2. ¿La ventana vale? 14 días seguidos, sin publicaciones que cambien el consumo, sin días de corte, con dos fines
    de semana.
 3. Llene la hoja. Si todos los renglones pasan, vaya a la sección 7.
@@ -378,4 +386,5 @@ limit 100;
 - supabase.com/docs/guides/platform/project-transfer, …/requirements y …/what-changes
 - supabase.com/pricing (plan gratuito: pausa tras una semana sin uso, dos proyectos activos, registros de un día)
 - La revisión completa, en inglés, está resumida en la decisión D-075 de `docs/DECISIONS.md`. Lo que usted lee y
-  decide está en las filas E-56 y E-65 de `docs/DEPENDENCIES.md`.
+  decide está en la fila E-65 de `docs/DEPENDENCIES.md` (la E-56 quedó reemplazada); el vigía en la E-54, y la lectura
+  de consumo de la versión 4 y su calibración en la E-67 y la E-68.

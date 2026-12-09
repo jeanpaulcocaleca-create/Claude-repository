@@ -5,7 +5,16 @@ instalado, aplicado ni publicado**. Son dos piezas del plan del corte de noviemb
 (`docs/INCIDENTE-2026-11-29-PLAN.md`, «En paralelo, sin publicar el sitio»). La A no depende de nada. La B (la 0043),
 con la numeración de hoy, va después de la 0041 y la 0042: necesita la versión 2 publicada y su botón presionado, y el
 botón necesita antes la parte A instalada y en verde (E-61). Si quiere la guardia antes, pida que lleve otro número
-(E-64, camino b; B.1).
+(E-64, camino b; B.1). Después de la 0043 va la 0044 (versión 4, `docs/ACTIVACION-AVISOS.md`), que la necesita.
+
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
+contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
+5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
+plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
+rama de integración trae juntas las versiones 0 a 4.
+
+Esta guía es el paso 3 (parte A) y, dentro del paso 5, la 0043 (parte B).
 
 | Pieza | Qué cambia | Dónde lo hace usted | Necesita publicar el sitio |
 |---|---|---|---|
@@ -188,6 +197,9 @@ solicitudes llegan.
      0039 y la 0040, van antes: E-60). Es un cambio de programa, no hecho;
    - c) si la versión 0 no puede esperar: la 0041 sola ahora, y la 0042 y la 0043 juntas en una ventana posterior. Con
      c) la guardia queda en la segunda tanda: anótelo.
+
+   Con cualquier camino, la 0044 (versión 4) va después de la 0043, con su propio «Respaldo inmediato» en verde antes
+   (paso 6 del orden).
 2. «Respaldo inmediato» en verde (Actions → Respaldo nocturno → Run workflow).
 3. Solo lectura, en el SQL Editor: `select count(*) from public.chat_questions;`. Debe ser menor que 20 000 (si no, no
    se guardaría ninguna pregunta nueva: avíselo antes de aplicar).

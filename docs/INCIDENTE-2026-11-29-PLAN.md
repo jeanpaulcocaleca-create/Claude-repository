@@ -24,9 +24,9 @@ Base de cada dato: **[medido]** en producción, solo lectura, el 29 de noviembre
 
 **Lo autorizado el 8 de diciembre.** Construir, probar y documentar las versiones 0 a 7, la versión 0 primero. No incluye publicar, aplicar cambios de base en producción ni tocar datos de producción: cada uno es otro permiso, suyo.
 
-1. Construidos, sin publicar ni aplicar: la versión 0 (D-072), las versiones 2 y 3 (D-073), el respaldo en dos partes y la guardia del chat (D-074).
-2. En construcción, aparte: la versión 1 y la versión 4 (con el vigía de caída).
-3. Sin empezar: las versiones 5, 6 y 7.
+1. Construidos, sin publicar ni aplicar: la versión 0 (D-072), las versiones 2 y 3 (D-073), el respaldo en dos partes y la guardia del chat (D-074), la versión 1 (D-076) y la versión 4 con el vigía de caída (D-077).
+2. En construcción, aparte: las versiones 5 y 6.
+3. Sin empezar: la versión 7.
 
 Los pasos de la sección 4 son suyos y no cambian programas.
 
@@ -105,11 +105,23 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 **En paralelo, sin publicar el sitio**
 
-**Vigía de caída:** un programa corto en su cuenta de Google revisa cada 5 minutos y escribe a dos personas. Mientras dure una caída, repite el aviso a lo sumo cada hora. Cada semana avisa que sigue vigilando. También avisa si Supabase pausa el proyecto. Antes: rehacer el programa (su texto no quedó en ningún archivo) y un simulacro que cuente el tiempo que usa al día.
+**Vigía de caída:** un programa corto en su cuenta de Google revisa cada 5 minutos y escribe a dos personas: un correo por caída y otro cuando vuelve (no uno por hora: así cuida los destinatarios diarios de Google). Un 402 sale siempre, con «URGENTE»; las caídas cortas, a lo sumo 3 al día y luego un «sube y baja». Cada semana avisa que sigue vigilando. También distingue un proyecto pausado u otro error de un 402. *Estado:* rehecho y probado con dobles de Google (`ops/vigia/vigia.gs` y su guía `ops/vigia/INSTALAR.md`, con la versión 4: D-077); nunca corrió en una cuenta real. Lo instala usted, con su simulacro (E-54).
 
 **Respaldo en dos partes:** construido y probado en copia local (D-074). Usted cambia tres archivos y agrega uno en su repositorio privado (E-55). Debe estar en verde antes del botón de la versión 2 y antes de empezar a medir para volver al plan gratuito.
 
 **Guardia del chat:** un cambio de base (0043) que limita el registro de preguntas; construido y probado (D-074). La revisión la pide en la primera tanda de cambios de base que usted aplique. Hoy los números van en orden: la 0043 necesita la 0042 (versión 2) y la 0041 (versión 0), y la 0042 se aplica después de publicar la versión 2 y de presionar su botón, que espera al respaldo en dos partes en verde. Tres caminos (E-64): a) aplicar las tres en la misma ventana, después de instalar el respaldo en dos partes (en verde), publicar la versión 2 y presionar su botón; la 0041 se puede aplicar sin el visto bueno del contador (su interruptor sigue apagado); b) pedir que la guardia lleve otro número y vaya antes que la 0041 (entonces solo necesita la 0040; si faltan la 0039 y la 0040, van antes: E-60); c) si la versión 0 no puede esperar a la declaración de IVA de noviembre, la 0041 sola ahora y la 0042 y la 0043 juntas después: la guardia queda en la segunda tanda. La otra opción, dejar de grabar el registro, saldría con la siguiente publicación.
+
+**El orden de sus pasos** (el mismo en cada guía y en `docs/MIGRACIONES.md`; D-075, D-076, D-077):
+
+1. **Versión 0, con el contador** (`docs/ACTIVACION-VENTAS-PAPEL.md`; A-19), con fecha: la declaración de IVA de noviembre (A-20). El contador revisa y aprueba; aplicar la 0041 no lo necesita (su interruptor queda apagado hasta su visto bueno). La 0041 va en la ventana del paso 5 o, si la versión 0 no puede esperar, sola antes (E-64, camino c); sus páginas se publican después de la 0041. Antes del primer cambio de base: el nivel de migraciones (E-60; la 0039 y la 0040 si faltan).
+2. **Versión 1 publicada** (`docs/ACTIVACION-CAJA-CONTINUA.md`; E-66), con «Enforce HTTPS» encendido antes, y abierta una vez en cada aparato con el sistema sano.
+3. **El respaldo en dos partes** instalado y en verde (`docs/ACTIVACION-RESPALDO-Y-CHAT.md`, parte A; E-55).
+4. **El vigía de caída** (`ops/vigia/INSTALAR.md`, paso 1 de `docs/ACTIVACION-AVISOS.md`; E-54). No depende de nada: puede ir antes, hoy mismo.
+5. **Versión 2 publicada y su botón presionado** (`docs/ACTIVACION-FOTOS.md`; E-61; el botón solo con el paso 3 en verde). Luego, en una ventana fuera del horario de atención y después de «Respaldo inmediato» en verde: **la 0041, la 0042 y la 0043**, en ese orden (E-64, camino a; la 0043 es la guardia del chat, parte B de `docs/ACTIVACION-RESPALDO-Y-CHAT.md`). Por el camino c, aquí van solo la 0042 y la 0043. La versión 3 se publica después de la versión 2 (E-62).
+6. **La 0044 y la versión 4** (`docs/ACTIVACION-AVISOS.md`, pasos 2 a 5; E-67): la 0044 necesita la 0043 aplicada (sin ella se niega sin cambiar nada) y un «Respaldo inmediato» en verde justo antes; después, su cuenta de lectura y su trabajo. La versión 4 se publica antes o después de la 0044 (sus páginas funcionan sin ella). Una semana después, la calibración (E-68).
+7. **La medición para volver al plan gratuito** (`docs/VOLVER-AL-PLAN-GRATUITO.md`; E-65): 14 días seguidos que empiezan después del último cambio que mueve el consumo. Una publicación posterior de la Caja, la Cocina, el Reloj, las TV o las fotos la vuelve a empezar.
+
+Cada publicación: etiquete **solo el commit que el asistente le nombre para ese paso**. Un commit de la rama de integración trae juntas las versiones 0 a 4: publicarlo pondría en uso versiones antes de su paso (por ejemplo, las fotos livianas antes de su decisión 6). Revise con el asistente la lista de lo que trae la etiqueta antes de publicar.
 
 **Versión 0 · Ventas en papel con su fecha real (urgente, un solo uso)**
 
@@ -123,13 +135,15 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 **Versión 1 · La caja sigue vendiendo**
 
-*Contiene:* el aparato conserva su ingreso aunque Supabase rechace o calle; la Caja abre la venta con lo guardado, también tras reiniciar, y sube sola después; segunda copia de las ventas pendientes; comanda de papel; mensajes veraces en Caja, Cocina y Reloj; el Reloj muestra los nombres y remite a la hoja de papel. Sin cambio de base. Atiende: el ingreso borrado y la venta que no abre sin él.
+*Contiene:* el aparato conserva su ingreso aunque Supabase rechace o calle; la Caja abre la venta con lo guardado, también tras reiniciar, y sube sola después; segunda copia de las ventas pendientes; comanda de papel; mensajes veraces en Caja, Cocina y Reloj; el Reloj muestra los nombres y remite a la hoja de papel; la biblioteca de Supabase servida por el propio sitio; la página «Un día sin el sistema»; el arranque sin internet de Caja, Cocina y Reloj (solo con «https»). Sin cambio de base. Atiende: el ingreso borrado y la venta que no abre sin él.
+
+*Estado:* construida, revisada dos veces y probada en copia local (D-076; guía `docs/ACTIVACION-CAJA-CONTINUA.md`). Falta el ensayo en sus cajas, iPad, impresora y con «https» (E-66).
 
 *¿Habría bastado en este corte?* Para vender, sí en las pruebas: tres días simulados con reinicio cada noche, y cada venta subió una vez **[reportado el 29–30 nov; el segundo revisor repitió los reinicios, no los tres días; se repite al construir]**. No está probado en sus aparatos ni con Supabase real. No habría salvado las marcas (papel), los descuentos, las anulaciones ni el cierre de caja.
 
 *Antes:* imprimir la comanda cuando falla su envío; aviso en Cocina (decía «Nada que preparar»); que una contraseña escrita no quede retenida y la caja siempre pueda volver a ingresar; pruebas al día, una por tipo de corte. Supabase también puede pasar la base a «solo lectura» o pausar el proyecto, no solo responder 402: la caja guarda la venta y la sube después, y el vigía avisa de un proyecto pausado. Ensayo en sus cajas e impresora (un 402 real no se puede ensayar: se desconecta el internet).
 
-*De usted:* aprobar los textos; publicar; abrir la Caja una vez en cada aparato con el sistema sano.
+*De usted:* aprobar los textos; encender «Enforce HTTPS»; publicar; abrir la versión nueva una vez en cada aparato con el sistema sano; revisar la fecha y la hora de cada caja (E-66).
 
 *Riesgos:* Safari borra lo guardado tras 7 días sin uso; cada caja queda protegida solo después de esa primera apertura.
 
@@ -155,13 +169,13 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 **Versión 4 · Avisos y respaldo a la vista**
 
-*Contiene:* lectura estimada del consumo una vez al día (fotos, consultas y registros), con tarjeta en Inicio. Supabase pide no consultar sus registros con un programa a cada rato. Los niveles se cuentan en días de cupo contra el plan gratuito: 45 o más, bien; de 38 a 45, mirar dos veces por semana; menos de 38, actuar (reducir, o quedarse o volver a Pro); tarjeta de respaldo con base y fotos por separado; las TV preguntan «¿cambió algo?». Tres cambios de base. Atiende: «nadie vigilaba».
+*Contiene:* el vigía de caída (arriba); una lectura estimada del consumo cada 6 horas desde la base (tamaños, archivos y el conteo de consultas; no consulta los registros de Supabase), contra cada cupo del plan gratuito, con tarjeta en Inicio: ámbar al 50 %, y al 75 % y al 90 % la corrida en rojo y un correo de GitHub. La tarjeta y cada corrida muestran también las dos cifras de la sección 5: días de cupo al peor día (45 o más) y cada tamaño en 12 meses (80 % o menos). Tarjeta de respaldo con base y fotos por separado; las TV preguntan «¿cambió algo?». Un cambio de base (0044). Atiende: «nadie vigilaba».
 
-*Antes:* que falle ante respuestas vacías; calibrar una semana contra «Usage»; simulacro; corregir la tarjeta (un respaldo de fotos incompleto ocultó 60 horas sin copia de la base).
+*Estado:* construida, revisada dos veces y probada en copia local (D-077; guía `docs/ACTIVACION-AVISOS.md`). La lectura falla en voz alta (nunca un 0), la tarjeta no deja que una línea verde de fotos tape una copia vieja de la base, y avisa aun sin calibrar (lo dice). Falta calibrarla una semana contra «Usage» (E-68).
 
-*De usted:* crear una llave de solo lectura, guardada solo en su repositorio privado; aplicar; publicar; anotar los horarios de las TV.
+*De usted:* instalar el vigía con su simulacro (E-54); aplicar la 0044; crear la cuenta de lectura, guardar su dirección solo como secreto de su repositorio privado y copiar el trabajo; publicar; anotar las horas de las TV (E-67); calibrar (E-68).
 
-*Riesgos:* exactitud desconocida; toda alerta termina en un correo. No es condición para volver al plan gratuito: acorta el tiempo entre dos miradas.
+*Riesgos:* exactitud desconocida hasta calibrar (un aviso sin calibrar puede ser de más); si el trabajo se detiene no llega correo (la tarjeta lo dice a las 14 horas). No es condición para volver al plan gratuito, salvo su vigía (condición 4): acorta el tiempo entre dos miradas.
 
 **Versión 5 · Menos consultas en cajas y cocina**
 
@@ -193,15 +207,15 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 *Riesgos:* sus cambios de menú tardarían 10 a 30 minutos en verse, o más; sin la lectura mínima, también un «agotado». El cierre rompe páginas viejas abiertas. Cerrar además el depósito de fotos exige que el publicador entre con una cuenta: un secreto que solo usted guardaría.
 
-**Para después:** abrir la Caja sin internet; cierre de caja tardío (contador); comprobantes reducidos; llave pública nueva antes de 2027.
+**Para después:** cierre de caja tardío (contador); comprobantes reducidos; llave pública nueva antes de 2027. (Abrir la Caja sin internet lo trae la versión 1.)
 
 | Versión | Costo al mes / único | Esfuerzo | Riesgo principal | Necesita de usted |
 |---|---|---|---|---|
 | 0 Ventas en papel | US$0 / 0 | Pequeño a medio | Nota con día equivocado | Contador; cambio de base; publicar |
-| 1 Caja | US$0 / 0 | Medio | iPad y Safari sin probar | Publicar |
+| 1 Caja | US$0 / 0 | Medio | iPad y Safari sin probar | «Enforce HTTPS»; publicar; abrir en cada aparato |
 | 2 Fotos livianas | US$0 / 0 | Pequeño a medio | Aparatos reales sin probar | Publicar; botón; cambio de base |
 | 3 Fotos fuera | US$0 / 0 | Medio | Fotos nuevas siguen en Supabase | Publicar |
-| 4 Avisos | US$0 / 0 | Medio | Estimación sin calibrar | Llave; tres cambios de base; publicar |
+| 4 Avisos | US$0 / 0 | Medio | Estimación sin calibrar | Vigía; cuenta de lectura y su secreto; un cambio de base (0044); publicar; calibrar |
 | 5 Consultas | US$0 / 0 | Medio | Toca las páginas de venta | Cambio de base; publicar |
 | 6 Reloj | US$0 / 0 | Medio a grande | Planilla | Contador; cambio de base; publicar |
 | 7 Separación | US$0 / 0 | Medio | Demora en precios | Repositorio o cuenta; tres cambios; publicar |
@@ -217,11 +231,11 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 1. La versión 1 está en todas las cajas, y cada una se abrió una vez con ella.
 2. Toda entrada pública que guarda algo tiene tope: la guardia del chat (0043) aplicada.
 3. Respaldo propio en dos partes: en verde 14 noches seguidas, una restauración de prueba y una copia fuera de GitHub.
-4. El vigía probado con simulacro; una segunda persona con rol Owner o Administrator en Supabase; la tarjeta vigente.
+4. El vigía probado con simulacro (`ops/vigia/INSTALAR.md`, E-54); una segunda persona con rol Owner o Administrator en Supabase; la tarjeta vigente.
 
 Las cuatro se cumplen antes de bajar. Para empezar a medir basta que lo que mueve el consumo ya esté en uso (las versiones 1 y 2, la guardia, el respaldo en dos partes): las 14 noches en verde, la restauración de prueba, la copia fuera de GitHub y el simulacro del vigía pueden completarse durante la medición.
 
-Las versiones 3 a 7 no son condición, salvo que la hoja lo pida. Sin la versión 7, un abuso desde afuera terminaría en un corte que la caja aguanta y que se quita volviendo a Pro. Si usted no acepta ese riesgo, la versión 7 va antes (E-65).
+Las versiones 3 a 7 no son condición, salvo que la hoja lo pida (de la versión 4, solo su vigía, que es la condición 4). Sin la versión 7, un abuso desde afuera terminaría en un corte que la caja aguanta y que se quita volviendo a Pro. Si usted no acepta ese riesgo, la versión 7 va antes (E-65).
 
 **Las mediciones.** 14 días seguidos, que empiezan después del último cambio que mueve el consumo. Sin días de corte.
 
@@ -265,7 +279,7 @@ Nada de «tras los cambios» está medido. La base supone 150 ventas diarias.
 - **Cloudflare R2,** si lo elige para la copia fuera de GitHub: gratis hasta 10 GB, pero pide una tarjeta. En cero: quedarse bajo 10 GB, o guardar la copia en su computadora.
 - **El servidor ajeno** que guarda diez fotos del menú, el logo y el video (E-57): su plan no se conoce. En cero: la versión 3 copia esas fotos al sitio.
 - **Cloudflare Pages,** si se elige para la versión 7: 500 publicaciones al mes gratis. En cero: publicar solo cuando algo cambia.
-- **Google, para el vigía:** gratis dentro de sus límites diarios. En cero: repetir el aviso a lo sumo cada hora.
+- **Google, para el vigía:** gratis dentro de sus límites diarios. En cero: un correo por caída, las caídas cortas con tope y 20 destinatarios guardados para un 402 (`ops/vigia/INSTALAR.md`).
 
 Ningún servicio del plan está en un periodo de prueba que venza.
 
@@ -276,7 +290,7 @@ Ningún servicio del plan está en un periodo de prueba que venza.
 - El puente se alarga si la hoja de mediciones no pasa. Cada renglón que falla nombra la versión que lo corrige; después se miden otros 14 días.
 - En Pro, con el tope de gasto encendido, Supabase también corta si se pasa un cupo. Esos cupos son 50 veces más grandes. Con el tope encendido, el disco tampoco crece más allá de 8 GB.
 - Si la tarjeta falla al renovar, Supabase pausa el proyecto y baja la organización al plan gratuito.
-- Cada página carga la biblioteca de Supabase desde jsDelivr, otro servicio de afuera. La versión 1, en construcción, la trae dentro del propio sitio.
+- Cada página carga la biblioteca de Supabase desde jsDelivr, otro servicio de afuera. La versión 1 (construida, D-076) la trae dentro del propio sitio desde que se publique.
 - La versión 1 protege una caja solo después de cargar una vez la versión nueva.
 - Sin segunda persona, una alerta puede quedar sin leer.
 
@@ -286,14 +300,14 @@ Ningún servicio del plan está en un periodo de prueba que venza.
 - Ningún aparato del café: iPad, iPhone, TV, impresora.
 - Si Supabase cuenta los encabezados; el volumen de consultas registradas; el tamaño de la base.
 - Si la base se puede copiar durante un corte; el tope del depósito en producción; el último cambio de base aplicado.
-- Rediseño de cajas y cocina, lectura mínima de las TV, vigía y alertas: diseñados, no ejecutados.
-- Versión 0, versiones 2 y 3, respaldo en dos partes y guardia del chat: probados solo en copias locales. Nada corrió en GitHub, en el Supabase real ni en sus aparatos.
+- Rediseño de cajas y cocina y lectura mínima de las TV: diseñados, no ejecutados.
+- Versiones 0 a 4, respaldo en dos partes, guardia del chat, vigía y alertas: probados solo en copias locales y con dobles de Google. Nada corrió en GitHub, en el Supabase real, en una cuenta de Google ni en sus aparatos.
 - Validez laboral de marcas sin PIN; impuesto sobre Pro; si los contadores se reinician al cambiar de plan.
 
 ## 7. Decisiones del dueño
 
 1. **Ventas en papel con su fecha real** (con el contador, antes de la declaración de IVA de noviembre: A-20). La versión 0 está construida (D-072). Sí: se aplica la 0041, se publica y se registran las notas; noviembre sigue abierto hasta que el contador asiente esos días. No: digitarlas en Caja (cuentan el día en que se digitan, sin vuelta atrás), o un asiento manual por día (solo libros).
-2. **Versión 1.** Autorizada para construir el 8 de diciembre; publicarla es otro permiso, suyo. Mientras no esté, Pro sigue como única protección.
+2. **Versión 1.** Autorizada para construir el 8 de diciembre y construida (D-076); publicarla es otro permiso, suyo (paso 2 del orden, sección 4). Mientras no esté, Pro sigue como única protección.
 3. **Puente Pro** (cada renovación). Hasta que la hoja de mediciones pase: US$25 por renovación, más impuesto si lo hay; luego US$0 (`docs/VOLVER-AL-PLAN-GRATUITO.md`). Bajar ya: repetiría el corte. Pro permanente: US$300 al año, más impuesto si lo hay.
 4. **Dónde ensayar** (antes de aplicar). Proyecto de pruebas temporal en una organización gratuita aparte, nunca en la del café: ensayos reales, otra cuenta que cuidar. Ese proyecto usa uno de los dos proyectos gratuitos activos que cada dueño puede tener, sumando todas sus organizaciones; al volver al plan gratuito, el café usa el otro. Solo local: más riesgo el primer día.
 5. **Registro del chat** (antes del primer cambio de base). La guardia (0043) está construida. Va en la primera tanda, salvo que la versión 0 no pueda esperar (entonces, en la segunda) o que pida otro número para ella (E-64). Si no lee el registro, también se puede dejar de grabar.
