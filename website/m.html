@@ -74,7 +74,7 @@ nav.chips a[aria-current="true"]{background:var(--accent);border-color:var(--acc
 .fcard{all:unset;box-sizing:border-box;cursor:pointer;flex:0 0 68%;max-width:250px;scroll-snap-align:start;background:var(--panel);border-radius:16px;overflow:hidden;
   border-top:4px solid var(--accent);box-shadow:0 1px 4px rgba(30,75,51,.1);display:flex;flex-direction:column}
 .fcard:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.fcard img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#EDE6D2}
+.fcard img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;display:block;background:#EDE6D2}
 .fcard .ft{padding:.55rem .75rem .7rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.1rem .5rem;align-items:baseline}
 .fcard .fn{font-weight:700;line-height:1.25;min-width:0;overflow-wrap:break-word}
 .fcard .fp{font-family:'Spline Sans Mono',monospace;font-weight:600;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -169,6 +169,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="lang.js"></script>
+<script src="fotos.js"></script>
 <script>
 /* The menu at the tables: the QR code opens https://hanginggardencafe.com/m. It reads the menu the Menu Manager
    edits (Supabase, public read), so a price, a new item, a photo or "sold out" shows here without printing anything:
@@ -235,10 +236,13 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
     catch (e) { return null; }
   }
 
-  function photo(url, cls){
-    var im = document.createElement('img'); im.src = url; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async';
-    if (cls) im.className = cls;
-    im.addEventListener('error', function(){ var b = im.closest('.ph'); if (b){ b.parentNode.classList.remove('has-ph'); b.remove(); } else im.style.visibility = 'hidden'; });
+  /* a photo in a list (version 2, fotos.js): its thumbnail when it has one, lazy BEFORE its address, with its size;
+     one that does not load leaves the page (a tile goes, a favourite's picture is hidden) */
+  function photo(url, w, h){
+    var im = document.createElement('img'); im.alt = '';
+    var gone = function(){ var b = im.closest('.ph'); if (b){ b.parentNode.classList.remove('has-ph'); b.remove(); } else im.style.visibility = 'hidden'; };
+    if (window.HG_FOTOS) HG_FOTOS.poner(im, url, {ancho: w, alto: h, falla: gone});
+    else { im.loading = 'lazy'; im.decoding = 'async'; im.addEventListener('error', gone); im.src = url; }
     return im;
   }
 
@@ -281,7 +285,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
       var row = document.createElement('div'); row.className = 'favrow';
       favs.slice(0, 12).forEach(function(i){
         var b = document.createElement('button'); b.type = 'button'; b.className = 'fcard'; b.dataset.k = 'f:' + i.id;
-        b.appendChild(photo(i.photo_url));
+        b.appendChild(photo(i.photo_url, 240, 180));
         var ft = document.createElement('span'); ft.className = 'ft';
         var n = document.createElement('span'); n.className = 'fn'; n.textContent = tx(i.name, i.name_es);
         var p = document.createElement('span'); p.className = 'fp'; p.textContent = price(i.price_crc);
@@ -318,7 +322,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
         if (i.photo_url){
           var ph = document.createElement('button'); ph.type = 'button'; ph.className = 'ph';
           ph.setAttribute('aria-label', (lang() === 'es' ? 'Ver la foto: ' : 'See the photo: ') + tx(i.name, i.name_es));
-          ph.appendChild(photo(i.photo_url));
+          ph.appendChild(photo(i.photo_url, 72, 72));
           ph.addEventListener('click', function(){ openPhoto(i); });
           row.appendChild(ph);
         }

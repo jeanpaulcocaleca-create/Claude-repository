@@ -22,6 +22,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # page's text. His portrait and the sitemap, published with v2026.11.09-1 (D-068), stay byte for byte
 NEW=()
 CHANGED=(website/index.html website/lang.js website/gabriel-barboza.html)
+# Version 2 «Fotos livianas» (docs/ACTIVACION-FOTOS.md): the Menu Manager reduces every photo before it uploads it and the
+# owner's button reduces the saved ones (fotos.js, fotos-reducir.js); the QR menu, the home page and the room page show
+# the thumbnails; Pantallas steps its photos under the bucket's new limit, migration 0042
+NEW+=(website/fotos.js website/fotos-reducir.js supabase/migrations/0042_fotos_tope.sql)
+CHANGED+=(website/admin.html website/m.html website/room.html website/pantallas.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

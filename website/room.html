@@ -9,6 +9,7 @@
 <link rel="icon" href="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/afe2442a-8427-4bb2-93c6-434deea1333f.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Figtree:wght@400;600;700&family=Spline+Sans+Mono:wght@400;600&family=Dancing+Script:wght@600&display=swap">
+<script src="fotos.js"></script>
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
@@ -243,8 +244,15 @@ async function loadMenu(){
     var h = document.createElement('h2'); h.textContent = cat.name; card.appendChild(h);
     items.forEach(function(it){
       var row = document.createElement('div'); row.className = 'it';
-      if (it.photo_url){ var im = document.createElement('img'); im.src = it.photo_url; im.alt = ''; im.loading = 'lazy'; row.appendChild(im); }
-      else { var sp = document.createElement('span'); sp.className = 'noph'; row.appendChild(sp); }
+      /* the thumbnail when there is one, lazy before its address (version 2, fotos.js); a photo that fails: the empty square */
+      var noph = function(){ var sp = document.createElement('span'); sp.className = 'noph'; return sp; };
+      if (it.photo_url){
+        var im = document.createElement('img'); im.alt = '';
+        if (window.HG_FOTOS) HG_FOTOS.poner(im, it.photo_url, {ancho: 62, falla: function(x){ if (x.parentNode) x.parentNode.replaceChild(noph(), x); }});
+        else { im.loading = 'lazy'; im.src = it.photo_url; }
+        row.appendChild(im);
+      }
+      else row.appendChild(noph());
       var mid = document.createElement('div');
       var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name; mid.appendChild(nm);
       if (it.description){ var ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = it.description; mid.appendChild(ds); }
