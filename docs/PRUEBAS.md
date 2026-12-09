@@ -571,6 +571,11 @@ No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local
   - R3: HEIC, un archivo que no es foto y uno de más de 25 MB se rechazan en español.
   - R4, el botón: una foto cambiada mientras tanto queda como está; una que falló se termina después.
   - R4, el registro: dice «no se aplicó» en lo que no ocurrió y sobrevive a recargar.
+    Después de recargar, la prueba lee las líneas cuando ellas mismas ya están en español, no cuando lo está el título: la
+    página dibuja el registro dos veces al abrir (carga el menú al empezar y otra vez con el aviso del ingreso, unos 30 a
+    50 ms después), cada vez en inglés, y `lang.js` lo traduce en el cuadro siguiente. En la corrida completa del 9 de
+    diciembre (revisión de la integración) la prueba leyó la segunda vez antes de su traducción: el título en español y
+    las siete líneas en inglés. Sola pasó 3 de 3; con la espera nueva, 3 de 3 y la corrida completa.
   - R4, deshacer: nunca tapa una foto nueva (tampoco si llega durante el deshacer) e ignora una línea falsificada. Si otro aparato ya redujo la foto, lo dice. Nada se borra ni se sube dos veces.
   - R5: solo el dueño con el código ve el botón.
   - R6: menú QR, portada y habitaciones usan miniaturas, perezosas, con su tamaño.
@@ -705,7 +710,7 @@ Para el arranque sin conexión, el sustituto:
 Una línea por archivo; entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el árbol integrado:
 
 - lint 17 (`tests/tools/vendor-check.js`): supabase-js 2.49.1 se sirve desde `website/vendor/supabase-js-2.49.1/`, byte por byte el paquete npm; ninguna página lo carga de internet (también `papel.html`, de la versión 0, desde la integración).
-- `tests/e2e/specs/430_caja_continua.spec.js` (17):
+- `tests/e2e/specs/430_caja_continua.spec.js` (18):
   - un 402 legible del propio sustituto, sin enrutar la página (el sustituto contesta él mismo la verificación previa): el ingreso sobrevive a una renovación y a una recarga, la Caja vende con el aviso verdadero y cada venta sube una vez con su hora;
   - 429, 503, una solicitud que nunca responde, el sustituto inalcanzable y sin conexión: lo mismo;
   - el 402 con la página enrutada;
@@ -721,6 +726,7 @@ Una línea por archivo; entre paréntesis, las comprobaciones de la corrida comp
   - «Cerrar sesión» mientras la biblioteca renueva hacia un 402 y con todo colgado: cierra en pocos segundos, con «Cerrando sesión…»;
   - un rechazo ilegible: la barra, el indicador y la lista dicen que el sistema no responde, nunca «sin internet»;
   - la pantalla de ingreso cuenta también las ventas que solo quedaron en IndexedDB;
+  - una base en solo lectura (SQLSTATE 25006, que PostgREST contesta con 405, mientras las lecturas siguen; un disco lleno o una pausa de Supabase): la venta queda en la caja con el error del sistema, la siguiente espera su turno, la lista dice «El sistema no responde en este momento» y nunca «rechazó», y cuando la base vuelve a aceptar cada venta sube una vez (desde la revisión de la integración; falla con el código anterior, que la daba por rechazada y pasaba a la siguiente);
   - solo el servicio de ingreso rechaza (402 y 503) con el token vencido: la Caja muestra la barra y nunca pide cerrar sesión, el Reloj la hoja de papel, la Cocina su aviso; al volver se renueva y cada venta sube una vez;
   - «Un día sin el sistema» abre en español en un navegador en inglés y advierte revisar la fecha y la hora.
 - `tests/e2e/specs/431_cocina_reloj_continuos.spec.js` (8):
@@ -822,13 +828,16 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
   - Una fila al 92 % sin calibrar pone el título en rojo aunque la lectura diga nivel 0.
   - Las filas dicen «peor día: el cupo dura N días (45 o más…)» y «en 12 meses: N % (80 % o menos…)».
   - Archivos en ámbar con «un mínimo: N archivos sin tamaño anotado».
-  - La nota.
+  - La nota, con su etiqueta traducida como el resto de la tarjeta: «Note:» en inglés y «Nota:» en español (antes salía «Nota:» también en inglés); el texto de la nota no se traduce.
   - En inglés y en español.
-- **Navegador `455_pantallas_sello` (8):**
+- **Navegador `455_pantallas_sello` (9):**
   - S1 a S6: una pregunta pequeña por ciclo en vez de las bajadas (Pantalla A, Pantalla B y el tablero viejo), un cambio se ve al ciclo siguiente, la pregunta que falla o la función que falta hacen lo de antes, la regla de 2 y 10 minutos sigue.
   - S7: una foto que no cargó se vuelve a pedir pasado su tiempo de espera, sin bajar nada y no en cada ciclo, en las tres TV. Desde la integración, el tablero viejo guarda una sola copia de cada foto (versión 3, 445 C4) y la vuelve a pedir pasados sus 5 minutos; la prueba acorta ese tiempo a 1,5 s con un ajuste de prueba (`foto`).
   - S8: un precio cambiado y devuelto mientras la TV baja el menú no se queda en pantalla («al día» con un precio que la base ya no tiene).
+  - S8 también en la Pantalla B (una diapositiva de producto) y en el tablero viejo: cada página tiene su propia copia de la regla, y cambiarla en cualquiera de las dos hace fallar la prueba (comprobado).
   - `370_pantalla_menu` (34), `380_pantalla_promos` (31), `390_pantallas_admin` (27) y `445_fotos_publicas` (9) siguen pasando con el sello y la copia de cada foto juntos.
+- **lint 18** (`tests/tools/test-release-contains-live.sh`, 9 casos, en repositorios de prueba desechables, sin red): la comprobación que el asistente corre antes de nombrar un commit para publicar (`tests/tools/release-contains-live.sh`) dice 0 solo si el commit contiene el de la versión publicada hoy, 1 si no (por ejemplo, la versión 0 sola después de publicada la versión 1) y 2 si no puede saberlo (sin `gh-pages`, un mensaje de publicación escrito a mano, un nombre que no es un commit).
+- **lint 19:** la regla para volver al plan gratuito es un solo texto: el bloque entre `<!-- regla-volver` y `<!-- fin regla-volver -->` es idéntico en `docs/VOLVER-AL-PLAN-GRATUITO.md` (3.D) y `docs/ACTIVACION-AVISOS.md` (paso 6).
 - **Ensayo:** pasa, con la 0044 en la cadena de migraciones (las páginas en vivo y las del reinicio).
 - **Corrida completa** (`tests/run.sh`, 9 de diciembre, en el árbol integrado de las versiones 0 a 4, con Chromium
   completo):
@@ -840,8 +849,21 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
     que desde esta máquina no se alcanzan (la dirección de la pestaña nueva queda vacía); fallan igual en la rama sin
     estos cambios y pasan en GitHub;
   - «no tocar», pasa.
-  - Además, con el navegador de GitHub (Chromium 141 sin pantalla), una a la vez: 050, 370, 380, 390, 430, 431, 432,
-    440, 445, 446, 450 y 455 pasan.
+  - Además, con el navegador sin pantalla de esta máquina (`chrome-headless-shell`, Chrome for Testing 158.0.8127.88),
+    una a la vez: 050, 370, 380, 390, 430, 431, 432, 440, 445, 446, 450 y 455 pasan. GitHub usa el de Playwright
+    1.56.1 (Chromium 141), que aquí no se puede correr; antes esta línea decía «el navegador de GitHub», y no lo era.
+- **Corrida completa después de la revisión de la integración** (`tests/run.sh`, 9 de diciembre, con Chromium completo):
+  - lint (con las reglas 18 y 19), pasa;
+  - pruebas SQL: 81 archivos, todos pasan;
+  - respaldo en dos partes, pasa; vigía 81 y lectura de consumo 230, pasan;
+  - ensayo de migraciones 0000–0044, pasa; páginas en vivo 14 y 14, páginas del café vacío 2;
+  - navegador: 471 pasan y 2 fallan, `320_home_reviews` R2 y R3, las mismas de arriba (las páginas de reseñas, que
+    desde esta máquina no se alcanzan);
+  - «no tocar», pasa.
+  - Una primera corrida falló además en 440 R4: la carrera del registro después de recargar (sección de las fotos,
+    arriba). Sola pasó 3 de 3; con la espera nueva, 3 de 3 sola y en la segunda corrida completa, que es la de arriba.
+  - Además, con el navegador sin pantalla de esta máquina (Chrome for Testing 158.0.8127.88), una a la vez: 430 (18),
+    440 (8), 450 (7) y 455 (9) pasan.
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

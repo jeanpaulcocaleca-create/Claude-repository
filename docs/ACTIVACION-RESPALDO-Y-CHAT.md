@@ -12,7 +12,9 @@ contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos 
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
 la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
 plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4.
+rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
+versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
+(`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 3 (parte A) y, dentro del paso 5, la 0043 (parte B).
 
@@ -213,7 +215,8 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
 
 ### B.3 Comprobar
 
-1. `supabase/tools/release-check.sql` (solo lectura): `migrations_missing` = `[]`.
+1. `supabase/tools/release-check.sql` (solo lectura): `migrations_missing` = `[44]` (la 0044, versión 4, va después: paso
+   6 del orden). Otro valor: deténgase y copie el resultado en el chat.
 2. Solo lectura:
    `select tgname from pg_trigger where tgrelid = 'public.chat_questions'::regclass and not tgisinternal order by 1;`
    Debe mostrar `chat_questions_guard` y `chat_questions_guard_total`.
@@ -235,8 +238,9 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
 
 SQL Editor → pegue **todo** `supabase/tools/reversion-0043.sql` → Run. Debe decir `listo: la 0043 se quitó; …`. Quita
 la guardia, su función y su índice; no borra ni cambia ninguna pregunta; la guardia de la 0028 queda. Después,
-`release-check.sql` dice `migrations_missing` = `[43]`. Se niega si hay una migración posterior aplicada. No hace falta
-publicar nada.
+`release-check.sql` dice `migrations_missing` = `[43, 44]`. Si la 0044 ya está aplicada, se niega sin cambiar nada:
+revierta antes la 0044 (`reversion-0044.sql`, con el trabajo «Lectura de consumo» desactivado antes;
+`docs/ACTIVACION-AVISOS.md`, «Cómo deshacer»). No hace falta publicar nada.
 
 ---
 

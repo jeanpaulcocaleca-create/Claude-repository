@@ -144,6 +144,29 @@ tráfico «Shared Pooler». Por eso el renglón del tráfico se revisa también 
   primera noche **después** de la renovación: el pago de ese ciclo vuelve como crédito, y ese crédito paga una
   vuelta de emergencia a Pro.
 
+### D. En corto
+
+La misma regla en una lista (está igual en `docs/ACTIVACION-AVISOS.md`, paso 6):
+
+<!-- regla-volver: el mismo bloque, palabra por palabra, en docs/VOLVER-AL-PLAN-GRATUITO.md (3.D) y docs/ACTIVACION-AVISOS.md (paso 6); tests/lint.sh 19 los compara -->
+- **las cuatro condiciones**, todas: la versión 1 en todas las cajas, cada una abierta una vez con ella; toda entrada
+  pública que guarda algo con tope (la guardia del chat, 0043); el respaldo en dos partes 14 noches seguidas en verde,
+  una restauración de prueba y una copia fuera de GitHub; el vigía con su simulacro, una segunda persona con rol Owner
+  o Administrator y la tarjeta vigente;
+- **14 días seguidos** (dos semanas), medidos después del último cambio que mueve el consumo, sin días de corte;
+- tráfico sin caché, tráfico con caché y registros: **días de cupo = cupo gratuito ÷ (peor día × factor de
+  temporada) ≥ 45** (38 si mira Usage dos veces por semana); el renglón del tráfico se revisa también con 12 meses de
+  crecimiento del respaldo (la copia de cada noche crece con cada venta);
+- base de datos y archivos: **lo de hoy + 12 meses de crecimiento ≤ 80 %** del cupo; **disco usado ≤ 1 GB**.
+
+La tarjeta «Consumo del plan gratuito» de Inicio y cada corrida «Lectura de consumo» (versión 4) muestran dos de esas
+cifras ya calculadas: «peor día: el cupo dura N días» (sin el factor de temporada: divida N por él) y «en 12 meses:
+N %». Son estimaciones, y valen solo calibradas (E-68): sirven para mirar más seguido. La hoja se llena con la página
+Usage de Supabase, que decide. Que la tarjeta esté por debajo del 75 % no basta: el 75 % de un ciclo de 31 días es un
+cupo de unos 41 días al peor día. Es una decisión suya: la lectura la mide, no la supone. Hasta entonces, no baje de
+plan.
+<!-- fin regla-volver -->
+
 ## 4. Qué medir y dónde
 
 | Cifra | Dónde se lee (sin dar claves a nadie) | Cuándo |
@@ -163,9 +186,8 @@ Mande capturas o cifras; tape los últimos dígitos de la tarjeta si aparecen. E
 las puede comprobar con la hoja.
 
 Con la versión 4 en uso, la tarjeta «Consumo del plan gratuito» de Inicio y cada corrida «Lectura de consumo» muestran
-dos de estas cifras ya calculadas: «peor día: el cupo dura N días» (sin el factor de temporada: divida N por él) y
-«en 12 meses: N %» (`docs/ACTIVACION-AVISOS.md`, paso 6, con la misma regla). Son estimaciones, y valen solo
-calibradas (E-68): sirven para mirar más seguido. La hoja se llena con **Usage**, que decide.
+dos de estas cifras ya calculadas (sección 3.D): son estimaciones, y valen solo calibradas (E-68). La hoja se llena con
+**Usage**, que decide.
 
 ## 5. Hoja para llenar
 

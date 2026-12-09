@@ -252,9 +252,20 @@ module.exports.tests = [
         assert.strictEqual(await msg(pg), 'Ya las había reducido otro aparato: Mocha.');
         assert.strictEqual(photoOf('Mocha'), mochaReducida);
         assert.strictEqual(F.nombres().filter((x) => !/^registro-fotos\//.test(x)).length, files, 'no new photo file: the same names were already there');
-        /* the record after a reload: what did not happen says so; the forged line is not shown */
-        await pg.reload(); await until(async () => (await pg.textContent('#redLogSum')) === 'Registro de cambios (7)', 10000, 'seven lines of this button');
-        const rows2 = await pg.$$eval('#redList li', (l) => l.map((x) => x.textContent));
+        /* the record after a reload: what did not happen says so; the forged line is not shown. A reload loads the menu
+           twice (refreshAuth at the start and again on the sign-in event), and each load draws the record anew in English,
+           which lang.js turns into Spanish one frame later: the lines are read once they are Spanish themselves, not when
+           the summary was (it could be the first drawing's, and the lines the second's, still in English) */
+        await pg.reload();
+        let rows2 = [];
+        await until(async () => {
+          const sum = await pg.textContent('#redLogSum');
+          rows2 = await pg.$$eval('#redList li', (l) => l.map((x) => x.textContent));
+          if (sum !== 'Registro de cambios (7)' || rows2.length !== 7 || rows2.some((r) => /reduced from|put back|not applied|changed since|shows the/.test(r))) {
+            throw new Error(sum + ' | ' + rows2.join(' | '));
+          }
+          return true;
+        }, 10000, 'seven lines of this button, in Spanish');
         assert.ok(rows2.some((r) => /Carrot Cake, se devolvió la original · no se aplicó \(otro aparato ya lo había hecho, o la foto había cambiado\)$/.test(r)), rows2.join(' | '));
         assert.strictEqual(rows2.filter((r) => /Mocha, reducida de .* · no se aplicó/.test(r)).length, 1, 'Mocha\'s second line, not applied: ' + rows2.join(' | '));
         assert.ok(rows2.some((r) => /Mocha, se devolvió la original · su foto cambió después$/.test(r)), 'its latest line that happened (the undo) against the photo now: ' + rows2.join(' | '));

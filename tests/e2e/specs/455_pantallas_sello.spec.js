@@ -13,7 +13,8 @@
       read did it);
    S8 a price changed and changed back WHILE the menu downloads (the database ends as it began, so the content alone
       looks unchanged): the in-between price does not stay on screen as «al día», because the stamp carries the
-      version of each row (review 2026-12-09). */
+      version of each row (review 2026-12-09); on Screen A, Screen B and the old board, each with its own copy of the
+      rule (integration review 2026-12-09). */
 'use strict';
 const assert = require('assert');
 const { page, goto, until, sql } = require('../lib');
@@ -288,6 +289,53 @@ module.exports.tests = [
         'the price the database holds again, within a few cycles (the reviewer saw 4999 «al día» for 12 s and on)');
       assert.strictEqual(CAPPU(), p0);
       assert.deepStrictEqual(pg.errors, []);
+    }
+  },
+  {
+    name: 'S8 Screen B and the old board too (each page has its own copy of the rule): a price changed and changed back during their download (A, B, A) does not stay on screen',
+    run: async ({ browser }) => {
+      let armado = false;
+      /* the first request matching re after armado: the price becomes 4999 while the database reads it, and goes back to
+         p before the page has the answer (the database ends as it began) */
+      const aba = (re, nombre, p) => (pg) => pg.route(re, async (r) => {
+        if (!armado) return r.continue();
+        armado = false;
+        sql(`update menu_items set price_crc = 4999 where name = '${nombre}'`);
+        const resp = await r.fetch();
+        const body = await resp.text();
+        sql(`update menu_items set price_crc = ${p} where name = '${nombre}'`);
+        return r.fulfill({ response: resp, body });
+      });
+      // Screen B: a product slide of the Latte, read through rpc/pantalla_datos
+      sql(`insert into public.screen_slides (kind, menu_item_id, starts_at, ends_at, sort, status)
+           values ('producto', (select id from public.menu_items where name = 'Latte'), now() - interval '1 hour', now() + interval '1 day', 1, 'activa')`);
+      const l0 = Number(sql(`select price_crc from menu_items where name = 'Latte'`));
+      const b = await tv(browser, '/pantalla-promos.html?tv=promos-1', { cada: 1000, revisar: 250 }, aba(/\/rest\/v1\/rpc\/pantalla_datos/, 'Latte', l0));
+      const precioB = () => b.evaluate(() => { const e = document.querySelector('#stage:not(.apagado) .capa.on .precio'); return e ? Number(e.textContent.replace(/\D/g, '')) : null; });
+      await until(async () => (await infoB(b)).sello.ultimo === 'igual' && (await precioB()) === l0, 15000, 'Screen B: unchanged, the Latte slide on screen');
+      armado = true;
+      sql(`update menu_items set price_crc = price_crc + 1 where name = 'Mocha'`);   // another item: the next cycle downloads
+      await until(async () => (await precioB()) === 4999, 6000, 'Screen B: the in-between price, read during the download');
+      await until(async () => (await precioB()) === l0, 6000, 'Screen B: the price the database holds again, within a few cycles');
+      await sleep(2000);
+      assert.strictEqual(await precioB(), l0, 'Screen B: and it stays');
+      assert.deepStrictEqual(b.errors, []);
+      await b.context().close();
+      // the old board (tv.html): the menu download (menu_categories with its items); its rows show the Spanish names
+      const c0 = CAPPU();
+      const t = await tv(browser, '/tv.html', { cada: 1000 }, aba(/\/rest\/v1\/menu_categories/, 'Cappuccino', c0));
+      const precioT = () => t.evaluate(() => {
+        const r = [...document.querySelectorAll('#pages .it')].find((x) => ['Capuchino', 'Cappuccino'].includes(x.querySelector('.nm').textContent.trim()));
+        return r ? Number(r.querySelector('.pr').textContent.replace(/\D/g, '')) : null; });
+      await until(async () => (await t.evaluate(() => TABLERO.sello())).ultimo === 'igual' && (await precioT()) === c0, 15000, 'the old board: unchanged, the Cappuccino row');
+      armado = true;
+      sql(`update menu_items set price_crc = price_crc + 1 where name = 'Mocha'`);
+      await until(async () => (await precioT()) === 4999, 6000, 'the old board: the in-between price, read during the download');
+      await until(async () => (await precioT()) === c0, 6000, 'the old board: the price the database holds again, within a few cycles');
+      await sleep(2000);
+      assert.strictEqual(await precioT(), c0, 'the old board: and it stays');
+      assert.strictEqual(CAPPU(), c0);
+      assert.deepStrictEqual(t.errors, []);
     }
   }
 ];

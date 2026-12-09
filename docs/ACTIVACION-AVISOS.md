@@ -90,7 +90,9 @@ la misma base.
    `canopy.consumo_calibracion` con su fila de partida) y nueve funciones nuevas: `canopy.consumo_tomar` (la única que
    puede ejecutar la cuenta de consumo), `public.avisos_inicio` (las tarjetas, solo el dueño), `public.pantalla_sello`
    (la pregunta de las TV, con la llave pública: solo sellos cortos y la hora) y seis ayudantes internos. **Ninguna
-   tabla, regla, permiso ni función que ya existe cambia; ningún registro del negocio se toca.**
+   tabla, regla, permiso ni función que ya existe cambia; ningún registro del negocio se toca.** Las lecturas se guardan
+   400 días: al tomar una, `consumo_tomar` borra las de más de 400 días (son mediciones del consumo, no registros del
+   negocio). Las calibraciones no se borran nunca.
 
 Qué **no** cambia para el personal: nada. Cajas, cocina, reloj, menú QR y contabilidad no la usan.
 
@@ -103,7 +105,9 @@ contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos 
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
 la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
 plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4.
+rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
+versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
+(`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 4 (su paso 1, el vigía) y el paso 6 (sus pasos 2 a 6). El paso 1 no depende de nada: puede ir hoy
 mismo. El paso 2 (la 0044) necesita la 0043 aplicada (sin ella se niega sin cambiar nada; la 0043 va con la 0041 y la
@@ -172,6 +176,7 @@ Como siempre (`docs/PUBLICAR.md`): la versión trae `website/home.html`, `websit
 `website/pantalla-promos.html` y `website/tv.html`. Etiquete **solo el commit que el asistente le nombre para esta
 versión**: un commit de la rama de integración trae también las versiones 0 a 3, cada una con su paso en el orden de
 todo (arriba); publicarlo antes de tiempo pondría en uso, por ejemplo, las fotos livianas antes de su decisión 6.
+Y debe traer todo lo ya publicado (la versión 1 y las demás que ya estén en uso): sin ellas, publicarlo las quitaría.
 Revise con el asistente la lista de lo que trae la etiqueta antes de publicar. Después:
 
 - Inicio (dueño, con el código del teléfono): la tarjeta **Respaldos** con dos filas y la tarjeta **Consumo del plan
@@ -199,20 +204,24 @@ La lectura estima el tráfico con constantes de partida (del estudio del corte).
 **Cuándo se puede volver al plan gratuito.** La regla está en `docs/VOLVER-AL-PLAN-GRATUITO.md` (sección 3, con su
 hoja en la sección 5 y los pasos en la 7); aquí es la misma, sin cambiar nada:
 
+<!-- regla-volver: el mismo bloque, palabra por palabra, en docs/VOLVER-AL-PLAN-GRATUITO.md (3.D) y docs/ACTIVACION-AVISOS.md (paso 6); tests/lint.sh 19 los compara -->
 - **las cuatro condiciones**, todas: la versión 1 en todas las cajas, cada una abierta una vez con ella; toda entrada
   pública que guarda algo con tope (la guardia del chat, 0043); el respaldo en dos partes 14 noches seguidas en verde,
-  una restauración de prueba y una copia fuera de GitHub; el vigía con su simulacro (paso 1), una segunda persona con
-  rol Owner o Administrator y la tarjeta vigente;
+  una restauración de prueba y una copia fuera de GitHub; el vigía con su simulacro, una segunda persona con rol Owner
+  o Administrator y la tarjeta vigente;
 - **14 días seguidos** (dos semanas), medidos después del último cambio que mueve el consumo, sin días de corte;
 - tráfico sin caché, tráfico con caché y registros: **días de cupo = cupo gratuito ÷ (peor día × factor de
-  temporada) ≥ 45** (38 si mira Usage dos veces por semana);
+  temporada) ≥ 45** (38 si mira Usage dos veces por semana); el renglón del tráfico se revisa también con 12 meses de
+  crecimiento del respaldo (la copia de cada noche crece con cada venta);
 - base de datos y archivos: **lo de hoy + 12 meses de crecimiento ≤ 80 %** del cupo; **disco usado ≤ 1 GB**.
 
-La tarjeta y el resumen de cada corrida ya muestran dos de esas cifras, ya calibradas: «peor día: el cupo dura N días»
-(sin el factor de temporada: divida N por él) y «en 12 meses: N %». Sirven para mirar más seguido; la hoja se llena con
-la página Usage de Supabase, que decide. (Que la tarjeta esté por debajo del 75 % no basta: el 75 % de un ciclo de 31
-días es un cupo de unos 41 días al peor día.) Es una decisión suya: la lectura la mide, no la supone. Hasta entonces, no
-baje de plan.
+La tarjeta «Consumo del plan gratuito» de Inicio y cada corrida «Lectura de consumo» (versión 4) muestran dos de esas
+cifras ya calculadas: «peor día: el cupo dura N días» (sin el factor de temporada: divida N por él) y «en 12 meses:
+N %». Son estimaciones, y valen solo calibradas (E-68): sirven para mirar más seguido. La hoja se llena con la página
+Usage de Supabase, que decide. Que la tarjeta esté por debajo del 75 % no basta: el 75 % de un ciclo de 31 días es un
+cupo de unos 41 días al peor día. Es una decisión suya: la lectura la mide, no la supone. Hasta entonces, no baje de
+plan.
+<!-- fin regla-volver -->
 
 ---
 

@@ -102,9 +102,11 @@ Está en docs/ACTIVACION-AVISOS.md, «Qué hacer con un aviso». En corto:
 ## Actualizar el vigía
 
 Cuando cambie `ops/vigia/vigia.gs` (por ejemplo, la versión 2 del 2026-12-09): abra **Vigía Canopy**, borre el
-contenido de `Código.gs`, pegue el archivo nuevo y guarde. No hace falta volver a ejecutar `instalar` (el activador
-sigue siendo el mismo). Si la versión cambió, el vigía empieza su estado de cero (el próximo correo semanal llega 7
-días después). Haga el simulacro otra vez.
+contenido de `Código.gs`, pegue el archivo nuevo y guarde. Eso es todo: **no** ejecute `instalar`. El activador sigue
+siendo el mismo y llama a `vigilar` por su nombre, así que la próxima revisión ya usa el programa nuevo; `instalar` solo
+rehace el activador, pone el estado en cero y manda otra vez el correo de «instalado». Ejecútelo únicamente si Google
+pide autorizar otra vez («Authorization is required», vea «Si el vigía se detiene»). Si la versión cambió, el vigía
+empieza su estado de cero (el próximo correo semanal llega 7 días después). Haga el simulacro otra vez.
 
 ## Si el vigía se detiene
 
@@ -136,5 +138,5 @@ unos 9 MB al mes, menos del 0,2 % del cupo gratuito de 5 GB). Cuenta como cualqu
 - **Quitar del todo**: desinstalar y luego, en script.google.com, los tres puntos del proyecto → **Mover a la
   papelera**. Nada del café cambia: el vigía nunca escribió en el sistema.
 - **Cambiar un correo**: cambie `CORREO_1` o `CORREO_2` en las propiedades; vale desde la próxima revisión.
-- **Actualizar el programa** (si el repositorio trae una versión nueva de `vigia.gs`): pegue el contenido nuevo
-  encima, guarde y ejecute **instalar** (deja un solo activador y manda el correo de instalado).
+- **Actualizar el programa** (si el repositorio trae una versión nueva de `vigia.gs`): como dice «Actualizar el
+  vigía», arriba: pegue el contenido nuevo encima y guarde, sin ejecutar **instalar**.

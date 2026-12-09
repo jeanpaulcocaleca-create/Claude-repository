@@ -187,9 +187,14 @@ module.exports.tests = [
         'bkrow green | Database (Database Size) · 20 % of the free plan · full in about 400 days · in 12 months: 85 % (80 % or less to return to the free plan)',
         'bkrow amber | Files (Storage Size) · 3 % of the free plan · a minimum: 3 files without a size noted in Storage',
         'bkrow green | Disk (Disk) · 10 % of the free plan']);
-      assert.strictEqual(await text(pg, '#useWhy'), ' · Nota: 3 archivos no tienen su tamaño anotado en Storage: la cifra de Archivos es un mínimo');
+      // the notes are the reading's own words (Spanish, never translated); the label before them is the page's, in English
+      // with its Spanish in lang.js (review 2026-12-09: a literal «Nota:» showed in the English view)
+      const NOTE = ' · Note: 3 archivos no tienen su tamaño anotado en Storage: la cifra de Archivos es un mínimo';
+      const line = async () => pg.locator('#useCard .bkbody > .s').textContent();
+      assert.ok((await line()).endsWith(NOTE) && !/Nota/.test(await line()), 'the English line ends with its note: ' + await line());
       assert.deepStrictEqual(pg.errors, []);
       pg = await home(browser, 'es');
+      await until(async () => (await line()).endsWith(NOTE.replace('Note:', 'Nota:')), 10000, 'the note in Spanish: ' + await line());
       await until(async () => (await text(pg, '#useTitle')) === 'El consumo está cerca del límite del plan gratuito', 10000, 'the red title in Spanish');
       await says(pg, '#useRows .bkrow:nth-child(1) .t', 'Fotos desde la copia rápida (Cached Egress) · 92 % del cupo gratuito en 31 días · al ritmo del peor día de los últimos 14 · el cupo entero dura unos 4 días · peor día: el cupo dura 3 días (45 o más para volver al plan gratuito) · estimación sin calibrar', 'the worst day in Spanish');
       await says(pg, '#useRows .bkrow:nth-child(2) .t', 'Resto del tráfico (Egress) · 10 % del cupo gratuito en 31 días · el cupo entero dura unos 300 días · ritmo de hoy: el cupo dura 310 días (45 o más para volver al plan gratuito) · estimación sin calibrar', "today's rate in Spanish");

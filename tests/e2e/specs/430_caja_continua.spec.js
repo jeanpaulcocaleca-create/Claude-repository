@@ -595,6 +595,43 @@ module.exports.tests = [
     }
   },
   {
+    name: 'a read-only database (SQLSTATE 25006, which PostgREST answers with 405 while reads still work; D-075 M9): the sales stay on the device, the round waits behind the first, the list says the system is not answering and never «El sistema rechazó esta venta», and each sale goes up once when writes are back',
+    run: async ({ browser }) => {
+      const pg = await till(browser);
+      // PostgREST 12.2.3 answers 25006 with 405 {"code":"25006"} (checked against the real binary); here every new sale
+      // raises it inside the real pos_record_sale, so the till gets PostgREST's own answer, and reads keep working
+      sql(`create function public.test_ro_430() returns trigger language plpgsql as $f$
+             begin raise exception 'cannot execute INSERT in a read-only transaction' using errcode = '25006'; end $f$;
+           create trigger test_ro_430 before insert on public.orders for each row execute function public.test_ro_430();`);
+      let q;
+      try {
+        await ring(pg, 'Latte', 'card');
+        await pg.evaluate(() => syncQueue());
+        await until(async () => (await queued(pg)).some((o) => o.err), 20000, 'the upload was tried');
+        await ring(pg, 'Espresso', 'card');
+        for (let i = 0; i < 3; i++) await pg.evaluate(() => syncQueue());
+        q = await queued(pg);
+        assert.strictEqual(q.length, 2, 'both sales are kept on the device');
+        assert.strictEqual(q[0].err && q[0].err.code, '25006', 'the database said read-only: ' + JSON.stringify(q[0].err));
+        assert.strictEqual(q[0].err.kind, 'server', 'a read-only database is the system, not this sale: ' + JSON.stringify(q[0].err));
+        assert.ok(!q[1].err, 'the round waits: the second sale is not sent while the first cannot go in: ' + JSON.stringify(q[1].err));
+        await pg.click('#netChip');
+        await until(async () => /El sistema no responde en este momento/.test(await text(pg, '#queueList')), 10000, 'the list: ' + await text(pg, '#queueList'));
+        assert.ok(!/rechazó/.test(await text(pg, '#queueList')), 'never «rechazó»: ' + await text(pg, '#queueList'));
+        await pg.click('#queueClose');
+        assert.strictEqual(orders(), 0, 'nothing is in the system while it is read-only');
+      } finally {
+        sql(`drop trigger if exists test_ro_430 on public.orders; drop function if exists public.test_ro_430();`);
+      }
+      await pg.evaluate(() => syncQueue());
+      await until(() => orders() === 2, 45000, 'uploaded when writes are back (' + orders() + ')');
+      assertUploaded(q);
+      await pg.evaluate(() => syncQueue());
+      assert.strictEqual(orders(), 2, 'once each');
+      noErrors(pg);
+    }
+  },
+  {
     name: 'the sign-in box also counts, prints and downloads the sales kept only in the IndexedDB copy (this browser lost the list in localStorage); signed in, each goes up once',
     run: async ({ browser, setFault }) => {
       const pg = await till(browser);

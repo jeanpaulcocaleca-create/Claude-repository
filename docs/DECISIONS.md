@@ -4887,7 +4887,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     name and date the owner types, which is now said. Rule 7 of the recovery guide no longer holds up every payroll
     approval, only the period with 24–29 November. Publishing version 0 from `wip/integracion` would also publish
     versions 2 and 3 before decision 6: the paper-sales guide §6, E-59 (4) and ACTIVACION-FOTOS «Orden» 2 now say to
-    tag only the commit the assistant names (version 0 alone: `wip/v0-ventas-papel`, 64b7a52). The companion's row 7
+    tag only the commit the assistant names (version 0 alone: `wip/v0-ventas-papel`, 64b7a52; usable only before version 1
+    is published: D-076, «Integration review fixes»). The companion's row 7
     (reducing receipt photos) now needs the accountant's written size (A-18). Plan decision 7 now matches version 3.
     The recovery guide's sentence on «Editar» moved under §3's heading, names who corrects (a manager or the owner)
     and says the log keeps the times before and after (`manager_save_shift`).
@@ -5025,6 +5026,24 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     midnight, a filter of 2026-10-09) and waits for the translated «Última lectura…» line.
   - `tests/pantallas/no-tocar.sh` lists the vendored library, `contingencia.html`, `sw.js`, `version.js` and the pages
     that load the library.
+- **Integration review fixes (2026-12-09).** Two reviews of the integrated tree; each finding was reproduced first.
+  - *A read-only database:* the plan (version 1, «Antes») and D-075 require that a database Supabase turns read-only
+    (the disk at 95 %, a paused write side) keeps the sale; the CHECKLIST row had lost the requirement when it was filed.
+    The POS classed SQLSTATE 25006, which PostgREST 12.2.3 answers with HTTP 405 (checked with the real binary), as a
+    refusal of that one sale: «El sistema rechazó esta venta.», and the round went on to the next sale. `qKind` now
+    classes 405, 25006 and «read-only transaction» as the system's fault: the sale stays, the round stops and retries
+    later, and the list says «El sistema no responde en este momento». 430 (18) raises 25006 with a local trigger, as the
+    real database answers; it failed before the fix. A database merely set to `default_transaction_read_only` does not
+    stop PostgREST 12.2.3's writes (it opens its transactions read-write), so it cannot rehearse this; how Supabase's real
+    read-only mode answers is not verified.
+  - *What a publish carries:* the paper-sales guide named `wip/v0-ventas-papel` (64b7a52) as «version 0 alone». It lacks
+    version 1 (no `sw.js`, no `vendor/`): published after step 2 it would take the offline start and the held sign-in
+    off the tills. The rule now reads both ways in the plan §4, `docs/MIGRACIONES.md`, the order paragraph of every
+    guide and E-59, E-61, E-66 and E-67: a step's commit carries nothing before its step and everything already
+    published. `tests/tools/release-contains-live.sh` (read-only: it reads the live release's commit from `gh-pages` and
+    asks git whether the candidate contains it; exit 0, 1 or 2) is what the assistant runs before naming a commit, and
+    lint 18 runs its self-test (9 cases, throw-away repositories). No commit today holds versions 0 and 1 alone: if
+    version 0 is published after version 1, the assistant has to prepare one (an open question, not decided here).
 - **Accounting implications (verified on the local database):** none new on the server. A kept sale goes up with its
   own time and day (0003 trigger: `late_sync` when more than 12 hours old, `after_close` when that day's register was
   closed); its cost of sales lands on the upload day; cash received and change are kept for 14 days (0010). A-22 asks
@@ -5042,7 +5061,7 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   for that step: a commit of the integration branch carries versions 0 to 4 together.
 - **Dependencies:** new E-66 (the owner's steps) and A-22 (the accountant: late sales). CHECKLIST's «Left for later»
   row loses its first item (the POS opening with no internet at all), which this version builds.
-- **Tests:** browser 430 (17), 431 (8), 432 (8), 445 C9; lint 17; the full `tests/run.sh` on the integrated tree (D-077,
+- **Tests:** browser 430 (17; 18 since the integration review), 431 (8), 432 (8), 445 C9; lint 17; the full `tests/run.sh` on the integrated tree (D-077,
   «Verified»).
 - **Branch and commits:** `wip/v1-caja-continua`: 3925ba3, d9b1760, 105451d, e8402a3, 5d1fd87; `wip/integracion-v1`:
   420cb8a, 7fa1745, 15d973d, c346986, 51bed53, aa9837f; merged into `wip/integracion` as d3d1558.
@@ -5156,6 +5175,47 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - *D-075's «Not done here»:* 540 now checks `range_too_old` (93 days refused, 92 accepted) and the headers of
     `reversion-0041.sql`, `reversion-0042.sql` and `reversion-0043.sql` give `[41, 42, 43, 44]`, `[42, 43, 44]` and
     `[43, 44]`.
+- **Integration review fixes (2026-12-09).** Each finding was reproduced first; none was rejected.
+  - *The return-to-Free rule as one text:* this guide said the figures count «ya calibradas», the companion that they
+    count only once calibrated (E-68), and this guide lacked the companion's check of the backup's growth over 12 months.
+    The criteria are now one block, word for word in `docs/VOLVER-AL-PLAN-GRATUITO.md` (new 3.D) and
+    `docs/ACTIVACION-AVISOS.md` (step 6), between `<!-- regla-volver` markers; lint 19 compares the two (a one-word change
+    fails it).
+  - *The 400-day purge:* `canopy.consumo_tomar` deletes readings older than 400 days; step 6 of the guide now says so,
+    and that calibrations are never deleted.
+  - *`migrations_missing`:* the 0042 rollback in `docs/ACTIVACION-FOTOS.md` skipped 0044 (each reversal refuses while a
+    later migration is applied): now 0044, 0043, then 0042, ending at `[42, 43, 44]`. Part B of
+    `docs/ACTIVACION-RESPALDO-Y-CHAT.md` gives `[44]` after 0043 and `[43, 44]` after its rollback; E-59 gives
+    `[42, 43, 44]` or `[44]`; the paper-sales guide says 0044 never goes in its window.
+  - *The «Note:» label:* Home's usage card wrote « · Nota: …» as one text, so the English view showed «Nota:». The label
+    is now its own element, «Note:», which `lang.js` translates like any label (`'Note:'` → `'Nota:'` was already
+    there); the note itself stays untranslated. 450 checks both languages; it failed before.
+  - *S8 on every TV page:* Screen B and the old board each carry their own copy of the stamp rule, and S8 checked
+    Screen A only. A new 455 test runs A, B, A on both (a Latte slide on Screen B, the Cappuccino row on the board);
+    changing either page's rule makes it fail (checked, then restored).
+  - *The browser version:* «Verified» below said 050 … 455 ran «in GitHub's headless shell (Chromium 141)». Both
+    browsers here report Chrome for Testing 158.0.8127.88; Playwright 1.56.1's Chromium 141, GitHub's, cannot be run
+    here. Corrected below, in PRUEBAS and in the CHECKLIST.
+  - *Updating the watch:* `ops/vigia/INSTALAR.md` said both «no need to run `instalar`» and «run `instalar`». One
+    instruction now: paste and save; `instalar` only when Google asks for authorization again (it rebuilds the trigger,
+    resets the state and sends the «instalado» e-mail again).
+  - *CI time:* GitHub's run of 25bc645 took 35 minutes against a 60-minute limit; versions 1 and 4 add about 20 minutes
+    of browser tests here (about 14 to 16 there), and versions 5 and 6 more. `timeout-minutes` is now 90.
+  - *The paper-sales guide §12:* 540 has 128 checks (the 92-day limit included), not 126.
+  - *A race in 440 R4 (version 2's spec), found by this round's full run:* after a reload the Menu Manager draws the
+    record of «Reducir las fotos guardadas» twice (it loads the menu at the start and again on the sign-in event; a
+    probe saw the two English drawings 30 to 50 ms apart), and `lang.js` translates each one a frame later. The test
+    waited for the Spanish summary and then read the lines, which could be the second drawing's, still English: the
+    full run failed with «Registro de cambios (7)» over seven English lines. Alone it passed 3 of 3 before the change.
+    The test now waits for the lines themselves in Spanish (3 of 3 alone, and the full run). The page is unchanged:
+    a viewer sees English for one frame, as on every page that lang.js translates.
+  - *Verified (review fixes, 2026-12-09):* lint (with 18 and 19), no-tocar, `tests/tools/lang-check.js` and
+    `git diff --check` pass. The full `tests/run.sh` in full Chromium: lint, 81 SQL files, the backup pipeline, vigía
+    81, consumo 230, the rehearsal of 0000–0044 with its live (14 and 14) and empty-café (2) pages, and no-tocar pass;
+    the browser tests pass 471 of 473, the two failures again 320_home_reviews R2 and R3 (the outside review pages
+    this machine cannot reach). The first full run had also failed 440 R4 (the race above). Then 430 (18), 440 (8),
+    450 (7) and 455 (9) one at a time in the headless shell here (Chrome for Testing 158.0.8127.88). Nothing
+    published, tagged, pushed or applied; no workflow run.
 - **Rollback:** each part undoes on its own: the watch with `desinstalar`; the job by disabling the workflow and
   `consumo-cuenta-quitar.sql`; the pages by publishing the previous version; the database with `reversion-0044.sql`.
 - **Verified (2026-12-09, on the integrated tree):** SQL 580 (83), 581 (26), 582 (41), 583 (44), 585 (16), 440 (181),
@@ -5164,7 +5224,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   0000–0044 with its live (14 and 14) and empty-café (2) pages, and no-tocar pass; the browser tests pass 469 of 471,
   the two failures being 320_home_reviews R2 and R3, which open the outside review pages this machine cannot reach
   (they fail the same way without these changes and pass on GitHub). Then 050, 370, 380, 390, 430, 431, 432, 440, 445,
-  446, 450 and 455 one at a time in GitHub's headless shell (Chromium 141).
+  446, 450 and 455 one at a time in the headless shell here (`chrome-headless-shell`, Chrome for Testing 158.0.8127.88).
+    This line first said «GitHub's headless shell (Chromium 141)», which was wrong: GitHub's runner uses Playwright
+    1.56.1's own Chromium 141, which cannot be run here (corrected the same day, «Integration review fixes» below).
 - **Not verified:** whether postgres on the café's project holds `pg_read_all_stats` and whether `pg_stat_statements`
   is readable from the function there; any Google account; the real TVs; the estimate's accuracy before calibration.
 - **Dependencies:** E-54 updated (built, never run); new E-67 (version 4 in production: 0044, the account and its

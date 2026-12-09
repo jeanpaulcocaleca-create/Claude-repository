@@ -19,7 +19,10 @@ jobs:
     # a push to a branch of this repository already runs the suite: the pull_request event runs it only for a fork
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # the run of 25bc645 took 35 minutes; versions 1 and 4 add about 20 minutes of browser tests locally (about 14 to 16
+    # on GitHub, about 50 in all) and versions 5 and 6 add more: 90 keeps a slow runner from ending in a cancelled, red
+    # run (integration review 2026-12-09)
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:17

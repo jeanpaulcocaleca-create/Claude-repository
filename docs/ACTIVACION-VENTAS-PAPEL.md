@@ -156,15 +156,19 @@ contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos 
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
 la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
 plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4.
+rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
+versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
+(`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes, sola, por el camino c).
 
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
 2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`:
-   - `migrations_missing` = `[41, 42, 43, 44]`: siga. La 0042 (fotos), la 0043 (guardia del chat) y la 0044 (avisos,
-     después de la 0043) son de otras versiones del plan. Pueden ir en la misma ventana, después de la 0041, solo si la versión 2 ya está publicada y su botón
-     presionado (E-64, camino a). Si no, la 0041 va sola y la 0042 y la 0043 juntas en una ventana posterior (camino c).
+   - `migrations_missing` = `[41, 42, 43, 44]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras
+     versiones del plan. Pueden ir en la misma ventana, después de la 0041, solo si la versión 2 ya está publicada y su
+     botón presionado (E-64, camino a). Si no, la 0041 va sola y la 0042 y la 0043 juntas en una ventana posterior
+     (camino c). La 0044 (avisos) **nunca va en esta ventana**: es el paso 6 del orden, después de la 0043 y de su
+     propio «Respaldo inmediato» en verde.
    - `migrations_missing` = `[39, 40, 41, 42, 43, 44]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
@@ -197,9 +201,13 @@ Con «Tests» en verde, la etiqueta y «Publish website» como siempre (`docs/PU
 de hoy. **Etiquete solo el commit que el asistente le nombre para esta versión.** Un commit de la rama de integración
 (`wip/integracion`) trae también las versiones 1, 2, 3 y 4: publicarlo pone en uso, por ejemplo, las fotos livianas
 (de las fotos nuevas ya no se guarda el original: su decisión 6, E-61) y la copia de fotos al publicar, antes de su
-paso en el orden. Hoy la versión 0
-sola es la rama `wip/v0-ventas-papel` (64b7a52). La versión publicada trae también lo que esté sin publicar en esa rama
-(por ejemplo D-069 y D-070): revise con el asistente la lista de lo que trae la etiqueta antes de publicar.
+paso en el orden. Y al revés, el commit debe traer **todo lo ya publicado**: la rama `wip/v0-ventas-papel` (64b7a52)
+tiene la versión 0 sola, sin la versión 1. Si la versión 1 ya está publicada (paso 2), publicar esa rama quitaría a las
+cajas su arranque sin conexión y el ingreso que aguanta un rechazo como el de noviembre
+(`docs/ACTIVACION-CAJA-CONTINUA.md`, secciones 8 y 9): no la publique.
+Solo antes del paso 2 serviría tal cual. El asistente comprueba el commit antes de nombrarlo
+(`tests/tools/release-contains-live.sh`). La versión publicada trae también lo que esté sin publicar en la rama (por
+ejemplo D-069 y D-070): revise con el asistente la lista de lo que trae la etiqueta antes de publicar.
 Comprobar: con el interruptor apagado, Ventas se ve igual que antes; la página `papel.html` abre y dice «Apagado».
 
 ## 7. Encender (el contador, o usted con el código)
@@ -277,7 +285,8 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
 
 ## 12. Lo que se probó (desarrollo)
 
-Pruebas SQL `540_ventas_papel` (126), `545_reversion_0041` (25), `550_ventas_papel_herramienta` (41) y las de reversión
+Pruebas SQL `540_ventas_papel` (128: desde el 9 de diciembre también el límite de 92 días, un primer día de hace 93
+días se niega con `range_too_old` y uno de hace 92 se acepta), `545_reversion_0041` (25), `550_ventas_papel_herramienta` (41) y las de reversión
 anteriores encadenadas; navegador `425_ventas_papel` (4 pruebas: interruptor, PIN y su límite de 15 minutos, una nota,
 «ya estaba», la parecida de otra nota, quien cobró ya no está en el equipo, caja abierta, parecida de una caja, anular,
 «Asentar» y el primer día de los libros, mes cerrado, Ventas con su menú igual y la línea solo encendida, Reloj en español)

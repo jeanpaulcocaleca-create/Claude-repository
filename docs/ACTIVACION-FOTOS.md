@@ -74,7 +74,9 @@ contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos 
 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
 la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) los 14 días de medición para volver al
 plan gratuito. En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la
-rama de integración trae juntas las versiones 0 a 4.
+rama de integración trae juntas las versiones 0 a 4. Y ese commit trae todo lo ya publicado: uno al que le falte una
+versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo
+(`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de la 0041 y la 0043; la versión 3
 (abajo) se publica después de la versión 2 (E-62).
@@ -84,7 +86,8 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
 2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md), solo después de su decisión 6 (E-61). Antes de
    publicar, guarde el sitio de hoy (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida. Etiquete el
    commit que el asistente le nombre para este paso: un commit de la rama de integración trae también las versiones 0,
-   1, 3 y 4, que tienen su propio paso en el orden; revise con el asistente la lista de lo que trae la etiqueta.
+   1, 3 y 4, que tienen su propio paso en el orden; y debe traer lo ya publicado (la versión 1 del paso 2, y la 0 si
+   ya salió): sin eso, publicarlo lo quitaría. Revise con el asistente la lista de lo que trae la etiqueta.
 3. **Antes del botón: el respaldo en dos partes instalado y en verde** (plan, «En paralelo»: «Debe estar antes del botón
    de la versión 2»). El botón agrega unas 74 fotos (unos 13 MB) y sus líneas de registro al depósito; el respaldo de
    hoy baja cada foto cada noche y se detiene entero si una sola falla. Con el respaldo en dos partes, la base se
@@ -138,9 +141,11 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
 - **Paso 4 (el botón):** «Deshacer la reducción» en la misma tarjeta (dueño con código). Devuelve los originales donde el
   producto todavía muestra la foto reducida; lo demás queda como está. Nada se borra.
 - **Paso 5 (la 0042):** `supabase/tools/reversion-0042.sql` en el SQL Editor: devuelve exactamente el tope y los tipos que
-  el depósito tenía antes. No hace falta volver a publicar nada. Si la 0043 ya está aplicada, la reversión se niega sin
-  cambiar nada: primero `reversion-0043.sql`, que quita la guardia del chat (condición 2 para volver al plan gratuito:
-  pregunte antes).
+  el depósito tenía antes. No hace falta volver a publicar nada. Si la 0043 o la 0044 ya están aplicadas, la reversión
+  se niega sin cambiar nada: las reversiones van de la más nueva a la más vieja. Primero la 0044, si está
+  (`reversion-0044.sql`, con el trabajo «Lectura de consumo» desactivado antes: `docs/ACTIVACION-AVISOS.md`, «Cómo
+  deshacer»); luego `reversion-0043.sql`, que quita la guardia del chat (condición 2 para volver al plan gratuito:
+  pregunte antes); al final la 0042. Después, `release-check.sql` dice `migrations_missing` = `[42, 43, 44]`.
 
 ---
 

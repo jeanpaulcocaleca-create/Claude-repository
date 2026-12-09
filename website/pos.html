@@ -2330,6 +2330,9 @@ function qKind(e, status){
   if (!status && !c && /no answer from the system|\(timeout\)/i.test(m)) return 'server';   /* login.js gave up waiting */
   if (!status && !c && /failed to fetch|networkerror|load failed|network|timed? ?out|abort/i.test(m)) return 'offline';
   if (status === 402) return 'server';          /* the whole service refuses (quota, D-071): not this sale */
+  /* a read-only database (disk full, a paused write side): SQLSTATE 25006, which PostgREST answers with 405. Nothing of
+     any sale goes in, so it is the system, not this sale: kept and sent again (D-075 M9) */
+  if (status === 405 || c === '25006' || /read-only transaction/i.test(m)) return 'server';
   if (status === 401 || /^PGRST30/.test(c) || /jwt/i.test(m)) return 'auth';
   if (c === '42501' || /row-level security|permission denied/i.test(m)) return 'account';
   if (status >= 500 || status === 408 || status === 429 || /^PGRST00/.test(c) || c === '57014' || /^08/.test(c)) return 'server';

@@ -168,7 +168,7 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
   <div class="card bkcard parts" id="useCard" hidden>
     <span class="bkdot" aria-hidden="true"></span>
-    <div class="bkbody"><b id="useTitle">Usage of the free plan</b><div class="s"><span id="useSub"></span><span id="useWhy" data-no-translate></span></div>
+    <div class="bkbody"><b id="useTitle">Usage of the free plan</b><div class="s"><span id="useSub"></span><span id="useNote" hidden> · <span>Note:</span> </span><span id="useWhy" data-no-translate></span></div>
       <div id="useRows"></div>
     </div>
   </div>
@@ -525,8 +525,8 @@ var USE_NAME = {egreso_cache: 'Photos from the fast copy (Cached Egress)', egres
 function usePct(p){ p = Number(p); return p > 0 && p < 1 ? '<1' : String(Math.round(p)); }
 function showUsage(c){
   var card = document.getElementById('useCard'), title = document.getElementById('useTitle'), sub = document.getElementById('useSub');
-  var why = document.getElementById('useWhy'), rows = document.getElementById('useRows');
-  rows.textContent = ''; why.textContent = '';
+  var why = document.getElementById('useWhy'), rows = document.getElementById('useRows'), note = document.getElementById('useNote');
+  rows.textContent = ''; why.textContent = ''; note.hidden = true;
   if (!c){ card.hidden = true; return; }
   if (!c.lecturas || !c.resumen){
     card.className = 'card bkcard parts';
@@ -543,7 +543,8 @@ function showUsage(c){
                      c.vieja ? 'it runs every 6 h: see docs/ACTIVACION-AVISOS.md' : null,
                      r.calibrada === false ? 'traffic estimates not calibrated yet' : null].filter(Boolean).join(' · ');
   if (fallida && r.motivos && r.motivos.length) why.textContent = ' · ' + r.motivos.join('; ');
-  else if (r.notas && r.notas.length) why.textContent = ' · Nota: ' + r.notas.join('; ');
+  /* the notes are the reading's own words; their label is the page's («Note:», Spanish in lang.js) */
+  else if (r.notas && r.notas.length){ note.hidden = false; why.textContent = r.notas.join('; '); }
   (r.items || []).forEach(function (it){
     var row = document.createElement('div');
     row.innerHTML = '<span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span>';

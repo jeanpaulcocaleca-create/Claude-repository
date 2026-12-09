@@ -148,5 +148,13 @@ done
 # 17) supabase-js 2.49.1 comes from the site itself (website/vendor/), byte for byte the npm package's UMD files, and no
 #     page loads it from the internet (version 1, «La Caja sigue vendiendo»: a page opens without jsDelivr)
 node "$(dirname "$0")/tools/vendor-check.js" || bad "website/vendor/supabase-js-2.49.1 (tests/lint.sh 17)"
+# 18) every publish carries what is already published (plan §4): the check the assistant runs before naming a commit
+#     to tag (tests/tools/release-contains-live.sh) works, tested on a throw-away repository with a local stand-in for GitHub
+bash "$(dirname "$0")/tools/test-release-contains-live.sh" >/dev/null || bad "tests/tools/release-contains-live.sh (run tests/tools/test-release-contains-live.sh)"
+# 19) the return-to-Free rule is one text: the block between <!-- regla-volver … --> and <!-- fin regla-volver --> is the
+#     same, byte for byte, in the companion and in the version 4 guide (review 2026-12-09: one said «ya calibradas»)
+regla() { awk '/^<!-- regla-volver:/ { f = 1 } f { print } /^<!-- fin regla-volver -->$/ { exit }' "$1"; }
+[ -n "$(regla docs/VOLVER-AL-PLAN-GRATUITO.md)" ] && [ "$(regla docs/VOLVER-AL-PLAN-GRATUITO.md)" = "$(regla docs/ACTIVACION-AVISOS.md)" ] \
+  || bad "the return-to-Free block differs between docs/VOLVER-AL-PLAN-GRATUITO.md and docs/ACTIVACION-AVISOS.md (tests/lint.sh 19)"
 [ "$fail" -eq 0 ] && echo "  ok    lint"
 exit "$fail"
