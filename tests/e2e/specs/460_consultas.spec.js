@@ -618,12 +618,21 @@ module.exports = {
       name: '11 the same delay as the pages before version 5 (aa9837f), every request held 300 ms, their looks started at the same moment: another device\'s order and a cancellation at random moments',
       run: async ({ browser, setDelay }) => {
         const ANTES = 'aa9837f';   // the parent of version 5: tills and kitchen as they are today
+        const ANTES_SHA = 'aa9837f79ce25bb178d5beafaa4c3a61c6326603';
         // that commit's whole site (pages and scripts), served by the stand-in's own site under /antes/ (gateway
         // OVERLAY): a page answered by page.route would count as a public address to Chromium, which then refuses its
         // requests to the local stand-in
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-antes-'));
-        const tar = spawnSync('bash', ['-c', 'git -C "$1" archive "$2" website | tar -x -C "$3" && mv "$3/website" "$3/antes"', '_', ROOT, ANTES, dir], { encoding: 'utf8' });
-        if (tar.status !== 0) { fs.rmSync(dir, { recursive: true, force: true }); console.log('        11 not run: ' + ANTES + ' is not in this checkout (a shallow clone); tests/run.sh runs it with the history'); return; }
+        const archive = () => spawnSync('bash', ['-c', 'git -C "$1" archive "$2" website | tar -x -C "$3" && mv "$3/website" "$3/antes"', '_', ROOT, ANTES_SHA, dir], { encoding: 'utf8' });
+        let tar = archive();
+        if (tar.status !== 0 && spawnSync('git', ['-C', ROOT, 'rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).stdout.trim() === 'true') {
+          // a shallow checkout without it (GitHub's CI clones one commit): that one commit fetched by its SHA, the way
+          // tests/pantallas/no-tocar.sh fetches the published release (no ref, no tag, no FETCH_HEAD); no answer: not run
+          const got = spawnSync('git', ['-C', ROOT, 'fetch', '-q', '--no-tags', '--no-write-fetch-head', '--depth=1', 'origin', ANTES_SHA], { encoding: 'utf8', timeout: 120000 });
+          console.log('        11: ' + ANTES + (got.status === 0 ? ' fetched by its SHA (a shallow checkout)' : ' could not be fetched (' + String(got.stderr || got.error || '').trim().split('\n').pop() + ')'));
+          if (got.status === 0) tar = archive();
+        }
+        if (tar.status !== 0) { fs.rmSync(dir, { recursive: true, force: true }); console.log('        11 NOT RUN (counted as passed, nothing compared): ' + ANTES + ' is not in this checkout and could not be fetched; a clone with the history runs it'); return; }
         gw.OVERLAY.dir = dir;
         try {
           seed();
