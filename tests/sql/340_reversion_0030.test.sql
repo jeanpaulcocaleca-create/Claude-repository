@@ -13,6 +13,8 @@ select count(*) as versions_before from public.recipe_versions \gset
 
 -- after 0030 come 0031 to 0038: they are reverted first (newest first)
 \o /dev/null
+-- 0045 (version 5) and 0044 (version 4) come after: reverted first, newest first
+\ir ../../supabase/tools/reversion-0045.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql

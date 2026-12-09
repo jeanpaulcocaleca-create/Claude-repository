@@ -931,7 +931,7 @@ async function refreshAuth(){
   document.getElementById('appView').hidden = !authed;
   /* signed out (also by itself): no window stays over the sign-in box */
   if (!authed){ document.querySelectorAll('.modal').forEach(function(m){ m.hidden = true; }); payTarget = null; pendingPay = null; discClose(); unsentShow(); }
-  if (authed){ whoami().then(trimNav).then(function(){ return HG_ACCESS.load(db); }).then(function(st){ if (st && st.level) HG_ACCESS.pill(db, {soft: true, host: document.querySelector('.topbar')}); }); loadMenu(); loadQueue(); discRelease(true); discPendResume(); syncQueue(); loadSettings(); loadOperator(); loadFx(); checkStations(); showStation(); pollLive(); clearInterval(liveTimer); liveTimer = setInterval(pollLive, 5000);
+  if (authed){ whoami().then(trimNav).then(function(){ return HG_ACCESS.load(db); }).then(function(st){ if (st && st.level) HG_ACCESS.pill(db, {soft: true, host: document.querySelector('.topbar')}); }); loadMenu(); loadQueue(); discRelease(true); discPendResume(); syncQueue(); loadSettings(); loadOperator(); loadFx(); checkStations(); showStation(); pollLive('auth'); liveRhythm();
     loadRegister().then(function(){ if (STATION && STATION.main) nudgeRegister(); });
     if (!STATION) openStation(); }
 }
@@ -2844,7 +2844,7 @@ function updateSys(){
 addEventListener('hg-health', function(e){
   var down = !(e.detail && e.detail.ok);
   updateChip();
-  if (sysWasDown && !down){ syncQueue(); pollLive(); }   /* the system answers again: what this device kept goes up now */
+  if (sysWasDown && !down){ syncQueue(); pollLive('sistema'); }   /* the system answers again: what this device kept goes up now */
   sysWasDown = down;
 });
 
@@ -3585,14 +3585,52 @@ var seenAll = null;
 var liveOk = null;        /* the last look at the orders worked (null before the first one) */
 var OPEN_DAYS = 30;       /* a bill not paid yet stays readable this many days (supabase/pos-tabs.sql, section 9) */
 var liveLast = 0;
-async function pollLive(){
-  if (!navigator.onLine){ liveOk = false; renderOpen(); return; }
-  if (sysRefusing() && Date.now() - liveLast < 20000) return;
+/* version 5 «Menos consultas» (docs/ACTIVACION-CONSULTAS.md): the same list in one call, caja_en_vivo (migration 0045),
+   which answers «igual» (a few bytes) when nothing changed since the stamp of its last answer. Without it (not applied,
+   reverted) or when it fails by itself, the till reads as before in the same look and leaves it alone for 10 minutes.
+   The rhythm of the looks: HG_CONSULTAS in login.js (as before on screen while the café is open; slower only on the
+   call's own answers, so without it the till looks every 5 s as before) */
+var liveSello = null;     /* the stamp of the list in liveOrders, when it came from caja_en_vivo */
+var liveXmax = null;      /* where in the database's history that list was read (its answer's xmax): a list read before it is dropped */
+var liveRpcOff = 0;       /* until then caja_en_vivo is not asked (missing or failing by itself) */
+var liveJson = '';
+var ritmoCaja = null;
+function liveRhythm(){
+  if (window.HG_CONSULTAS && HG_CONSULTAS.ritmo){ if (ritmoCaja) ritmoCaja.reinicio(); else ritmoCaja = HG_CONSULTAS.ritmo(function(){ pollLive('ritmo'); }, 5000); }
+  else { clearInterval(liveTimer); liveTimer = setInterval(pollLive, 5000); }   /* an older login.js (offline start): as before */
+}
+/* why: 'ritmo' (the rhythm's own look), 'auth' (signed in, or the sign-in renewed by itself, about once an hour),
+   'sistema' (the system answers again); none: something done on this device (a sale, a charge, a cancellation, «Ready»),
+   which brings the rhythm back when it had slowed down */
+async function pollLive(why){
+  if (!why && ritmoCaja) ritmoCaja.propia();
+  if (!navigator.onLine){ if (ritmoCaja) ritmoCaja.respuesta(null); liveOk = false; renderOpen(); return; }
+  if (sysRefusing() && Date.now() - liveLast < 20000){ if (ritmoCaja) ritmoCaja.respuesta(null); return; }
   liveLast = Date.now();
   if ((!LIVE_FULL || !TABS_READY) && Date.now() > liveRetry){ LIVE_FULL = true; TABS_READY = true; }
   var start = crDayStart();
-  var r = null;
-  if (LIVE_FULL){
+  var r = null, igual = false, rpcList = false, ans = null;
+  if (LIVE_FULL && TABS_READY && window.HG_CONSULTAS && Date.now() >= liveRpcOff){
+    var sent = liveSello;
+    var a = await db.rpc('caja_en_vivo', {p_sello: sent, p_desde: start.toISOString(),
+                                           p_cuentas_desde: new Date(start.getTime() - OPEN_DAYS * 86400000).toISOString()});
+    var d = a.data;
+    if (!a.error && d && (d.igual === true || Array.isArray(d.pedidos))){
+      var x = typeof d.xmax === 'number' ? d.xmax : null;
+      /* a list read before the one on screen, which came late: dropped (only a smaller xmax: an equal one can be newer) */
+      if (d.igual !== true && x !== null && liveXmax !== null && x < liveXmax) return;
+      ans = d;
+      if (d.igual === true){
+        r = {data: liveOrders, error: null}; igual = true;
+        if (sent === liveSello && x !== null && (liveXmax === null || x > liveXmax)) liveXmax = x;   /* still current at that read */
+      }
+      else { r = {data: d.pedidos, error: null}; liveSello = d.sello || null; liveXmax = x; rpcList = true; }
+    }
+    else if (HG_CONSULTAS.perdida(a)) r = a;   /* no answer from the system: as today's read with no answer */
+    else { liveRpcOff = Date.now() + 600000; liveSello = null; liveXmax = null; }
+  }
+  if (ritmoCaja) ritmoCaja.respuesta(ans);   /* only the call's own answers slow the till down */
+  if (!r && LIVE_FULL){
     /* open orders, plus orders delivered but not paid yet, from every device; a bill left open past
        midnight stays up for OPEN_DAYS until it is charged (supabase/pos-tabs.sql lets the till read it) */
     var cols = 'id,created_at,status,source,pickup_number,needs_kitchen,total_crc,subtotal_crc,discount_crc,paid,station,guest_name,guest_phone,guest_lang,notes,rooms(number),order_items(item_name,qty,price_crc)';
@@ -3614,7 +3652,9 @@ async function pollLive(){
   }
   if (r.error){ liveOk = false; renderOpen(); return; }   /* before the kitchen SQL runs there is simply no live bar */
   liveOk = true;
+  if (!rpcList && !igual){ liveSello = null; liveXmax = null; }   /* read as before: the stamp no longer describes the list on screen */
   liveOrders = r.data || [];
+  if (!igual){ var lj = JSON.stringify(liveOrders); if (lj !== liveJson){ liveJson = lj; if (ritmoCaja) ritmoCaja.cambio(); } }
   var newIds = liveOrders.filter(function(o){ return o.status === 'new'; }).map(function(o){ return o.id; });
   var readyIds = liveOrders.filter(function(o){ return o.status === 'ready'; }).map(function(o){ return o.id; });
   var allIds = liveOrders.map(function(o){ return o.id; });

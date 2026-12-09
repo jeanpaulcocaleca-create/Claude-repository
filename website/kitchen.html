@@ -131,7 +131,7 @@ async function refreshAuth(){
   document.getElementById('loginView').hidden = authed;
   document.getElementById('appView').hidden = !authed;
   document.getElementById('setupView').hidden = true;
-  if (authed){ poll(); clearInterval(pollTimer); pollTimer = setInterval(poll, 4000); keepAwake(); }
+  if (authed){ poll(); kRhythm(); keepAwake(); }
 }
 document.getElementById('loginForm').addEventListener('submit', async function(e){
   e.preventDefault();
@@ -215,10 +215,22 @@ function kNotice(){
   var d = kLastOk ? new Date(kLastOk) : null;
   document.getElementById('kLast').textContent = d ? 'Last read at ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '.' : '';
 }
+/* version 5 «Menos consultas» (docs/ACTIVACION-CONSULTAS.md): the same tickets in one call, cocina_en_vivo (migration
+   0045), which answers «igual» (a few bytes) when nothing changed since the stamp of its last answer. Without it (not
+   applied, reverted) or when it fails by itself, the screen reads as before in the same look and leaves it alone for
+   10 minutes. The rhythm of the looks: HG_CONSULTAS in login.js (every 4 s as before, on screen while the café is open;
+   slower only on the call's own answers, so without it the screen looks every 4 s as before) */
+var kSello = null;      /* the stamp of the tickets in lastRows, when they came from cocina_en_vivo */
+var kRpcOff = 0;        /* until then cocina_en_vivo is not asked (missing or failing by itself) */
+var kJson = '', kRitmo = null;
+function kRhythm(){
+  if (window.HG_CONSULTAS && HG_CONSULTAS.ritmo){ if (kRitmo) kRitmo.reinicio(); else kRitmo = HG_CONSULTAS.ritmo(poll, 4000); }
+  else { clearInterval(pollTimer); pollTimer = setInterval(poll, 4000); }   /* an older login.js (offline start): as before */
+}
 /* one look at a time: a look asked for meanwhile runs right after it, and the caller waits for that one too */
 function poll(){
   if (kRun){ kAgain = true; return kRun; }
-  if (kDown && kRefusing() && Date.now() - kTried < 15000) return Promise.resolve();
+  if (kDown && kRefusing() && Date.now() - kTried < 15000){ if (kRitmo) kRitmo.respuesta(null); return Promise.resolve(); }
   kTried = Date.now();
   kRun = (async function(){ try { do { kAgain = false; await poll1(); } while (kAgain); } finally { kRun = null; } })();
   return kRun;
@@ -232,10 +244,25 @@ async function poll1(){
     .or('created_at.gte."' + start.toISOString() + '",accepted_at.gte."' + start.toISOString() + '"').order('created_at'); };
   var base = 'id,created_at,accepted_at,ready_at,status,pickup_number,source,notes,guest_name,needs_kitchen,voided_at,rooms(number)';
   var cols = function(){ return base + (withRounds ? ',kitchen_round,kitchen_rev,order_items(item_name,qty,round,added_at)' : ',order_items(item_name,qty)') + (withStation ? ',station' : ''); };
-  var c = cols(), r = await q(c);
-  /* decide from the columns this request asked for: another poll running at the same time may have changed the flags */
-  if (r.error && !kLost(r) && /kitchen_round/.test(c) && /round|kitchen_rev|added_at/.test(r.error.message || '')){ withRounds = false; roundsRetry = Date.now() + 60000; r = await q(c = cols()); }
-  if (r.error && !kLost(r) && /station/.test(c) && /station/.test(r.error.message || '')){ withStation = false; r = await q(c = cols()); }
+  var r = null, igual = false, rpcList = false, ans = null;
+  if (withRounds && withStation && window.HG_CONSULTAS && Date.now() >= kRpcOff){
+    var a = await db.rpc('cocina_en_vivo', {p_sello: kSello, p_desde: start.toISOString()});
+    var d = a.data;
+    if (!a.error && d && (d.igual === true || Array.isArray(d.comandas))){
+      ans = d;
+      if (d.igual === true){ r = {data: lastRows, error: null}; igual = true; }
+      else { r = {data: d.comandas, error: null}; kSello = d.sello || null; rpcList = true; }
+    }
+    else if (HG_CONSULTAS.perdida(a)) r = a;   /* no answer from the system: as today's read with no answer */
+    else { kRpcOff = Date.now() + 600000; kSello = null; }
+  }
+  if (kRitmo) kRitmo.respuesta(ans);   /* only the call's own answers slow the screen down */
+  if (!r){
+    var c = cols(); r = await q(c);
+    /* decide from the columns this request asked for: another poll running at the same time may have changed the flags */
+    if (r.error && !kLost(r) && /kitchen_round/.test(c) && /round|kitchen_rev|added_at/.test(r.error.message || '')){ withRounds = false; roundsRetry = Date.now() + 60000; r = await q(c = cols()); }
+    if (r.error && !kLost(r) && /station/.test(c) && /station/.test(r.error.message || '')){ withStation = false; r = await q(c = cols()); }
+  }
   if (r.error){
     if (!kLost(r) && /needs_kitchen|schema cache|does not exist/i.test(r.error.message || '')){
       document.getElementById('appView').hidden = true;
@@ -249,7 +276,9 @@ async function poll1(){
   /* a setup message shown by mistake goes away as soon as a poll works (never over the sign-in screen) */
   document.getElementById('setupView').hidden = true;
   document.getElementById('appView').hidden = !document.getElementById('loginView').hidden;
+  if (!rpcList && !igual) kSello = null;   /* read as before: the stamp no longer describes the tickets on screen */
   lastRows = r.data || [];
+  if (!igual){ var kj = JSON.stringify(lastRows); if (kj !== kJson){ kJson = kj; if (kRitmo) kRitmo.cambio(); } }
   kKeep(lastRows);
   render();
 }
@@ -331,6 +360,7 @@ function render(restored){
 }
 
 async function markReady(o, btn){
+  if (kRitmo) kRitmo.propia();   /* something done on this screen: back to its rhythm (it looks right after) */
   btn.disabled = true; btn.textContent = 'Saving…';
   var wasOnline = navigator.onLine !== false;
   var u = db.from('orders').update({status: 'ready', ready_at: new Date().toISOString()}).eq('id', o.id);
@@ -375,7 +405,7 @@ addEventListener('hg-health', function(e){
 if (window.HG_LOGIN && HG_LOGIN.held && HG_LOGIN.held()){
   document.getElementById('loginView').hidden = true; document.getElementById('appView').hidden = false;
   kRestore();
-  poll(); clearInterval(pollTimer); pollTimer = setInterval(poll, 4000);
+  poll(); kRhythm();
 }
 refreshAuth();
 </script>

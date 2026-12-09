@@ -54,6 +54,11 @@ CHANGED+=(website/version.js)
 # already on the lists above; home.html is on version 1's list too)
 NEW+=(supabase/migrations/0044_avisos_consumo.sql)
 CHANGED+=(website/home.html)
+# Version 5 «Menos consultas en cajas y cocina» (docs/ACTIVACION-CONSULTAS.md): one read-only call per look that answers
+# «igual» or the list (migration 0045), the rhythm of the looks at the end of login.js (no new page file: the offline
+# start keeps login.js), the till and the kitchen, and the owner's setting consultas_quieto on Home with its Spanish strings
+NEW+=(supabase/migrations/0045_menos_consultas.sql)
+CHANGED+=(website/pos.html website/kitchen.html website/login.js website/home.html website/lang.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

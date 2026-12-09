@@ -168,7 +168,9 @@ select test.ok(split_part(:'fila583b', '|', 1) like 'lista:%' and split_part(:'f
                and split_part(:'fila583b', '|', 2) <> split_part(:'fila583', '|', 2), '4 run again: lista, a new password');
 
 -- 5) 0044 applied again keeps its right (the migration grants it when the account exists) --------------------------------------------
+-- (0045, version 5, comes after 0044: reverted first, as a reversal refuses while a later migration is applied)
 \o /dev/null
+\ir ../../supabase/tools/reversion-0045.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/migrations/0044_avisos_consumo.sql
 \o

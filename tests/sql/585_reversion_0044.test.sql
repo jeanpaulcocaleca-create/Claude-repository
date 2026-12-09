@@ -26,6 +26,11 @@ begin
   return res;
 end $$;
 
+-- 0045 (version 5) comes after: reverted first (a reversal refuses while a later migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0045.sql
+\o
+
 -- 0) under 0044: a reading taken and a calibration written down -------------------------------------------------------------------
 select canopy.consumo_tomar() is not null as lectura;
 insert into canopy.consumo_calibracion (calibrada, bytes_por_consulta, bytes_registro_por_consulta, bytes_cache_por_lectura_foto, factor_respaldo, dia_ciclo, nota)
@@ -73,7 +78,7 @@ select test.eq(test.diff585('d44', '(select * from test.data585())'), '', '2 no 
 \! rm -f :tmp585
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j585'::jsonb) -> 'migrations_missing', '[44]'::jsonb, '2 release-check.sql: migrations_missing = [44]');
+select test.eq((:'j585'::jsonb) -> 'migrations_missing', '[44, 45]'::jsonb, '2 release-check.sql: migrations_missing = [44, 45] (45 reverted first)');
 select test.eq((:'j585'::jsonb) -> 'functions_missing', '[]'::jsonb, '2 release-check.sql: no function the pages need is missing (they work without 0044)');
 select test.eq((:'j585'::jsonb) -> 'anon_can_run', '["canopy_schema_version", "order_status", "pantalla_datos", "place_room_order", "room_lookup"]'::jsonb,
                '2 release-check.sql: a visitor runs what it ran before 0044');

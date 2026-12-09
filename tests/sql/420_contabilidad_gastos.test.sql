@@ -326,6 +326,8 @@ select test.eq((select count(*)::int from (select entry_id from acct.lines group
 select (select count(*) from public.expenses) || '|' || (select count(*) from acct.entries) || '|' || (select count(*) from public.audit_log) || '|'
     || (select count(*) from public.expense_payments) || '|' || (select count(*) from public.expense_schedules) as before \gset
 \o /dev/null
+-- 0045 (version 5) and 0044 (version 4) come after: reverted first, newest first
+\ir ../../supabase/tools/reversion-0045.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/tools/reversion-0043.sql
 \ir ../../supabase/tools/reversion-0042.sql
