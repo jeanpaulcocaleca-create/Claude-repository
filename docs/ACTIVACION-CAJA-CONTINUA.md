@@ -182,7 +182,10 @@ archivo se guarda con su número de versión, así que una página nueva nunca t
 página como se explica arriba), ni fotos, ni otras páginas.
 
 **Se renueva solo.** Cada publicación tiene su número de versión; al abrir la página nueva, el navegador cambia la copia
-vieja por la nueva y borra la vieja.
+vieja por la nueva y borra la vieja. Desde las fotos públicas (docs/ACTIVACION-FOTOS.md) el número cambia también al
+publicar otra vez la misma versión con fotos nuevas, así que las cajas se actualizan entre ventas también entonces. Las
+fotos y su lista nunca pasan por esta copia: las pantallas y el menú QR las toman siempre del sitio, también en un aparato
+que tiene el arranque sin conexión (prueba `445_fotos_publicas` C8).
 
 **Solo funciona con https.** Los navegadores no lo permiten en una dirección `http://`. Para que todas las cajas usen
 https:

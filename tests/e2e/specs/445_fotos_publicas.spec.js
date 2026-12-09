@@ -5,7 +5,9 @@
    than the last publish still comes from Supabase, its thumbnail first; the TVs download each photo once over a long run,
    also without an HTTP cache; during an outage the script keeps the copies already published and never writes an empty
    list; the Menu Manager says how many photos wait for the next publish. Here the published copy is a folder laid over
-   website/ by the stand-in (gateway OVERLAY), as GitHub Pages would serve it. */
+   website/ by the stand-in (gateway OVERLAY), as GitHub Pages would serve it. With version 1's offline worker (sw.js) on
+   a till, a publish that changes only the photo list (a new build, from pages.yml's own stamping step) reaches the TVs
+   and the public pages from the site, never through the worker, and the till still starts with no internet (C8). */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -14,8 +16,8 @@ const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const net = require('net');
-const { execFile } = require('child_process');
-const { page, goto, until, sql, ROOT } = require('../lib');
+const { execFile, spawnSync } = require('child_process');
+const { page, goto, until, settle, sql, openRegister, bareProfile, ROOT } = require('../lib');
 const gw = require('../gateway');
 const F = require('../fotos-prueba');
 
@@ -43,6 +45,23 @@ function nuevoSitio(sinLogo) {
   return s;
 }
 const lista = (s) => JSON.parse(fs.readFileSync(path.join(s, 'fotos', 'manifest.json'), 'utf8'));
+/* pages.yml's own step «Stamp the release version», run as the publish runs it after copiar-fotos.py: on the site's pages
+   and the publish's photo list (the folder `sitio`, laid over website/ by the stand-in), with the commit's SHA. It writes
+   version.json, the build into every page and ?v=<build> on their own scripts; returns the build */
+function sellar(sitio, commit) {
+  const yml = fs.readFileSync(path.join(ROOT, '.github/workflows/pages.yml'), 'utf8');
+  const m = /- name: Stamp the release version\n[\s\S]*?\n( +)run: \|\n([\s\S]*?)\n +- name: /.exec(yml);
+  assert.ok(m, 'pages.yml has its stamping step');
+  const lines = m[2].split('\n'), cut = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
+  for (const f of fs.readdirSync(path.join(ROOT, 'website')).filter((x) => x.endsWith('.html'))) fs.copyFileSync(path.join(ROOT, 'website', f), path.join(sitio, f));
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-sello-'));
+  fs.symlinkSync(sitio, path.join(t, 'website'));
+  const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', lines.map((l) => l.slice(cut)).join('\n')],
+    { cwd: t, encoding: 'utf8', env: Object.assign({}, process.env, { GITHUB_SHA: commit, REF_NAME: 'v2026.12.09-1' }) });
+  fs.rmSync(t, { recursive: true, force: true });
+  assert.strictEqual(r.status, 0, 'the stamping step: ' + r.stdout + r.stderr);
+  return JSON.parse(fs.readFileSync(path.join(sitio, 'version.json'), 'utf8')).build;
+}
 
 /* the café's photos as the publish finds them: reduced ones (large + thumbnail), an older original, a photo on another
    host, a slide photo of Pantallas, a composition with its fallback; every file with its own bytes */
@@ -432,6 +451,101 @@ module.exports.tests = [
         assert.strictEqual(sb.vistos.length, vistos, 'no request at all');
         assert.ok(!fs.existsSync(path.join(s3, 'fotos')) && fs.readFileSync(path.join(s3, 'fotos-lista.js'), 'utf8') === NULA, 'nothing written');
       } finally { sb.close(); otro.close(); }
+    }
+  },
+  {
+    name: 'C8: with the tills\' offline worker on the device (version 1, sw.js): pages.yml\'s own stamping step gives a new build when only the photo list changes; after that publish a TV page left open and a public page opened on the device load the new list and the new photos from the site, never from the worker or its copies (which hold only the staff pages\' own files); the POS takes the new build and still starts with no internet',
+    run: async ({ browser }) => {
+      const P = await preparar(browser), COMMIT = 'c0ffee01' + 'ab'.repeat(16);
+      const s1 = nuevoSitio(), s2 = nuevoSitio(), prof = bareProfile();
+      let ctx = null;
+      /* the worker's copies, and where each response of a page came from */
+      const shells = (pg) => pg.evaluate(() => caches.keys().then((k) => k.filter((x) => x.indexOf('hg-shell-') === 0)));
+      const keptAll = (pg) => pg.evaluate(() => caches.keys().then((ks) => Promise.all(ks.map((k) => caches.open(k).then((c) => c.keys()))))
+        .then((l) => [].concat(...l).map((r) => new URL(r.url).pathname)));
+      async function installed(pg, build) {
+        await until(async () => (await shells(pg)).indexOf('hg-shell-' + build) > -1 && await pg.evaluate(() => !!navigator.serviceWorker.controller), 20000, 'the worker of ' + build + ' running');
+        await until(async () => (await pg.evaluate((c) => caches.open(c).then((x) => x.match('/pos.html')).then((r) => (r ? r.text() : '')), 'hg-shell-' + build)).indexOf('content="' + build + '"') > -1,
+                    10000, 'the POS of ' + build + ' kept');
+      }
+      const watch = (pg) => { pg.vistas = []; pg.on('response', (r) => { if (/\/fotos\/|fotos-lista\.js/.test(r.url())) pg.vistas.push({ url: r.url(), sw: r.fromServiceWorker(), status: r.status() }); }); return pg; };
+      const latteSrc = (pg, sel) => pg.evaluate((q) => [...document.querySelectorAll(q)].filter((r) => (r.querySelector('.nm') || {}).textContent === 'Latte')
+        .map((r) => { const i = r.querySelector('img'); return i ? { src: i.src, ok: i.complete && i.naturalWidth > 0 } : null; })[0] || null, sel);
+      try {
+        /* publish 1: the photos copied, then pages.yml's stamp; the build is 8 hex of the commit and 4 of the list's SHA-256 */
+        assert.strictEqual((await copiar(s1)).code, 0);
+        const b1 = sellar(s1, COMMIT);
+        assert.strictEqual(b1, COMMIT.slice(0, 8) + crypto.createHash('sha256').update(fs.readFileSync(path.join(s1, 'fotos-lista.js'))).digest('hex').slice(0, 4), 'the build pages.yml stamps');
+        gw.OVERLAY.dir = s1; gw.OVERLAY.cache = 'max-age=600';
+        openRegister();
+        /* the till: its POS on build 1, the worker installed and its copies kept */
+        ctx = await prof.open();
+        let pos = await page(null, { context: ctx, login: 'cafe', lang: 'es' });
+        await goto(pos, '/pos');
+        await pos.waitForSelector('.pbtn', { timeout: 20000 });
+        assert.strictEqual(await pos.evaluate(() => HG_VERSION.build), b1, 'version.js reads the stamped build');
+        await settle(pos);
+        await installed(pos, b1);
+        /* on the same device, the old TV board left open on build 1 (the worker is in its path: same site) */
+        const tv = watch(await page(null, { context: ctx, lang: 'es' }));
+        await tv.setViewportSize({ width: 1920, height: 1080 });
+        await goto(tv, '/tv.html');
+        await until(async () => { const l = await latteSrc(tv, '.it'); return l && l.ok; }, 20000, 'the TV drew Latte');
+        assert.ok(await tv.evaluate(() => !!navigator.serviceWorker.controller), 'the TV page is in the worker\'s scope');
+        assert.strictEqual((await latteSrc(tv, '.it')).src, copiaDe(s1, P.Latte), 'Latte from publish 1\'s copy');
+        /* Latte gets a new photo; publish 2 of the SAME commit: only the photo list differs */
+        const g = `${id('Latte')}-1765200000000-1600x1200`, viejo = P.Latte.slice(F.PUB.length);
+        F.guardar(g + '.g.jpg', F.rellenar(F.leer(viejo), F.leer(viejo).length + 777), 'image/jpeg', 31536000);
+        F.guardar(g + '.t.jpg', F.rellenar(F.leer(viejo.replace('.g.', '.t.')), F.leer(viejo.replace('.g.', '.t.')).length + 777), 'image/jpeg', 31536000);
+        const nuevo = F.PUB + g + '.g.jpg';
+        sql(`update menu_items set photo_url = '${nuevo}' where name = 'Latte'`);
+        assert.strictEqual((await copiar(s2)).code, 0);
+        const b2 = sellar(s2, COMMIT);
+        assert.notStrictEqual(b2, b1, 'a new photo list is a new build, even of the same commit');
+        assert.ok(copiaDe(s2, nuevo) && copiaDe(s2, nuevo) !== copiaDe(s1, P.Latte), 'a new copy, under a new name');
+        gw.OVERLAY.dir = s2;
+        /* the TV finds the new build and reloads (version.js), then shows the new list and the new photo from the site */
+        tv.vistas = [];
+        await tv.evaluate(() => HG_VERSION.check().then(() => HG_VERSION.update())).catch(() => {});   /* the page reloads meanwhile */
+        await until(() => tv.evaluate(() => window.HG_VERSION && HG_VERSION.build).catch(() => null).then((b) => b === b2), 15000, 'the TV on build 2');
+        await until(async () => { const l = await latteSrc(tv, '.it'); return l && l.ok && l.src === copiaDe(s2, nuevo); }, 20000, 'the TV shows the new Latte from the site');
+        assert.ok(await tv.evaluate((u) => !!HG_FOTOS_LISTA.fotos[u], nuevo), 'the TV holds publish 2\'s list');
+        const lt = tv.vistas.filter((v) => /fotos-lista\.js/.test(v.url));
+        assert.deepStrictEqual(lt.map((v) => [new URL(v.url).search, v.sw, v.status]), [['?v=' + b2, false, 200]], 'the new list asked by its build, from the site: ' + JSON.stringify(lt));
+        /* a public page opened now on the device: the new list and photos */
+        const qr = watch(await page(null, { context: ctx, lang: 'es', viewport: { width: 390, height: 844 } }));
+        await goto(qr, '/m');
+        await until(async () => (await qr.locator('#menu .it .ph img').count()) >= 5, 15000, 'the QR menu drew its photos');
+        await until(async () => { const l = await latteSrc(qr, '#menu .it'); return l && l.ok; }, 15000, 'the QR menu\'s Latte loaded');
+        assert.strictEqual((await latteSrc(qr, '#menu .it')).src, copiaDe(s2, nuevo.replace('.g.jpg', '.t.jpg')), 'the new Latte\'s thumbnail from the site');
+        assert.strictEqual(await qr.evaluate(() => HG_VERSION.build), b2);
+        const fotos = tv.vistas.concat(qr.vistas);
+        assert.ok(fotos.some((v) => /\/fotos\//.test(v.url)), 'photos were seen');
+        assert.deepStrictEqual(fotos.filter((v) => v.sw), [], 'no photo and no list from the worker');
+        /* the POS takes build 2: its worker replaces build 1's copies, which hold only the staff pages' own files */
+        await pos.evaluate(() => HG_VERSION.check().then(() => HG_VERSION.update())).catch(() => {});
+        await until(() => pos.evaluate(() => window.HG_VERSION && HG_VERSION.build).catch(() => null).then((b) => b === b2), 15000, 'the POS on build 2');
+        await pos.waitForSelector('#appView:not([hidden]) .pbtn', { timeout: 20000 });
+        await settle(pos);
+        await installed(pos, b2);
+        await until(async () => JSON.stringify(await shells(pos)) === JSON.stringify(['hg-shell-' + b2]), 10000, 'build 1\'s copies deleted');
+        const kept = await keptAll(pos);
+        assert.ok(kept.every((p) => /^\/(pos|kitchen|time|contingencia)\.html$|^\/(config|version|keypad|login|access|lang)\.js$|^\/vendor\/supabase-js-2\.49\.1\/supabase\.js$/.test(p)),
+          'the worker keeps only the staff pages\' own files, never a photo or the photo list: ' + kept.join(' '));
+        assert.deepStrictEqual([].concat(pos.errors, tv.errors, qr.errors), [], 'no page errors');
+        await ctx.close(); ctx = null;
+        /* the till restarted with no internet: the POS of build 2 opens from the kept copy */
+        ctx = await prof.open({ offline: true });
+        pos = await page(null, { context: ctx, lang: 'es' });
+        await goto(pos, '/pos');
+        await pos.waitForSelector('#appView:not([hidden]) .pbtn', { timeout: 15000 });
+        assert.strictEqual(await pos.evaluate(() => HG_VERSION.build), b2, 'the kept build is the new one');
+        assert.deepStrictEqual(pos.errors, []);
+      } finally {
+        if (ctx) await ctx.close().catch(() => {});
+        prof.remove(); gw.OVERLAY.dir = null; gw.OVERLAY.cache = null; F.limpiarStore();
+        for (const s of [s1, s2]) fs.rmSync(path.dirname(s), { recursive: true, force: true });
+      }
     }
   }
 ];

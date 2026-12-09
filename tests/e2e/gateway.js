@@ -227,9 +227,10 @@ function staticHandler(root, opts) {
     if (p.endsWith('/')) p += 'index.html';
     let f = path.join(root, p);
     if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }
-    if (OVERLAY.dir) {   // the published copy's own files first (the photos versions)
-      const o = path.join(OVERLAY.dir, p);
-      if (o.startsWith(OVERLAY.dir) && fs.existsSync(o) && fs.statSync(o).isFile()) f = o;
+    if (OVERLAY.dir) {   // the published copy's own files first (the photos versions; a publish's stamped pages too)
+      const o = path.join(OVERLAY.dir, p), isFile = (x) => x.startsWith(OVERLAY.dir) && fs.existsSync(x) && fs.statSync(x).isFile();
+      if (isFile(o)) f = o;
+      else if (isFile(o + '.html')) f = o + '.html';   // pretty URLs (/pos -> pos.html), as GitHub Pages serves them
       else if (/^\/fotos\//.test(p)) { res.writeHead(404); return res.end('not found'); }
     }
     if (!fs.existsSync(f) && fs.existsSync(f + '.html')) f += '.html';
