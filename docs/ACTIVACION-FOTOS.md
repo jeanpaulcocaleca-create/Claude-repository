@@ -60,17 +60,21 @@ versión 2 quita el peso; la versión 3 saca las fotos públicas de la cuota que
   como máximo y solo **JPEG, PNG y JSON** (el registro del botón). Guarda lo que el depósito tenía antes, para la
   reversión. No toca ninguna foto (el tope solo se mira al subir) ni cambia si el depósito es público.
 
-**Cuánto baja (medido en las pruebas, con los pesos reales del 29 de noviembre):** la primera visita del menú QR en un
-teléfono pide a Supabase **12,1 MB** antes y **0,9 MB** después, con cada miniatura en su tope de 60 KB (el peor caso);
-la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. Las 37 grandes juntas pesarían a lo sumo
-13 MB (hoy 34,2 MB).
+**Cuánto baja (medido en las pruebas, en copia local, con los pesos reales del 29 de noviembre):** la primera visita
+del menú QR pidió a Supabase **11,75 MB** antes y **0,80 MB** después; la portada 11,98 → 0,86 MB; la página de
+habitaciones 14,49 → 1,04 MB (D-073). Cuántas fotos pide una primera visita depende de hasta dónde las cargue el
+navegador. Con **todas** las fotos de la página cargadas, cada una de esas páginas baja de 34,2 MB a **2,27 MB** como
+mucho (37 miniaturas en su tope de 60 KB): es el límite que la prueba exige (R7). Las 37 grandes juntas pesarían a lo
+sumo 13 MB (hoy 34,2 MB).
 
 ### Orden
 
 1. **Respaldo** verde (docs/RESPALDOS.md, «Respaldo inmediato») y, si quiere, `supabase/tools/production-snapshot.sql`
    guardado.
-2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md). Antes de publicar, guarde el sitio de hoy
-   (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida.
+2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md), solo después de su decisión 6 (E-61). Antes de
+   publicar, guarde el sitio de hoy (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida. Etiquete el
+   commit que el asistente le nombre: uno de la rama de integración (`wip/integracion`) trae también la versión 3 (la
+   copia de fotos al publicar) y la versión 0; revise con el asistente la lista de lo que trae la etiqueta.
 3. **Antes del botón: el respaldo en dos partes instalado y en verde** (plan, «En paralelo»: «Debe estar antes del botón
    de la versión 2»). El botón agrega unas 74 fotos (unos 13 MB) y sus líneas de registro al depósito; el respaldo de
    hoy baja cada foto cada noche y se detiene entero si una sola falla. Con el respaldo en dos partes, la base se
@@ -80,11 +84,13 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
    con buena conexión: descarga unos 34 MB una sola vez y sube unos 10 MB. Tarda unos minutos. Al terminar dice «Listo:
    N fotos reducidas, X MB → Y MB». Si dice «No se pudieron reducir: …», presione otra vez. **Cambia la foto de 37
    productos en producción** (su decisión 6).
-5. **Aplicar la 0042** en el SQL Editor (docs/MIGRACIONES.md, pasos 1–5), fuera del horario de atención. Requiere la 0041
-   (versión 0). **Siempre después de los pasos 2 y 4**: con la 0042 aplicada, una página vieja del Gestor ya no podría
-   subir una foto pesada. Si usa el «Ensayo en pruebas» (paso 2 de MIGRACIONES): suba antes a `canopy-respaldos` el
-   `anonimizar.sql` y el `restore-stub.sql` de esta versión (conocen la tabla nueva `canopy.deposito_fotos_antes` y las
-   dos columnas del depósito que la 0042 lee); con los de antes, el ensayo se detiene.
+5. **Aplicar la 0042** en el SQL Editor (docs/MIGRACIONES.md, pasos 1–5), fuera del horario de atención. Requiere la
+   0041 (versión 0): en la misma ventana, antes de la 0042, o en una anterior. La 0043 (la guardia del chat,
+   `docs/ACTIVACION-RESPALDO-Y-CHAT.md`, parte B) va enseguida en la misma ventana (E-64). **Siempre después de los
+   pasos 2 y 4**: con la 0042 aplicada, una página vieja del Gestor ya no podría subir una foto pesada. Si usa el
+   «Ensayo en pruebas» (paso 2 de MIGRACIONES): suba antes a `canopy-respaldos` el `anonimizar.sql` y el
+   `restore-stub.sql` de esta versión (conocen la tabla nueva `canopy.deposito_fotos_antes` y las dos columnas del
+   depósito que la 0042 lee); con los de antes, el ensayo se detiene.
 
 ### Comprobaciones
 
@@ -121,7 +127,9 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
 - **Paso 4 (el botón):** «Deshacer la reducción» en la misma tarjeta (dueño con código). Devuelve los originales donde el
   producto todavía muestra la foto reducida; lo demás queda como está. Nada se borra.
 - **Paso 5 (la 0042):** `supabase/tools/reversion-0042.sql` en el SQL Editor: devuelve exactamente el tope y los tipos que
-  el depósito tenía antes. No hace falta volver a publicar nada.
+  el depósito tenía antes. No hace falta volver a publicar nada. Si la 0043 ya está aplicada, la reversión se niega sin
+  cambiar nada: primero `reversion-0043.sql`, que quita la guardia del chat (condición 2 para volver al plan gratuito:
+  pregunte antes).
 
 ---
 

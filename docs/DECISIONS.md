@@ -4304,7 +4304,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - **The switch:** off. Only the owner with the phone code or the accountant changes it. It records the accountant's
     name, the approval date (not in the future, not before the window's first day), where the approval is written, and
     the window: past days only, at most 28 of them, starting no more than 92 days ago. Every change is logged. The
-    café tablet never reads an e-mail.
+    café tablet never reads an e-mail. *Noted by the review of the filing (D-075): SQL 540 checks the 28-day limit
+    (`range_too_long`) but not the 92-day one (`range_too_old`), which has no test yet. For 24 November the switch can
+    be turned on until 24 February 2027.*
   - **`paper_notes`:** keyed by the normalised number, immutable.
   - **`papel_registrar`:**
     - Checks the manager PIN through `_verify_pin` (failed tries count; the lock is respected).
@@ -4553,172 +4555,165 @@ Major technical decisions, newest last. Each one says what was decided, why, and
 
 ## D-074 · 2026-12-08/09 · The nightly backup in two independent parts, and a guard on the home page's question log (migration 0043; nothing installed, applied or published)
 
-Built, reviewed and fixed locally under the owner's authorisation of 2026-12-08. Nothing installed, applied or published.
-
-**Why.** This is D-071, link 6.
-- The nightly job downloaded every photo through the API, which answered 402 during the outage. One refused photo stopped
-  the run before anything was encrypted, so no night of the outage kept a database copy.
-- The earlier review found two more defects:
-  - A query that failed after the first connection ended the run with exit 1, with no «ERROR en el paso» line and no
-    failed row. Reproduced: `set -e` without errtrace never runs the ERR trap inside the `sql` function.
-  - The photos were checked by size only.
-- The home page logs chat questions anonymously with the public key, and 0028's guard counts per visit only.
-- The owner authorised building, testing and documenting both on 2026-12-08: not installing, not applying anywhere but a
-  local test database, not publishing.
-
-**The backup.** One script, `ops/backup/backup.sh`, in three parts; the private-repository copy is identical.
-
-- **`BACKUP_PART=base`** (the default):
-  - Steps: count, dump, count again, restore test (rows, content, rights), encrypt, upload, record. It never asks
-    Storage.
-  - Every failure is loud. `set -E` makes the ERR trap fire inside functions; a `$( )` subshell exits quietly so the
-    main shell reports once. The step line goes to a saved descriptor. The account check's query is no longer folded
-    into a warning.
-  - A good row is written only once the encrypted file is stored (`BACKUP_ANOTAR_DESPUES`, then `BACKUP_PART=anotar`
-    with the upload step's outcome). A copy GitHub did not keep becomes a failed row and a red run. A refused record is
-    a red run with the ERROR line, never a green run without a row.
-  - A photo state more than 36 hours older than the run, or dated after it, is written as `fotos: sin dato (…)`, never
-    as current.
-- **`BACKUP_PART=fotos`**:
-  - It reads names, sizes and ETags from `storage.objects`; reading the list downloads nothing.
-  - It downloads only what the previous copy lacks: a new name, another size or ETag, or a copy `FOTOS_RENOVAR_DIAS`
-    days old (default 7, allowed 0–13).
-  - Each file must answer 200 with Storage's size and matching ETag. When the recorded ETag is a plain md5, the content
-    must have that md5 even when the response header agrees.
-  - It stops after three consecutive refusals, and stops downloading after `FOTOS_SEGUNDOS_MAX` (default 1200 s); the
-    rest are «no se intentó: tiempo agotado».
-  - It packs the new files with a manifest of the whole copy into `canopy-fotos-AAAAMMDD-HHMMSSZ.tar.age`, named to the
-    second because the copy is a chain. The manifest says which file holds each photo, its size, ETag and sha256.
-  - The expense receipts (E-17) are listed under `privados` with their sha256. A bucket not copied on a night keeps the
-    previous entries.
-  - The night the photo count drops by 3 or more and by a fifth or more (or to none) is never «completas». The gone
-    photos count as missing, each with its previous copy, so that night's copy restores them; the next night the copy
-    follows Storage.
-  - It reports «fotos: completas (M de M; …)», «incompletas (N de M; faltan K: motivo)» or «omitidas (motivo)», and is
-    red unless complete. It writes nothing in the database.
-- **Workflows:**
-  - `respaldo.yml` reads the last photo state from the Actions cache and records through the anotar step, which also
-    reads it for a failed row.
-  - The new `respaldo-fotos.yml` runs at 01:47 in its own concurrency group. It saves its state only after its artifact
-    is stored.
-- **Restore and sync:**
-  - `ops/backup/restore-fotos.sh` rebuilds photos and receipts from the chain and checks every sha256. It takes a missing
-    photo's previous version and falls back to older files.
-  - `--hasta AAAA-MM-DD` and `--archivo` restore an earlier night.
-  - A damaged newest file is named as damaged (not as a wrong key) and the previous copy is used and said; a key that
-    opens nothing is named.
-  - The computer sync scripts (`.sh` and `.ps1`) date and count database copies only and list photo files apart. The
-    `.ps1` now also searches the inbox's year/month subfolders.
-- **What it does not change (added when filing, 2026-12-09, from D-075):** the receipts in the private bucket are still
-  downloaded whole by the photo part's `rclone copy` every night once E-17's keys exist, and nothing reduces a
-  receipt photo on upload. That is egress counted against the plan; the worksheet of `docs/VOLVER-AL-PLAN-GRATUITO.md`
-  measures it (E-65), and a change is only built if that row fails.
-
-**The record, no migration.**
-- The photo part writes no rows. Every reader treats `status = 'ok'` as a database backup: `backup_status` (the Home
-  card), `release-check.sql`, `production-snapshot.sql` and `recuperacion-interrupcion.sql`.
-- So there is one row per database run, and `detail` carries fixed lines:
-  - line 1: `base: verificada (…)`, `base: copiada sin prueba de restauración` or `base: falló en: <paso>`;
-  - then a `fotos: …` line with the photo copy's start time;
-  - then an optional `facturas: …` line.
-- `backup.sh` passes on only a photo line of that exact form, and «completas» only with N = M. Anything else, or a state
-  older than 36 h, becomes «fotos: sin dato (…)».
-- A failed anotar row written before the base result is read carries the photo line, no file name and the anotar step's
-  time.
-- The grammar and the reading rules for the version-4 card are in `docs/RESPALDOS.md`, «Cómo queda anotado»:
-  - «base ok, fotos incompletas» = `ok` with `fotos: incompletas|omitidas`;
-  - «base fallida» = `failed`;
-  - a photo line older than 36 h when read is stale.
-
-**Migration 0043** (`0043_chat_preguntas_guardia.sql`; additive; requires 0042; `lock_timeout` 8 s):
-- A second BEFORE INSERT trigger on `public.chat_questions`, `chat_questions_guard_total`, named to fire after 0028's.
-- A message is at most 300 letters and `matched` at most 64; `asked_at` is set to `now()`.
-- At most 20 questions kept a minute and 200 an hour across all visits, with the windows ending at the present moment.
-  At most 20 000 in total. One at a time (`pg_try_advisory_xact_lock`).
-- Over a cap the row is skipped silently and the API still answers 201.
-- Plus an index on `asked_at`.
-- The public documents state limits only.
-- Reversal: `supabase/tools/reversion-0043.sql`. `release-check.sql` expects 0–43. `production-snapshot.sql` knows the
-  function (hash 79327dbf8835) and the trigger.
-- **Order (added when filing, from D-075):** 0043 needs 0042, and 0042 is applied only after version 2 is published and
-  its button pressed. The critique asks that the guard go in the first batch the owner applies. So the first window
-  applies 0041, 0042 and 0043 together, with version 2 published and its button pressed first; or the owner asks for
-  the guard to be renumbered so that it needs only 0041 (a code change, not made). E-64.
-
-**Review (2026-12-09).** Two adversarial reviews found no blocker; 2 major and 13 minor findings.
-- Fixed:
-  - receipts not restorable;
-  - no history (deletion and emptied bucket now never green; earlier-night restore);
-  - md5 skipped under a matching header;
-  - no test for a refused record;
-  - a damaged newest file blocking the restore;
-  - the computer status counting photo files;
-  - no download deadline;
-  - rows dated in the future filling the chat caps;
-  - an old photo state passed on as current;
-  - the failed anotar row without its photo line;
-  - spec number 445 (now 446);
-  - 0043's lock_timeout and its MIGRACIONES row.
-- Left for integration: the branch cannot build alone (0043 needs 0042), and tests 500 and 520 need version 0's
-  snapshot entries. Both were settled by the integration below.
-- Left to the owner: pruning old photo files on the computer.
-
-**Integration (`wip/integracion`, 2026-12-09, commits `99a787b` and `25bc645`).** 0043 follows 0042 (D-073). 560 and 565
-revert 0043 first, because a reversal refuses while a later migration is applied. 545 reverts 0043 and 0042 before 0041.
-Every chained reversal test reverts 0043, 0042, 0041 and on down. `production-snapshot.sql`, regenerated with
-`tests/tools/snapshot-known.sh`, matched the auto-merged file byte for byte. The «D-0XX» placeholders in the docs
-(`MIGRACIONES.md`, `RESPALDOS.md`, `ACTIVACION-RESPALDO-Y-CHAT.md`) now say D-074; the header of
-`0043_chat_preguntas_guardia.sql` and of `tests/backup/test-backup-pipeline.sh` said «D-0XX» (outside this filing's
-docs-only scope; a comment only) until the next commit, which replaces them with D-074.
-
-**Verified locally.**
-- The backup pipeline test, now with sections 5a–5p. It covers:
-  - every photo refused with 402 while the database copy is made, verified, encrypted and recorded;
-  - a missing photo, changed bytes (also under the recorded ETag), a longer body, a row without size;
-  - a stale copy under 402, forged, timeless, stale and future state lines;
-  - an empty bucket, a refused database in both parts, queries failing before and after the dump, an unreadable photo
-    list;
-  - incremental skips, the deferred and refused record, receipts, the download time limit;
-  - most photos gone and an emptied bucket;
-  - chain restore with a missing file, a damaged newest file, a wrong key, --archivo and --hasta;
-  - the computer status.
-- Twelve deliberate breaks of `backup.sh` or `restore-fotos.sh` across the two rounds were each caught.
-- SQL 570 (32 checks) and 575 (19).
-- Browser spec 446 (3 tests).
-- The migration rehearsal 0000–0043 as the non-superuser editor; lint; the no-touch check; the full suite on `25bc645`
-  (D-072).
-
-**CI fix (2026-12-09, after GitHub's run of `25bc645`; PR #8).** On GitHub's runner (Playwright 1.56.1, Chromium 141
-headless shell) spec 446 failed C1 to C3.
-- **What was seen.** A 'failed' request to the questions address came after every 201 the gateway gave, but never after
-  an answer the test itself fulfilled. C1 counted 50 outcomes for 25 questions.
-- **What it is not.** Here (Chromium 153 and 158, full and headless shell) every request, response and failure was
-  logged: the page sends one POST per question, and nothing else is reported for the address. So the page does not
-  post twice, and `index.html` is unchanged.
-- **The cause is unknown.** The first filing called the CORS preflight the likely cause. The review of the fix showed the
-  CI log contradicts it: in C3 (400, 201, failed, 400, 402, failed, 201, failed) the extra 'failed' followed only the
-  stand-in's 201s to the page's posts, never the stand-in's 400 to the test's own post, which needs the same
-  preflight, nor an answer the test fulfilled. Chromium 141 cannot be run here, so it is not observed either way.
-- **The fix, in the test.** The listeners count POSTs only, one outcome each. A POST that got no answer is still
-  'failed', and a page that posted twice still fails (checked with a page changed to do so). Every other event for the
-  address is kept with its method, resource type, failure text and the answer its request had already had. It is shown
-  in the messages, and printed in the log when a run passes with any, so the next run on GitHub says what it is.
-
-**Not verified.**
-- Nothing ran on GitHub.
-- What the extra 'failed' event on GitHub's runner is (spec 446; its next run prints what it sees).
-- Supabase's real eTag semantics: a mismatch can only give a false «incompletas».
-- The private repository, never opened.
-- Windows (the `.ps1` was not run).
-- Production's question count.
-
-**Dependencies.** E-55 is rewritten. E-64 covers applying 0043 and the first batch's order.
-
-**Not done, on purpose.**
-- No publish, no tag, no workflow run.
-- Nothing applied outside local test databases.
-- The private repository not opened; no secret asked for or seen.
-- The Home card itself is not changed (that is version 4).
+- **Status:** built, reviewed and fixed locally under the owner's authorisation of 2026-12-08. Nothing installed,
+  applied or published.
+- **Why:** this is D-071, link 6.
+  - The nightly job downloaded every photo through the API, which answered 402 during the outage. One refused photo
+    stopped the run before anything was encrypted, so no night of the outage kept a database copy.
+  - The earlier review found two more defects:
+    - A query that failed after the first connection ended the run with exit 1, with no «ERROR en el paso» line and no
+      failed row. Reproduced: `set -e` without errtrace never runs the ERR trap inside the `sql` function.
+    - The photos were checked by size only.
+  - The home page logs chat questions with the public key; 0043 adds a limit for the whole log. *(Reworded after the
+    review of the filing, D-075.)*
+  - The owner authorised building, testing and documenting both on 2026-12-08: not installing, not applying anywhere but
+    a local test database, not publishing.
+- **The backup:** one script, `ops/backup/backup.sh`, in three parts; the private-repository copy is identical.
+  - **`BACKUP_PART=base`** (the default):
+    - Steps: count, dump, count again, restore test (rows, content, rights), encrypt, upload, record. It never asks
+      Storage.
+    - Every failure is loud. `set -E` makes the ERR trap fire inside functions; a `$( )` subshell exits quietly so the
+      main shell reports once. The step line goes to a saved descriptor. The account check's query is no longer folded
+      into a warning.
+    - A good row is written only once the encrypted file is stored (`BACKUP_ANOTAR_DESPUES`, then `BACKUP_PART=anotar`
+      with the upload step's outcome). A copy GitHub did not keep becomes a failed row and a red run. A refused record
+      is a red run with the ERROR line, never a green run without a row.
+    - A photo state more than 36 hours older than the run, or dated after it, is written as `fotos: sin dato (…)`, never
+      as current.
+  - **`BACKUP_PART=fotos`**:
+    - It reads names, sizes and ETags from `storage.objects`; reading the list downloads nothing.
+    - It downloads only what the previous copy lacks: a new name, another size or ETag, or a copy `FOTOS_RENOVAR_DIAS`
+      days old (default 7, allowed 0–13).
+    - Each file must answer 200 with Storage's size and matching ETag. When the recorded ETag is a plain md5, the
+      content must have that md5 even when the response header agrees.
+    - It stops after three consecutive refusals, and stops downloading after `FOTOS_SEGUNDOS_MAX` (default 1200 s); the
+      rest are «no se intentó: tiempo agotado».
+    - It packs the new files with a manifest of the whole copy into `canopy-fotos-AAAAMMDD-HHMMSSZ.tar.age`, named to
+      the second because the copy is a chain. The manifest says which file holds each photo, its size, ETag and sha256.
+    - The expense receipts (E-17) are listed under `privados` with their sha256. A bucket not copied on a night keeps
+      the previous entries.
+    - The night the photo count drops by 3 or more and by a fifth or more (or to none) is never «completas». The gone
+      photos count as missing, each with its previous copy, so that night's copy restores them; the next night the copy
+      follows Storage.
+    - It reports «fotos: completas (M de M; …)», «incompletas (N de M; faltan K: motivo)» or «omitidas (motivo)», and is
+      red unless complete. It writes nothing in the database.
+  - **Workflows:**
+    - `respaldo.yml` reads the last photo state from the Actions cache and records through the anotar step, which also
+      reads it for a failed row.
+    - The new `respaldo-fotos.yml` runs at 01:47 in its own concurrency group. It saves its state only after its
+      artifact is stored.
+  - **Restore and sync:**
+    - `ops/backup/restore-fotos.sh` rebuilds photos and receipts from the chain and checks every sha256. It takes a
+      missing photo's previous version and falls back to older files.
+    - `--hasta AAAA-MM-DD` and `--archivo` restore an earlier night.
+    - A damaged newest file is named as damaged (not as a wrong key) and the previous copy is used and said; a key that
+      opens nothing is named.
+    - The computer sync scripts (`.sh` and `.ps1`) date and count database copies only and list photo files apart. The
+      `.ps1` now also searches the inbox's year/month subfolders.
+  - **What it does not change (added when filing, 2026-12-09, from D-075):** the receipts in the private bucket are
+    still downloaded whole by the photo part's `rclone copy` every night once E-17's keys exist, and nothing reduces a
+    receipt photo on upload. That is egress counted against the plan; the worksheet of `docs/VOLVER-AL-PLAN-GRATUITO.md`
+    measures it (E-65), and a change is only built if that row fails.
+- **The record, no migration:**
+  - The photo part writes no rows. Every reader treats `status = 'ok'` as a database backup: `backup_status` (the Home
+    card), `release-check.sql`, `production-snapshot.sql` and `recuperacion-interrupcion.sql`.
+  - So there is one row per database run, and `detail` carries fixed lines:
+    - line 1: `base: verificada (…)`, `base: copiada sin prueba de restauración` or `base: falló en: <paso>`;
+    - then a `fotos: …` line with the photo copy's start time;
+    - then an optional `facturas: …` line.
+  - `backup.sh` passes on only a photo line of that exact form, and «completas» only with N = M. Anything else, or a
+    state older than 36 h, becomes «fotos: sin dato (…)».
+  - A failed anotar row written before the base result is read carries the photo line, no file name and the anotar
+    step's time.
+  - The grammar and the reading rules for the version-4 card are in `docs/RESPALDOS.md`, «Cómo queda anotado»:
+    - «base ok, fotos incompletas» = `ok` with `fotos: incompletas|omitidas`;
+    - «base fallida» = `failed`;
+    - a photo line older than 36 h when read is stale.
+- **Migration 0043 (`0043_chat_preguntas_guardia.sql`; additive; requires 0042; `lock_timeout` 8 s):**
+  - A second BEFORE INSERT trigger on `public.chat_questions`, `chat_questions_guard_total`, named to fire after 0028's.
+  - A message is at most 300 letters and `matched` at most 64; `asked_at` is set to `now()`.
+  - At most 20 questions kept a minute and 200 an hour across all visits, with the windows ending at the present moment.
+    At most 20 000 in total. One at a time (`pg_try_advisory_xact_lock`).
+  - Over a cap the row is skipped silently and the API still answers 201.
+  - Plus an index on `asked_at`.
+  - The public documents state limits only.
+  - Reversal: `supabase/tools/reversion-0043.sql`. `release-check.sql` expects 0–43. `production-snapshot.sql` knows the
+    function (hash 79327dbf8835) and the trigger.
+  - **Order (added when filing, from D-075):** 0043 needs 0042, and 0042 is applied only after version 2 is published
+    and its button pressed. The critique asks that the guard go in the first batch the owner applies. So the first
+    window applies 0041, 0042 and 0043 together, with version 2 published and its button pressed first; or the owner
+    asks for the guard to be renumbered so that it needs only 0041 (a code change, not made). E-64. *Corrected by the
+    review of the filing (D-075): the button also waits for the two-part backup to be green, so the first window comes
+    after it; a renumbered guard would go before 0041 and need only 0040; and if version 0 cannot wait for November's
+    IVA return, 0041 goes alone and 0042 with 0043 in a later window (E-64 (a), (b), (c)).*
+- **Review (2026-12-09):** two adversarial reviews found no blocker; 2 major and 13 minor findings.
+  - Fixed:
+    - receipts not restorable;
+    - no history (deletion and emptied bucket now never green; earlier-night restore);
+    - md5 skipped under a matching header;
+    - no test for a refused record;
+    - a damaged newest file blocking the restore;
+    - the computer status counting photo files;
+    - no download deadline;
+    - rows dated in the future filling the chat caps;
+    - an old photo state passed on as current;
+    - the failed anotar row without its photo line;
+    - spec number 445 (now 446);
+    - 0043's lock_timeout and its MIGRACIONES row.
+  - Left for integration: the branch cannot build alone (0043 needs 0042), and tests 500 and 520 need version 0's
+    snapshot entries. Both were settled by the integration below.
+  - Left to the owner: pruning old photo files on the computer.
+- **Integration (`wip/integracion`, 2026-12-09, commits `99a787b` and `25bc645`):** 0043 follows 0042 (D-073). 560 and
+  565 revert 0043 first, because a reversal refuses while a later migration is applied. 545 reverts 0043 and 0042 before
+  0041. Every chained reversal test reverts 0043, 0042, 0041 and on down. `production-snapshot.sql`, regenerated with
+  `tests/tools/snapshot-known.sh`, matched the auto-merged file byte for byte. The «D-0XX» placeholders in the docs
+  (`MIGRACIONES.md`, `RESPALDOS.md`, `ACTIVACION-RESPALDO-Y-CHAT.md`) now say D-074; the header of
+  `0043_chat_preguntas_guardia.sql` and of `tests/backup/test-backup-pipeline.sh` said «D-0XX» (outside this filing's
+  docs-only scope; a comment only) until the next commit, which replaces them with D-074.
+- **Verified locally:**
+  - The backup pipeline test, now with sections 5a–5p. It covers:
+    - every photo refused with 402 while the database copy is made, verified, encrypted and recorded;
+    - a missing photo, changed bytes (also under the recorded ETag), a longer body, a row without size;
+    - a stale copy under 402, forged, timeless, stale and future state lines;
+    - an empty bucket, a refused database in both parts, queries failing before and after the dump, an unreadable photo
+      list;
+    - incremental skips, the deferred and refused record, receipts, the download time limit;
+    - most photos gone and an emptied bucket;
+    - chain restore with a missing file, a damaged newest file, a wrong key, --archivo and --hasta;
+    - the computer status.
+  - Twelve deliberate breaks of `backup.sh` or `restore-fotos.sh` across the two rounds were each caught.
+  - SQL 570 (32 checks) and 575 (19).
+  - Browser spec 446 (3 tests).
+  - The migration rehearsal 0000–0043 as the non-superuser editor; lint; the no-touch check; the full suite on `25bc645`
+    (D-072).
+- **CI fix (2026-12-09, after GitHub's run of `25bc645`; PR #8):** on GitHub's runner (Playwright 1.56.1, Chromium 141
+  headless shell) spec 446 failed C1 to C3.
+  - **What was seen:** a 'failed' request to the questions address came after every 201 the gateway gave, but never
+    after an answer the test itself fulfilled. C1 counted 50 outcomes for 25 questions.
+  - **What it is not:** here (Chromium 153 and 158, full and headless shell) every request, response and failure was
+    logged: the page sends one POST per question, and nothing else is reported for the address. So the page does not
+    post twice, and `index.html` is unchanged.
+  - **The cause is unknown:** the first filing called the CORS preflight the likely cause. The review of the fix showed
+    the CI log contradicts it: in C3 (400, 201, failed, 400, 402, failed, 201, failed) the extra 'failed' followed only
+    the stand-in's 201s to the page's posts, never the stand-in's 400 to the test's own post, which needs the same
+    preflight, nor an answer the test fulfilled. Chromium 141 cannot be run here, so it is not observed either way.
+  - **The fix, in the test:** the listeners count POSTs only, one outcome each. A POST that got no answer is still
+    'failed', and a page that posted twice still fails (checked with a page changed to do so). Every other event for the
+    address is kept with its method, resource type, failure text and the answer its request had already had. It is shown
+    in the messages, and printed in the log when a run passes with any, so the next run on GitHub says what it is.
+- **Not verified:**
+  - Nothing ran on GitHub.
+  - What the extra 'failed' event on GitHub's runner is (spec 446; its next run prints what it sees).
+  - Supabase's real eTag semantics: a mismatch can only give a false «incompletas».
+  - The private repository, never opened.
+  - Windows (the `.ps1` was not run).
+  - Production's question count.
+- **Dependencies:** E-55 is rewritten. E-64 covers applying 0043 and the first batch's order.
+- **Not done, on purpose:**
+  - No publish, no tag, no workflow run.
+  - Nothing applied outside local test databases.
+  - The private repository not opened; no secret asked for or seen.
+  - The Home card itself is not changed (that is version 4).
 
 ## D-075 · 2026-12-08/09 · An independent critique of the outage plan; the return to Free by a measured rule, not «3 to 4 cycles»; two breaches of this repository's rules recorded
 
@@ -4789,19 +4784,29 @@ headless shell) spec 446 failed C1 to C3.
   built.** The plan's §3.4 named, in that commit, further ways for an outsider to exhaust the organisation with the
   public key, one of which can stop the database until a paid upgrade. D-071 says the figures were kept out of the
   public repository; the routes themselves were not. On Pro with the Spend Cap on the exposure exists today.
-  - Mitigation: the question-log guard is built (0043, D-074) and belongs to the first batch the owner applies (E-64);
-    the plan's text is trimmed to say only that such routes exist.
-  - No detail of the routes is repeated anywhere: not here, not in the plan, not in the companion. The history is not
-    rewritten (no push from this work).
-- **Order, recorded (the critique's §5):** (1) version 0 with the accountant, bounded by November's IVA return (A-20);
-  (2) the question-log guard and version 1 (P1, P2); (3) the two-part backup, before version 2's button and before the
-  window; (4) the outage watch, with Google's consumer quotas respected (at most hourly while down); (5) version 2,
-  then the 14-day window; (6) versions 3 and 5 and a backup redesign only if their rows fail; version 4 shortens the
-  look interval; versions 6 and 7 are independent of Free.
-  - The numbering does not yet allow (2) alone: 0043 requires 0042, which is applied after version 2 is published and
-    its button pressed. So either the first window applies 0041, 0042 and 0043 together, with version 2 published and
-    its button pressed first, or the owner asks for the guard to be renumbered to need only 0041 (a code change, not
-    made here). E-64.
+  - The rule (named after the review of the filing): CLAUDE.md, «nothing else secret belongs in this public repo». The
+    routes are not credentials, but they were secret in that sense until their guard is applied, and D-071 had said
+    the details stayed out of the public repository; recorded as a breach.
+  - Mitigation: the question-log guard is built (0043, D-074) and belongs to the first batch the owner applies, or to
+    the second if version 0 cannot wait (E-64); the plan's text is trimmed to say only that such routes exist.
+  - The plan, the companion and the owner's guides say only that such routes exist and that 0043 closes one. How 0028's
+    own guard counts, already public (2b3cc3e and 0028's own entry), is not repeated in new text. The history is not
+    rewritten (no push from this work). *Corrected after the review of the filing: as first filed, this line said no
+    detail was repeated anywhere, while D-074, the backup-and-chat guide and the companion (with a cost figure for
+    outside abuse) still did; those sentences are trimmed.*
+- **Order, recorded (the critique's §5; corrected after the review of the filing):** (1) version 0 with the
+  accountant, bounded by November's IVA return (A-20); applying 0041 does not need the accountant, because its switch
+  stays off until A-19; (2) version 1 (P1); (3) the two-part backup (P3), before version 2's button and before the
+  window; (4) the outage watch (P4), with Google's consumer quotas respected (at most hourly while down); (5) version 2
+  published and its button pressed, then the first window 0041, 0042 and 0043 (P2), then the 14-day window; (6)
+  versions 3 and 5 and a backup redesign only if their rows fail; version 4 shortens the look interval; versions 6 and
+  7 are independent of Free.
+  - The numbering puts the guard after 0042, and 0042 after version 2's button, which waits for the two-part backup
+    (E-61 (4)). The guard goes earlier only if it is renumbered to go before 0041: it then needs only 0040, and E-60
+    still comes first if 0039 and 0040 are missing (E-64 (b), a code change not made here). If version 0 cannot wait
+    for the IVA return, 0041 goes alone and the guard goes in the second batch with 0042 (E-64 (c)).
+  - *As first filed, this order put the guard (2) before the two-part backup (3), which the numbering does not allow,
+    and described the renumbering two ways («needs only 0041» here and in D-074, «goes first» in the guides).*
 - **Findings and what was done with them** (the review: 7 high, 11 medium, 9 low):
   - H1 rule is a schedule: fixed (plan «Respuesta corta», §5, §6, §7; D-071 note; E-56; CHECKLIST; the companion).
   - H2 incompatible cycle dates, plan-change behaviour ignored: fixed (plan calendar removed; plan-change charges and
@@ -4843,9 +4848,72 @@ headless shell) spec 446 failed C1 to C3.
   downgrade is stated as documented for a transfer only; `production-snapshot.sql`'s «size» is the café's database
   only, while S2 sums every database as Supabase does; «a lo sumo un 13 %» became «cerca de un 13 %»; the cost line
   adds tax; the review is cited as this entry, not as a local file. The four read-only queries S1–S4 were run again
-  on a local test database at migration 43 (they parse and run; no rows).
+  on a local test database at migration 43 (they parse and run; S2 returns the local database's size, the others no
+  rows; first filed as «no rows» for all four).
+- **Review of the filed documents (2026-12-09, two independent reviewers, at `dc79082`; nothing in production
+  contacted):** no blocker; 20 majors and 18 minors, two of them found by both (E-49's year, the GitHub storage
+  consequence). One reviewer re-ran the SQL tests on a local database at 0043: the counts match the documents. Each
+  finding was checked against the code and the documents before the change; all hold but one detail (below). Fixed,
+  documents only:
+  - *The order of the first batch.* The backup-and-chat guide called its two parts independent, though the guard
+    waits for 0042, version 2's button and, before the button, the two-part backup in green (E-61 (4)). The order
+    above put the guard before that backup. Option (b) read «needs only 0041» in this log and «goes first» elsewhere.
+    Option (a) did not fit version 0's deadline, November's IVA return (A-20). Now one wording everywhere: E-64 (a)
+    after the backup and version 2's button, with 0041 not waiting for the accountant (its switch stays off); (b)
+    renumbered to go before 0041, needing only 0040; (c) 0041 alone now and the guard in the second batch with 0042.
+    Changed in E-59, E-61, E-64, the plan («Cuánto cuesta», «Guardia del chat», §3.4, decision 5), both owner's guides,
+    MIGRACIONES (0042: its reversal refuses while 0043 is applied), ACTIVACION-FOTOS (0043 right after 0042, and the
+    same refusal in its rollback), VENTAS-PAPEL-FECHA-REAL, the recovery guide's order, the CHECKLIST, D-074 (italic
+    note) and the order above.
+  - *A date and a cost written against this entry.* The plan's «finales de enero: dos o tres pagos» and the same in
+    the companion are replaced by the earliest window (21 December to 3 January), the earliest safe day (4 January)
+    and Billing for the renewal and the number of fees. The companion's §6.1 no longer forbids measuring until all four
+    preconditions hold: what moves consumption must be in use first; the 14 green nights, the restore test, the copy
+    outside GitHub and the watch's drill may be completed during the window; all four hold before the downgrade (also
+    plan §1 and §5, E-65).
+  - *Dates and backups.* E-49 said 2026-01-08 for 2027-01-08. The recovery guide, the plan §4.1 and E-48 said the copy
+    from before the outage was gone: only the 24 November copy certainly is, and a green run of 26–29 November may be
+    the last one before the restriction (expiring 10–13 December). The GitHub storage note now says what happens once
+    the free 500 MB are used: no new run file is kept, and the old workflow turns red at «Guardar la copia cifrada…»
+    while the Home card says current, because its script records the row before that step (checked in the copy of
+    October). The owner checks each morning that last night's run lists `respaldo-cifrado` (RESPALDOS «Costos», plan
+    §3.8 and §4.1, E-48).
+  - *Thresholds.* Version 0's switch: MIGRACIONES and PRUEBAS said «28 días anteriores a hoy». The code limits the
+    window to 28 days and its first day to 92 days ago (for 24 November, until 24 February 2027): now in both and in
+    the paper-sales guide §1; the 92-day limit has no test (italic note in D-072). The companion's weekly look after
+    the downgrade used 38, the threshold for two looks a week: now weekly while ≥ 45, twice a week between 38 and 45.
+  - *The owner's guides.* The paper-sales guide said the system enforces the accountant's approval; it records the
+    name and date the owner types, which is now said. Rule 7 of the recovery guide no longer holds up every payroll
+    approval, only the period with 24–29 November. Publishing version 0 from `wip/integracion` would also publish
+    versions 2 and 3 before decision 6: the paper-sales guide §6, E-59 (4) and ACTIVACION-FOTOS «Orden» 2 now say to
+    tag only the commit the assistant names (version 0 alone: `wip/v0-ventas-papel`, 64b7a52). The companion's row 7
+    (reducing receipt photos) now needs the accountant's written size (A-18). Plan decision 7 now matches version 3.
+    The recovery guide's sentence on «Editar» moved under §3's heading, names who corrects (a manager or the owner)
+    and says the log keeps the times before and after (`manager_save_shift`).
+  - *H7 again.* D-074 «Why», the backup-and-chat guide B.0 and the companion §3.A still described how the old guard
+    counts or gave a cost figure for outside abuse: trimmed, and the line above says so.
+  - *Smaller:* the companion's L2 no longer attributes to Supabase that its logs carry no bytes; «una lectura el día 7
+    y otra el día 14»; F recalculated when a later month is busier; the example's g ≈ 0.000077; step 2 checks that
+    the second person can change the plan and step 3 counts their own free projects; ACTIVACION-FOTOS's QR-menu
+    figures follow D-073 (first visit 11.75 → 0.80 MB; at most 2.27 MB with every photo loaded); the plan's labels
+    (the grace period, the TV intervals, the 18.5 MB as reported); version 7's 60-day rule for a public repository;
+    the quota table's heading; PRUEBAS's 310 («dos minutos»); E-53's «Used for»; E-58's repeated question; the
+    CHECKLIST's version 0 status (🔒) and version 4 text; the rule the second breach broke; S2's row; D-074's layout
+    (top-level bullets like the other entries, content unchanged but for the two notes).
+  - *Rejected in part:* one reviewer's «hasta entonces, descargue cada noche el archivo de la base». When GitHub keeps
+    no new run file there is nothing to download; the step says to tell the assistant that day instead.
+  - *Not done here (outside `docs/`):* the header of `supabase/tools/reversion-0041.sql` still says that afterwards
+    `migrations_missing` = `[41]` and the series ends at 40 (it is `[41, 42, 43]`, as the paper-sales guide §11 says);
+    a 540 check for `range_too_old`. Both wait for the next code commit.
 - **Verified:** `bash tests/lint.sh` and `bash tests/pantallas/no-tocar.sh` on the filed tree. The review's figures
   are as checked by the reviewer on 2026-12-09.
+  - The suites behind this filing (asked by the review of the filing): `7737f03` and `9a511a7`, documents only, ran
+    lint and the no-touch check; `dc79082` (comments in 0043 and in the backup pipeline test) also ran SQL 570 and 575
+    and the backup pipeline test. `tests/run.sh` as a whole ran on none of them; the last full run is on `25bc645`
+    (D-072).
+  - The corrections after the review of the filing are documents only; lint and the no-touch check ran on them. The
+    full suite was not run for them: `tests/build-db.sh` loads the historical scripts in `supabase/` root, which this
+    work's instructions forbid running.
 - **Not verified:** anything in production or on Billing; the Logs Explorer query L2 (never run); whether the
   provider's documentation still reads the same on the day of the downgrade.
 - **Can no longer be re-checked:** every prototype figure of D-071 and the 29 November production measurements. The
@@ -4854,6 +4922,6 @@ headless shell) spec 446 failed C1 to C3.
 - **Dependencies:** E-56 replaced; E-58 gains two support questions; E-53 says what was authorised; E-10, E-17, E-47
   to E-50, E-54 and E-55 updated; new E-64 (the first batch's order) and E-65 (the Billing reading, the measurement
   window and the worksheet); A-16 (2) replaced by A-19; new A-20 (November's IVA return) and A-21 (IVA on foreign
-  digital services).
+  digital services). After the review of the filing: E-48, E-49, E-53, E-58, E-59, E-61, E-64 and E-65 corrected.
 - **Not done, on purpose:** no request to the production project or the café's site; no sign-in; no secret asked for or
   seen; no publish, tag, push or workflow run; no migration applied; no code changed in this entry (documents only).

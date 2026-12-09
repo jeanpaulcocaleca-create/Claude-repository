@@ -500,7 +500,7 @@ nueva sobre el café vacío (`tests/rehearsal/reset-pages/`).
 No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local y la imitación local de Supabase (`tests/e2e/gateway.js`), nunca sobre producción. Una línea por archivo; entre paréntesis, las comprobaciones de la última corrida (2026-12-09).
 
 - `tests/sql/540_ventas_papel.test.sql` (126): la migración 0041, ventas en papel con su fecha real (D-072). Todo es relativo a hoy: la ventana son los últimos cuatro días del mes anterior (un día con la caja abierta, uno con la caja cerrada y asentada, uno sin caja, uno con una venta de la caja). Comprueba:
-  - El interruptor: sale apagado. Solo lo mueven el dueño con el código o el contador, con el nombre del contador, la fecha de la aprobación (no futura ni anterior al primer día permitido, tampoco 1900) y como mucho 28 días anteriores a hoy; cada cambio queda en la bitácora; la tableta del café lee «contador», sin correo ni dónde consta.
+  - El interruptor: sale apagado. Solo lo mueven el dueño con el código o el contador, con el nombre del contador, la fecha de la aprobación (no futura ni anterior al primer día permitido, tampoco 1900) y como mucho 28 días seguidos, todos antes de hoy (el primero a lo sumo 92 días antes de hoy: ese límite todavía no tiene prueba); cada cambio queda en la bitácora; la tableta del café lee «contador», sin correo ni dónde consta.
   - El PIN del encargado: un PIN equivocado cuenta; con 5, el PIN correcto también espera; alguien del equipo que no es encargado no aprueba.
   - Las negativas, sin escribir nada: hoy, un día futuro, fuera de la ventana, un número sin su día, un número no válido, una hora no válida, dólares, una línea en ₡0, sin productos, un total distinto y un día con la caja abierta.
   - Una nota del día cerrado: su día y hora reales; las marcas `late_sync`, `after_close`, `operator_unverified` y `paper_sale`; sin cocina; sin efectivo recibido; IVA 460 de 4000; su fila con quién cobró, digitó y aprobó; la bitácora.
@@ -680,7 +680,7 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
   cada 201; no se sabe qué es) se guarda con su método, tipo, error y la respuesta que ya había tenido, se muestra en el
   mensaje y se escribe en el registro aunque la prueba pase, sin contarlo.
 
-**Pruebas de reversión anteriores:** con la 0043, la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0043, la 0042 y la 0041. La 310 mueve sus preguntas un minuto atrás antes de la última visita.
+**Pruebas de reversión anteriores:** con la 0043, la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0043, la 0042 y la 0041. La 310 mueve sus preguntas dos minutos atrás antes de la última visita.
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

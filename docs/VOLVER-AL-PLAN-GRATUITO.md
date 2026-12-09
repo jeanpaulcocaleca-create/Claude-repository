@@ -19,13 +19,17 @@ muestran cifras. Nadie necesita su contraseña ni una llave: usted manda captura
 - **La regla:** se puede volver al plan gratuito cuando se cumplen cuatro condiciones de seguridad (sección 3.A) y,
   durante **14 días seguidos** medidos después del último cambio que mueve el consumo, **cada cupo gratuito alcanza
   para 45 días o más** al ritmo del peor día medido (sección 3.B).
-- **Cuándo:** el día siguiente a una medición que pasa ya es seguro. Lo recomendable es bajar **dos noches antes de
-  la renovación** que sigue, porque esos días de Pro ya están pagados y siguen protegiendo.
-- **Con lo que se sabe hoy:** si la versión 1 (la caja sigue vendiendo), la versión 2 (fotos livianas), el tope del
-  chat y el respaldo en dos partes están en uso antes del 20 de diciembre, la medición del 21 de diciembre al 3 de
-  enero (temporada alta: la mejor para medir) podría pasar. Entonces se bajaría a finales de enero. Serían dos o tres
-  pagos de US$25 en total, más impuesto si lo hay, según lo que diga «Billing» (la página de cobros) de los cobros del
-  29 y 30 de noviembre.
+- **Cuándo:** el día siguiente a una medición que pasa, con las cuatro condiciones cumplidas, ya es seguro. Lo
+  recomendable es bajar **dos noches antes de la renovación** que sigue, porque esos días de Pro ya están pagados y
+  siguen protegiendo.
+- **Con lo que se sabe hoy:** si la versión 1 (la caja sigue vendiendo), la versión 2 (fotos livianas, con su botón), el
+  tope del chat (la 0043, que va después de la 0041 y la 0042) y el respaldo en dos partes están en uso antes del 20 de
+  diciembre, la medición del 21 de diciembre al 3 de enero (temporada alta: la mejor para medir) podría pasar. Antes de
+  bajar se cumplen además las otras condiciones: el respaldo 14 noches en verde, una restauración de prueba y una copia
+  fuera de GitHub, el vigía probado y una segunda persona con rol Owner o Administrator (sección 3.A). Si pasa, lo más
+  pronto seguro sería el 4 de enero; lo recomendable, dos noches antes de la renovación siguiente. La fecha de la
+  renovación y cuántos pagos de US$25 van, más impuesto si lo hay, los dice «Billing» (la página de cobros), no este
+  documento.
 - **Pero:** el propio plan estimó los registros («Logs Ingest») en 1,9 a 3,6 GB al mes, y el cupo gratuito es 1 GB.
   Si la medición lo confirma, hace falta la versión 5 (menos consultas) y otros 14 días. La hoja de la sección 5 dice
   qué cupo falla y qué lo corrige. Ninguna fecha se fija sin esas cifras.
@@ -82,12 +86,12 @@ Cada punto lleva la frase original de Supabase (en inglés) y su dirección.
 | 1 | La versión 1 está en uso en **todas** las cajas, y cada caja se abrió al menos una vez con ella | Sin plazo de gracia, el próximo exceso corta de inmediato (punto 2). La caja tiene que seguir vendiendo durante ese corte |
 | 2 | **Toda entrada pública que guarda algo tiene tope**: la guardia del chat (migración 0043) aplicada, y cualquier otra página pública que guarde algo, con su tope | Con el disco de 2 GB lleno, la base se apaga y solo vuelve pagando Pro (punto 6). Es el único daño que no se arregla en minutos |
 | 3 | **Respaldo propio**: la versión en dos partes, en verde 14 noches seguidas, una restauración de prueba hecha y una copia fuera de GitHub | El plan gratuito no trae copias de Supabase. GitHub guarda cada copia 14 días: tras 14 noches en verde, todas las copias guardadas son buenas |
-| 4 | **Aviso y reacción**: el vigía de caída avisa a dos personas (con simulacro), una segunda persona con rol Owner o Administrator en Supabase puede apretar «Upgrade», y la tarjeta está vigente | Supabase solo avisa al correo de facturación y ya no da plazo (puntos 2 y 9). Volver a Pro quita el corte enseguida (punto 3) |
+| 4 | **Aviso y reacción**: el vigía de caída avisa a dos personas (con simulacro), una segunda persona con rol Owner o Administrator en Supabase puede volver a Pro («Upgrade»; sección 7, paso 2), y la tarjeta está vigente | Supabase solo avisa al correo de facturación y ya no da plazo (puntos 2 y 9). Volver a Pro quita el corte enseguida (punto 3) |
 
 No son condiciones, salvo que la hoja lo pida: las versiones 3 (fotos fuera de Supabase), 4 (avisos), 5 (menos
-consultas), 6 (marcas guardadas) y 7 (sitio público aparte). La versión 7 protege contra abusos desde afuera que, en
-el plan gratuito, cuestan 50 veces menos que en Pro. Sin ella, un abuso terminaría en un corte que la caja aguanta y
-que se quita volviendo a Pro. Si usted no acepta ese riesgo, la versión 7 va antes.
+consultas), 6 (marcas guardadas) y 7 (sitio público aparte). La versión 7 protege contra abusos desde afuera. Sin
+ella, un abuso terminaría en un corte que la caja aguanta y que se quita volviendo a Pro. Si usted no acepta ese
+riesgo, la versión 7 va antes.
 
 ### B. Las cifras: 14 días seguidos
 
@@ -96,8 +100,8 @@ una publicación de Caja, Cocina, Reloj, las TV o las fotos; el cambio del respa
 Sin ningún día de corte dentro. Con dos fines de semana.
 
 *Por qué 14:* el café tiene un ritmo semanal; dos semanas muestran cada día de la semana dos veces, y un día raro no
-decide. Supabase aconseja mirar varios días (punto 8). Pro guarda 7 días de registros: dos lecturas semanales cubren
-los 14. Siete días sería el mínimo absoluto.
+decide. Supabase aconseja mirar varios días (punto 8). Pro guarda 7 días de registros: una lectura el día 7 y otra el
+día 14 cubren los 14. Siete días sería el mínimo absoluto.
 
 **Cupos que corren por día** (tráfico sin caché, tráfico con caché, registros):
 
@@ -111,7 +115,9 @@ supuesto (un fin de semana de temporada alta, un grupo grande, un robot que baja
 mira «Usage» dos veces por semana, basta con 38.
 
 *Factor de temporada:* ventas por día del mes más fuerte que el café haya tenido ÷ ventas por día de los 14 días
-medidos. Nunca menos de 1. Si se mide entre el 21 de diciembre y el 3 de enero, da cerca de 1.
+medidos. Nunca menos de 1. Si se mide entre el 21 de diciembre y el 3 de enero, da cerca de 1. El sistema tiene ventas
+desde octubre: si después un mes supera al de la ventana, vuelva a calcular F y los días de cupo con ese mes (sección
+7, paso 12).
 
 **Tamaños** (base de datos y archivos):
 
@@ -176,13 +182,16 @@ Ventana medida: del ____ al ____ (14 días). Último cambio antes de la ventana:
 
 **Ejemplo con cifras inventadas (no son las suyas):** ventana del 21 de diciembre al 3 de enero, F = 1. Renglón 1:
 peor día 0,070 GB → 5 ÷ 0,070 = 71 días: pasa. Renglón 2: 0,030 GB → 167: pasa. Renglón 2b: 0,100 GB → 50: pasa.
-Renglón 3: 0,070 GB → 1 ÷ 0,070 = 14 días: **no pasa**. Renglón 4: 0,012 y 0,013 GB → g = 0,00008 GB por noche;
+Renglón 3: 0,070 GB → 1 ÷ 0,070 = 14 días: **no pasa**. Renglón 4: 0,012 y 0,013 GB → g ≈ 0,000077 GB por noche;
 4b: 5 ÷ (0,070 + 0,028) = 51: pasa. Renglón 5: 90 y 92 MB → 92 + 104 = 196 MB: pasa. En este ejemplo solo fallan
 los registros: hace falta la versión 5 y medir otros 14 días después de publicarla.
 
 ## 6. Cómo decidir
 
-1. ¿Se cumplen las cuatro condiciones de la sección 3.A? Si no, falta esa pieza; no se mide todavía.
+1. Antes de empezar a medir: lo que cambia el consumo ya está en uso (la versión 1 en todas las cajas, la guardia
+   0043, el respaldo en dos partes instalado, la versión 2 con su botón). Las 14 noches en verde, la restauración de
+   prueba, la copia fuera de GitHub y el simulacro del vigía pueden completarse durante la medición. Las cuatro
+   condiciones de la sección 3.A se cumplen todas antes de bajar (sección 7).
 2. ¿La ventana vale? 14 días seguidos, sin publicaciones que cambien el consumo, sin días de corte, con dos fines
    de semana.
 3. Llene la hoja. Si todos los renglones pasan, vaya a la sección 7.
@@ -196,7 +205,7 @@ los registros: hace falta la versión 5 y medir otros 14 días después de publi
 | 3 (registros) | Versión 5. Reducir los registros de la base es otra opción, pero es un cambio en producción que decide usted; Supabase aconseja reducir, no apagar |
 | 5 (base) | No se corrige borrando: los registros del negocio no se borran. Si no pasa, el plan gratuito no alcanza a largo plazo y se decide entre Pro y mudar la base |
 | 6 (disco) | Preguntar a soporte qué ocupa el disco antes de bajar |
-| 7 (archivos) | Reducir las fotos de facturas antes de subirlas (como las del menú) |
+| 7 (archivos) | Reducir las fotos de facturas antes de subirlas, con el tamaño mínimo que su contador acepte por escrito (A-18). Las facturas ya guardadas no se tocan |
 
 ## 7. Cómo bajar, paso a paso
 
@@ -204,10 +213,12 @@ los registros: hace falta la versión 5 y medir otros 14 días después de publi
 
 1. En **Billing**: anote la fecha de renovación («Upcoming Invoice»), los créditos y si aparece «Your grace period is
    over». Si aparece, igual se baja en el mismo lugar: la regla ya cuenta con que no hay plazo de gracia.
-2. Pida a la segunda persona que entre a Supabase y confirme que su rol es Owner o Administrator. Revise que la
-   tarjeta no venza pronto.
+2. Pida a la segunda persona que entre a Supabase y confirme que su rol es Owner o Administrator y que ese rol le deja
+   cambiar el plan (en «Billing» debe ver «Change subscription plan»); si no, hágala Owner. Revise que la tarjeta no
+   venza pronto.
 3. En la organización: cuántos proyectos tiene. Cada Owner o Administrator puede tener solo dos proyectos gratuitos
-   activos, sumando todas sus organizaciones.
+   activos, sumando todas sus organizaciones: cada Owner o Administrator de la organización del café, también la
+   segunda persona, debe tener a lo sumo un proyecto gratuito activo en otras organizaciones.
 4. En el proyecto: el tamaño de cómputo («Compute»). Si es mayor que «Nano», cuente con que el proyecto se reinicie al
    bajar: Supabase lo documenta para el traslado a una organización gratuita (cerca de un minuto); para el cambio de
    plan en el mismo lugar no lo dice. Por eso se baja después de cerrar. Confirme que no hay complementos encendidos
@@ -231,8 +242,9 @@ los registros: hace falta la versión 5 y medir otros 14 días después de publi
 
 11. A la mañana siguiente, antes de abrir: en **Usage**, anote las fechas del ciclo y las cifras. Eso responde lo que
     Supabase no documenta: si el conteo volvió a cero al bajar.
-12. Mire **Usage** los días 3, 7 y 14, y luego una vez por semana. Calcule los días de cupo con lo que va del ciclo.
-    Si bajan de 38, o si aparece cualquier 402: vuelva a Pro («Upgrade»). El crédito paga parte.
+12. Mire **Usage** los días 3, 7 y 14, y luego una vez por semana mientras los días de cupo den 45 o más (calculados
+    con lo que va del ciclo); entre 38 y 45, dos veces por semana. Por debajo de 38, o con cualquier 402: vuelva a Pro
+    («Upgrade»). El crédito paga parte.
 
 ## 8. Trampas
 
@@ -322,7 +334,7 @@ limit 100;
 ```
 
 **L2 · Pedidos por ruta y por origen** (armada con los ejemplos de esa documentación; nadie la ha corrido todavía.
-Si da error, mande el mensaje). Cuenta pedidos, no peso: Supabase dice que estos registros no traen los bytes. La ruta
+Si da error, mande el mensaje). Cuenta pedidos, no peso (el peso por servicio se lee en «Usage»). La ruta
 dice qué parte del café pidió (por ejemplo, la tabla de pedidos para Caja y Cocina, la función de pantallas para las
 TV); «desde» separa el sitio del café de otros sitios o robots.
 

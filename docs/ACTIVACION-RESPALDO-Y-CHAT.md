@@ -2,13 +2,15 @@
 
 **Estado (9 de diciembre de 2026, después de la revisión):** construido y probado en copias locales; **nada
 instalado, aplicado ni publicado**. Son dos piezas del plan del corte de noviembre
-(`docs/INCIDENTE-2026-11-29-PLAN.md`, «En paralelo, sin publicar el sitio»), independientes entre sí: puede hacer una
-sin la otra.
+(`docs/INCIDENTE-2026-11-29-PLAN.md`, «En paralelo, sin publicar el sitio»). La A no depende de nada. La B (la 0043),
+con la numeración de hoy, va después de la 0041 y la 0042: necesita la versión 2 publicada y su botón presionado, y el
+botón necesita antes la parte A instalada y en verde (E-61). Si quiere la guardia antes, pida que lleve otro número
+(E-64, camino b; B.1).
 
 | Pieza | Qué cambia | Dónde lo hace usted | Necesita publicar el sitio |
 |---|---|---|---|
 | **A. Respaldo en dos partes** | La copia de la base ya no depende de las fotos; las fotos van aparte y solo se baja lo nuevo | Su repositorio privado `canopy-respaldos` (4 archivos) | No |
-| **B. Guardia del chat** | El registro de preguntas del chat de la portada tiene topes para todos los visitantes juntos | Supabase → SQL Editor (migración 0043) | No |
+| **B. Guardia del chat** | El registro de preguntas del chat de la portada tiene topes para todos los visitantes juntos | Supabase → SQL Editor (migración 0043) | No para la 0043 misma; sí la versión 2 antes (por la 0042), salvo que la guardia lleve otro número |
 
 Lo hace **solo usted**. El asistente **no abre** `canopy-respaldos` ni entra a Supabase: usted sube los archivos, corre
 los trabajos y copia en el chat las líneas del resumen (no tienen datos privados). Ninguna de las dos piezas pide un
@@ -158,7 +160,7 @@ tarjeta de hoy lee solo su estado. Los archivos `canopy-fotos-…` siguen sirvie
 ### B.0 Por qué y qué hace
 
 La portada anota sin ingreso, con la llave pública (pública por diseño), cada pregunta que un visitante le hace a la
-Guía del Jardín. La guardia de la 0028 cuenta por visita. La 0043 agrega una guardia para **todo** el registro:
+Guía del Jardín. La 0043 agrega una guardia para **todo** el registro:
 
 - cada pregunta, a lo sumo 300 letras (la página manda 300 como máximo); la respuesta que usó la guía, a lo sumo 64.
   Más largo: se rechaza;
@@ -175,9 +177,17 @@ solicitudes llegan.
 ### B.1 Antes
 
 1. **La 0043 va después de la 0042** (los números van en orden de entrega: la 0041 es la versión 0, ventas en papel; la
-   0042 viene con otra versión del plan). La revisión independiente (D-075) pide la guardia en la **primera tanda** de
-   cambios de base que usted aplique. Hay dos caminos (E-64): aplicar la 0041, la 0042 y la 0043 en la misma ventana,
-   con la versión 2 ya publicada y su botón presionado; o pedir que la guardia lleve otro número y vaya primero.
+   0042 es la versión 2, fotos livianas). La 0042 se aplica después de publicar la versión 2 y de presionar su botón, y
+   el botón espera a la parte A en verde. La revisión independiente (D-075) pide la guardia en la **primera tanda** de
+   cambios de base que usted aplique. Pero la versión 0 tiene fecha: la declaración de IVA de noviembre (A-20). Elija
+   uno (E-64):
+   - a) si la versión 0 puede esperar: la 0041, la 0042 y la 0043 en la misma ventana, en ese orden, con la parte A en
+     verde y la versión 2 publicada y su botón presionado antes. Aplicar la 0041 no necesita el visto bueno del
+     contador: su interruptor sigue apagado hasta que él apruebe;
+   - b) pedir que la guardia lleve otro número y vaya antes que la 0041 (entonces solo necesita la 0040; si faltan la
+     0039 y la 0040, van antes: E-60). Es un cambio de programa, no hecho;
+   - c) si la versión 0 no puede esperar: la 0041 sola ahora, y la 0042 y la 0043 juntas en una ventana posterior. Con
+     c) la guardia queda en la segunda tanda: anótelo.
 2. «Respaldo inmediato» en verde (Actions → Respaldo nocturno → Run workflow).
 3. Solo lectura, en el SQL Editor: `select count(*) from public.chat_questions;`. Debe ser menor que 20 000 (si no, no
    se guardaría ninguna pregunta nueva: avíselo antes de aplicar).
@@ -220,7 +230,7 @@ publicar nada.
 
 ## Lo que usted decide
 
-1. Cuándo cambiar los cuatro archivos (A) y cuándo aplicar la 0043 (B).
+1. Cuándo cambiar los cuatro archivos (A) y cuándo aplicar la 0043 (B), con uno de los caminos de B.1.
 2. Cada cuántos días se baja de nuevo cada foto (`FOTOS_RENOVAR_DIAS`, 7 si no dice nada).
 3. Si una copia de fotos incompleta debe escribirle cada noche (hoy: sí, la corrida queda en rojo).
 4. Dónde vive una copia fuera de GitHub (almacenamiento externo E-17/E-12, o su computadora).

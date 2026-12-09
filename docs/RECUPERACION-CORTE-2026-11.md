@@ -18,11 +18,14 @@ Esta guía se escribió el 29 y el 30 de noviembre. Se actualizó el martes 8 y 
 - **6 de diciembre:** último día en que «Horas y equipo» mostraba los días del corte (24–29 nov). Desde el 7 no salen en
   ninguna vista. La versión 0 trae «Otra semana» para que un encargado abra cualquier semana anterior (al publicarla).
   Hasta entonces, no agregue turnos de esos días «a ciegas»: se duplican sin aviso.
-- **8 de diciembre:** GitHub borró la copia del 24 de noviembre (guarda cada copia 14 días). Ahora: descargue el último
-  respaldo en verde, pruebe su llave y guarde una copia fuera de GitHub (6.1). La base de hoy sigue siendo la fuente.
 - **7 de diciembre:** la meta para registrar las notas en papel. No se cumplió (la página no estaba construida). Desde el
   8, una venta en efectivo del 24 ya no guarda el efectivo recibido ni el vuelto; **a una venta en papel no le hace falta**.
   Lo mismo pasa el 13 de diciembre con las ventas del 29.
+- **8 de diciembre:** según lo previsto, GitHub borró la copia del 24 de noviembre (guarda cada copia 14 días; deducido,
+  nadie lo miró). Si aún aparece, descárguela. Si alguna corrida del 26 al 29 de noviembre está en verde, descargue hoy
+  su archivo: si el corte empezó después del 24, es la última copia anterior al corte, y GitHub la borra entre el 10 y
+  el 13 de diciembre. Además: descargue el último respaldo en verde, pruebe su llave y guarde una copia fuera de GitHub
+  (6.1). La base de hoy sigue siendo la fuente.
 - **9 de diciembre:** el informe `recuperacion-interrupcion.sql` mira 14 días hacia atrás: desde hoy ya no ve el 24 de
   noviembre. Antes de pegarlo, cambie en su primera línea ▶ el `14` por `45` (6.2).
 
@@ -30,9 +33,12 @@ Esta guía se escribió el 29 y el 30 de noviembre. Se actualizó el martes 8 y 
 la fecha y si la declaración incluye las notas en papel de las hojas aprobadas (A-20). Si se declara antes de
 registrarlas, que diga si registrarlas después con su fecha real cuadra con lo declarado.
 
-**Reglas del personal (sección 1).** Las reglas 3 y 7 siguen hasta que la versión 0 termine. La regla 8 ya no hace falta
-técnicamente con la versión 0 (usa la receta y el costo de la hora de cada venta, y compensa un conteo posterior): usted
-decide si la levanta. Las reglas 1, 2, 4, 5 y 6 las levanta usted cuando quiera.
+**Reglas del personal (sección 1).** La regla 3 sigue hasta que la versión 0 termine. De la regla 7 siguen: nadie toca
+«Eliminar» en un turno, nadie usa «Asentar» y nadie cierra noviembre. Las horas de planilla se aprueban como siempre,
+salvo el periodo que incluye del 24 al 29 de noviembre: ese espera a que un encargado corrija esos turnos con «Otra
+semana» (paso 7 de «El orden desde hoy»; sección 3). La regla 8 ya no hace falta técnicamente con la versión 0 (usa la
+receta y el costo de la hora de cada venta, y compensa un conteo posterior): usted decide si la levanta. Las reglas 1,
+2, 4, 5 y 6 las levanta usted cuando quiera.
 
 **Qué revisar primero (solo lectura)**
 1. `supabase/tools/recuperacion-interrupcion.sql` (6.2), con el `45` en su primera línea ▶, una vez, y guarde la celda.
@@ -66,6 +72,8 @@ la «Anular» de Caja no sirve en esos días (la página trae la suya).
 2. El contador aprueba: la hoja de cada día, noviembre abierto (o reabierto), las notas apartadas y las ventas de la
    opción A, si las hubo (punto 3).
 3. El dueño aplica la 0041 (y antes la 0039 y la 0040, si faltan) y publica la versión 0 (`docs/ACTIVACION-VENTAS-PAPEL.md`).
+   Si la 0041 va sola, la 0042 y la 0043 (la guardia del chat) van juntas en una ventana posterior; si la versión 0
+   puede esperar a la versión 2, las tres van juntas (E-64).
 4. El contador (o el dueño con el código) enciende «Ventas en papel» con su nombre, la fecha y los días 24–29 de noviembre.
 5. Un encargado registra las notas, un día a la vez, cotejando contra lo que subieron las cajas.
 6. El contador revisa `supabase/tools/ventas-papel.sql`, asienta con «Asentar desde 24/11 hasta 29/11» y apaga el
@@ -168,13 +176,13 @@ Con todos los aparatos «en línea», la caja del día abierta, el dueño presen
 
 Lo corrige un encargado o el dueño, con la hoja de papel, en la tableta del café: un aparato con hora de otro país guarda las horas corridas, sin aviso.
 
+Corregir con «Editar» es la corrección que la aplicación ya tiene: la hace un encargado o el dueño, y en la bitácora quedan la hora de antes y la nueva, quién la aprobó y el motivo; el periodo de pago marca esos turnos «cambiados a mano». La versión 6 del plan, cuando se construya, corregirá con registros nuevos.
+
 1. Anote cada tarjeta de «Entrada · salida»:
    - Con un día («En turno desde mar 24 nov 06:00») y una línea roja: turno que el corte dejó abierto. Paso 3.
    - Solo con hora («En turno desde 06:00»): en turno hoy. Si la hora es real, no toque nada de esa persona; si marcó después de las 15:26, paso 6.
    - «Fuera» y está trabajando: paso 5.
 2. «Horas y equipo»: su nombre, su PIN, «Ver horas». Desde el lunes 30 toque primero «Semana pasada»: «Esta semana» sale con todos «sin turnos».
-Corregir con «Editar» es la corrección de la aplicación que ya existe: la hace el personal, y queda quién la aprobó, el motivo y la marca «cambiados a mano». La versión 6 del plan, cuando se construya, corrige con registros nuevos.
-
 3. Turno viejo: en la fila que termina en «never clocked out», «Editar». Cambie solo «Salida (déjelo vacío si sigue trabajando)»: ese mismo día, a la hora real. Motivo, «Aprobado por», PIN, «Guardar».
    - No cambie «Entrada»: el día del corte desaparecería de la pantalla. No toque «Eliminar», junto a «Guardar».
    - Lea las horas de la fila: un día de salida equivocado se ve como «31 h 00 m».
@@ -265,4 +273,4 @@ Dueño, después:
 7. Antes de cerrar noviembre, con el contador: el paso técnico para una venta que llegó tras el cierre.
 8. Esta semana: copia de los respaldos fuera de GitHub (la anterior al corte se borra entre el 8 y el 13 de diciembre, deducido); plan de Supabase, Pro o gratuito (al volver se pierden sus copias diarias, según su documentación).
 
-*Al 9 de diciembre:* los plazos de 1 a 7 pasaron; lo que falta va con la versión 0 (A-19) y la declaración de IVA de noviembre (A-20). La copia anterior al corte ya se borró: guarde una copia del último respaldo en verde fuera de GitHub. Volver al plan gratuito sigue la regla de `docs/VOLVER-AL-PLAN-GRATUITO.md`.
+*Al 9 de diciembre:* los plazos de 1 a 7 pasaron; lo que falta va con la versión 0 (A-19) y la declaración de IVA de noviembre (A-20). La copia del 24 de noviembre ya se borró (deducido). Si alguna corrida del 26 al 29 de noviembre está en verde, descargue hoy su archivo: si el corte empezó después del 24, es la última anterior al corte, y GitHub la borra entre el 10 y el 13 de diciembre. Guarde además el último respaldo en verde fuera de GitHub. Volver al plan gratuito sigue la regla de `docs/VOLVER-AL-PLAN-GRATUITO.md`.

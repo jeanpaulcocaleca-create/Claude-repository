@@ -114,7 +114,8 @@ los recibos se numeran al registrar.
 - **Asentar con el mes cerrado** deja los asientos en el mes de hoy aunque después se reabra: se reabre antes.
 - **El número de la migración:** la 0041 va después de la 0040. Si producción no tiene aplicadas la 0039 y la 0040
   (Proveedores, E-43), hay que aplicarlas antes (decisión del dueño). La 0042 (fotos) y la 0043 (guardia del chat) van
-  después; pueden ir en la misma ventana (E-64).
+  después: en la misma ventana solo si la versión 2 ya está publicada y su botón presionado (E-64, camino a); si no,
+  juntas en una ventana posterior (camino c).
 
 ## Descartado
 

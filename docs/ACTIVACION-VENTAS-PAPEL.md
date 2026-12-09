@@ -5,9 +5,10 @@ independientes: lo que encontraron está corregido y anotado aquí).
 
 **Estado:** construida y probada en desarrollo, en una base de pruebas local. **No se aplicó nada en producción ni se
 publicó nada.** Cada paso que cambia producción lo hace usted. Usarla en producción necesita además el **visto bueno del
-contador**: sin él el interruptor no se enciende (la página pide su nombre y la fecha de su aprobación). El registro de
-esta versión es la decisión D-072. El límite de tiempo ya no es el 7 de diciembre (pasó): es la declaración de IVA de
-noviembre. Su contador dice la fecha y si esa declaración incluye estas notas (A-20).
+contador** (A-19). El sistema no lo puede comprobar: el interruptor pide el nombre del contador y la fecha de su
+aprobación (y, si lo escribe, dónde consta), y todo queda en la bitácora. Enciéndalo solo con esa aprobación por
+escrito. El registro de esta versión es la decisión D-072. El límite de tiempo ya no es el 7 de diciembre (pasó): es la
+declaración de IVA de noviembre. Su contador dice la fecha y si esa declaración incluye estas notas (A-20).
 
 El diseño y sus razones: `docs/VENTAS-PAPEL-FECHA-REAL.md`. El contexto del corte: `docs/RECUPERACION-CORTE-2026-11.md`.
 
@@ -19,8 +20,9 @@ El diseño y sus razones: `docs/VENTAS-PAPEL-FECHA-REAL.md`. El contexto del cor
   notas en papel»; apagado, Ventas se ve como siempre (su menú no cambia).
 - **Un interruptor, apagado.** Solo lo encienden **el dueño con el código del teléfono o el contador**, en Contabilidad ›
   Ingresos › «Ventas en papel y días tardíos», escribiendo **el nombre del contador que aprobó, la fecha de su aprobación**
-  (no futura y no anterior al primer día permitido) y **los días permitidos** (como mucho 28 seguidos, todos antes de hoy).
-  Cada cambio queda en la bitácora. La tableta del café ve «contador» o «dueño», nunca un correo.
+  (no futura y no anterior al primer día permitido) y **los días permitidos** (como mucho 28 seguidos, todos antes de hoy;
+  el primero, a lo sumo 92 días antes de hoy: para el 24 de noviembre, se puede encender hasta el 24 de febrero de
+  2027). Cada cambio queda en la bitácora. La tableta del café ve «contador» o «dueño», nunca un correo.
 - **Una nota a la vez:** número (P24-001: la P, el día del mes, el consecutivo), hora de la nota, quién cobró según la
   nota (también alguien que ya no está en el equipo), forma de pago (efectivo en colones, tarjeta o SINPE) y los productos
   del menú con el precio de la nota.
@@ -152,7 +154,8 @@ Después de registrar:
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
 2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`:
    - `migrations_missing` = `[41, 42, 43]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras versiones del
-     plan; pueden ir en la misma ventana, después de la 0041 (E-64).
+     plan. Pueden ir en la misma ventana, después de la 0041, solo si la versión 2 ya está publicada y su botón
+     presionado (E-64, camino a). Si no, la 0041 va sola y la 0042 y la 0043 juntas en una ventana posterior (camino c).
    - `migrations_missing` = `[39, 40, 41, 42, 43]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
@@ -182,7 +185,11 @@ Después de registrar:
 ## 6. Publicar
 
 Con «Tests» en verde, la etiqueta y «Publish website» como siempre (`docs/PUBLICAR.md`), **después** de guardar el sitio
-de hoy. La versión publicada trae también lo que esté sin publicar en la rama (por ejemplo D-069 y D-070): revise la lista.
+de hoy. **Etiquete solo el commit que el asistente le nombre para esta versión.** Un commit de la rama de integración
+(`wip/integracion`) trae también las versiones 2 y 3: publicarlo pone en uso las fotos livianas (de las fotos nuevas ya
+no se guarda el original: su decisión 6, E-61) y la copia de fotos al publicar, antes de su orden. Hoy la versión 0
+sola es la rama `wip/v0-ventas-papel` (64b7a52). La versión publicada trae también lo que esté sin publicar en esa rama
+(por ejemplo D-069 y D-070): revise con el asistente la lista de lo que trae la etiqueta antes de publicar.
 Comprobar: con el interruptor apagado, Ventas se ve igual que antes; la página `papel.html` abre y dice «Apagado».
 
 ## 7. Encender (el contador, o usted con el código)
