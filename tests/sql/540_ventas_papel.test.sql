@@ -73,6 +73,14 @@ select test.eq(pg_temp.err(public.papel_interruptor(true, :'d0', :'d3', 'Contado
 select test.eq(pg_temp.err(public.papel_interruptor(true, :'d0', public.cr_today(), 'Contadora', public.cr_today(), null)), 'range_not_past', '1 the window never includes today');
 select test.eq(pg_temp.err(public.papel_interruptor(true, :'d3'::date - 28, :'d3', 'Contadora', public.cr_today(), null)), 'range_too_long', '1 at most 28 days (the day of the month names one day)');
 select test.eq(pg_temp.err(public.papel_interruptor(true, :'d3', :'d0', 'Contadora', public.cr_today(), null)), 'bad_range', '1 from before to');
+-- the window's first day at most 92 days ago (for 24 November: until 24 February); the border day itself is accepted (tried in a
+-- savepoint, so the switch stays as the rest of this file expects)
+select test.eq(pg_temp.err(public.papel_interruptor(true, public.cr_today() - 93, public.cr_today() - 90, 'Contadora', public.cr_today(), null)), 'range_too_old',
+               '1 a first day 93 days ago is refused (range_too_old)');
+savepoint borde92;
+select pg_temp.err(public.papel_interruptor(true, public.cr_today() - 92, public.cr_today() - 89, 'Contadora', public.cr_today(), null)) as e92 \gset
+rollback to savepoint borde92;
+select test.eq(:'e92'::text, 'ok', '1 a first day exactly 92 days ago is still accepted');
 select test.eq(public.papel_interruptor(true, :'d0', :'d3', 'Contadora Prueba', public.cr_today() - 1, 'correo del contador') ->> 'on', 'true', '1 the owner with the code switches it on');
 reset role;
 select test.eq((select accountant_name || ' · ' || approved_on || ' · ' || from_day || ' · ' || to_day || ' · ' || reference || ' · ' || (changed_by is not null) from public.paper_sales_switch),

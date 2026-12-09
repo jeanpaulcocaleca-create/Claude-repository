@@ -2,7 +2,7 @@
 -- Canopy OS · migración 0044 · Avisos y respaldo a la vista (versión 4 del plan del corte de noviembre)
 -- Pegar TODO en Supabase → SQL Editor → New query → Run. Requiere: 0043. Una sola transacción.
 --
--- Qué hace (D-0XX; guía: docs/ACTIVACION-AVISOS.md)
+-- Qué hace (D-077; guía: docs/ACTIVACION-AVISOS.md)
 --   1. Lectura estimada del consumo, cada 6 horas, contra los cupos del plan gratuito de Supabase:
 --      * canopy.consumo_tomar(): la ÚNICA función que puede ejecutar la cuenta canopy_consumo (la crea el dueño con
 --        supabase/tools/consumo-cuenta.sql; su llave vive solo como secreto en su repositorio privado). Mide lo que la

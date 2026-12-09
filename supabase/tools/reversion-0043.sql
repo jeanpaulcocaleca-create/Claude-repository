@@ -13,7 +13,7 @@
 --   preguntas por hora por visita) queda como estaba. Sin la 0043 vuelve el riesgo que la 0043 cubría: el registro sin
 --   un tope para todos los visitantes.
 -- Se niega si la 0043 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [43].
+-- Después: release-check.sql dice migrations_missing = [43, 44] (la 0044 se revierte antes).
 -- =====================================================================================================
 do $$
 begin

@@ -21,7 +21,8 @@
 --   (_papel_immutable y sus dos disparadores quedan). Lo que falte en los libros se asienta igual con «Asentar»
 --   (acct_post_days, de la 0013/0028).
 -- Se niega si la 0041 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [41]; production-snapshot.sql, migrations_applied termina en 40.
+-- Después: release-check.sql dice migrations_missing = [41, 42, 43, 44] (las posteriores se revierten antes, de la más nueva
+--   a la más vieja: 0044, 0043, 0042); production-snapshot.sql, migrations_applied termina en 40.
 -- =====================================================================================================
 do $$
 begin

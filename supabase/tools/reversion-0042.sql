@@ -13,7 +13,7 @@
 --   el depósito donde no existe. La tabla canopy.deposito_fotos_antes queda con lo que tenga (aplicar otra vez la 0042
 --   vuelve a leer lo que el depósito tenga en ese momento).
 -- Se niega si la 0042 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing con la 42; esta consulta (solo lectura) muestra el tope y los tipos:
+-- Después: release-check.sql dice migrations_missing = [42, 43, 44] (la 0044 y la 0043 se revierten antes); esta consulta (solo lectura) muestra el tope y los tipos:
 --   select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'menu-photos';
 -- =====================================================================================================
 do $$
