@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Canopy OS · copies every public photo into the site being published (version 3 «Fotos públicas fuera de la cuota de
-las cajas», docs/ACTIVACION-FOTOS.md). pages.yml runs it at publish time, only by the owner's hand, from a release tag;
-it can be run and tested locally against the test stand-in (tests/e2e/gateway.js; spec 445).
+las cajas», docs/ACTIVACION-FOTOS.md). pages.yml runs it at publish time, only by the owner's hand, from a release tag,
+with --produccion; it can be run and tested locally against the test stand-in (tests/e2e/gateway.js; spec 445) with
+--supabase and --clave. Without one of the two it refuses before any request (it never reads production by default).
 
 What it copies: the menu photos (the large file each product points at and, for the version 2 names, its thumbnail), the
-photos of the promotions TVs and of the menu TV's intercalated slides (pantalla_datos of each TV named), and the brand
-media of website/ASSETS.md (already fetched into assets/ by the step before). Only from the Supabase project's public
-Storage and from the hosts of ASSETS.md: no other address is ever fetched.
+photos of the promotions TVs and of the menu TV's intercalated slides (pantalla_datos of each TV named with --tv: the
+slides in force or starting within a day), and the brand media of website/ASSETS.md (already fetched into assets/ by the
+step before). Only from the Supabase project's public Storage and from the hosts of ASSETS.md: no other address is ever
+fetched, and a redirection to any other server is refused (that photo counts as not downloaded).
+
+A download is accepted only whole: with a Content-Length, exactly that many bytes; without one, a file that ends the way
+its format ends (JPEG FFD9, PNG IEND, GIF trailer, WebP RIFF length); a body cut short in any other way (chunked) is an
+error. A photo that fails any of this counts as not downloaded.
 
 What it writes into --sitio: fotos/<the first 20 hex of the SHA-256>.<jpg|png|webp|gif> (the name changes when the bytes
 do), fotos/manifest.json and fotos-lista.js (window.HG_FOTOS_LISTA, read by website/fotos.js): for each original address
@@ -16,18 +22,23 @@ During an outage: if the menu cannot be read or comes back empty, it keeps the c
 (--anterior: the gh-pages branch unpacked), each checked against its SHA-256, says so in the run summary and writes the
 same list with "origen": "reutilizado". A single photo that cannot be downloaded keeps its previous copy when it had one;
 otherwise it is left off the list (the pages then show it from Supabase, its thumbnail first) and the summary names it.
-It never writes an empty list: with nothing to list it stops with exit code 2 and writes nothing, and the publish stops.
+A TV that cannot be read, or answers that it is off, keeps the previous copies of the TV photos (pantallas/), named.
+It never writes an empty list: with nothing to list (a first publish during an outage) it writes nothing, leaves the
+repository's fotos-lista.js (null: every photo from its own address, as in version 2) and says so in the summary in bold;
+the publish goes on (a till fix must never wait for Supabase).
 
 Read only: GET with the site's public key (the anon key of website/config.js, public by design); nothing is written to
 Supabase. No secret is read or printed.
 
-Usage: copiar-fotos.py --sitio website [--anterior DIR] [--resumen FILE] [--version TAG]
-                       [--supabase URL --clave KEY] [--tv promos-1,menu-1] [--assets-md FILE]
-Exit codes: 0 written; 2 refused (nothing written); 1 an unexpected error.
+Usage: copiar-fotos.py --sitio website (--produccion | --supabase URL --clave KEY) [--anterior DIR] [--resumen FILE]
+                       [--version TAG] [--tv promos-1,menu-1] [--assets-md FILE]
+Exit codes: 0 written, or nothing to list (null list kept, said in the summary); 2 refused (bad arguments, nothing
+written); 1 an unexpected error.
 """
 import argparse
 import datetime
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -40,6 +51,8 @@ LIMITE = 15 * 1024 * 1024          # one photo: the heaviest of November weighed
 ESPERA = 30                        # seconds per request
 RE_GRANDE = re.compile(r'^(.+/[^/?#]+-(\d{1,5})x(\d{1,5}))\.g\.(jpg|png)$')   # the same rule as website/fotos.js
 RUTA_OK = re.compile(r'^(fotos|assets)/[A-Za-z0-9._-]+$')
+# every way a download can fail: refused (HTTPError), no answer, cut short (IncompleteRead), not a photo
+ERRORES = (urllib.error.URLError, OSError, ValueError, http.client.HTTPException)
 
 
 class Rechazo(Exception):
@@ -63,6 +76,19 @@ def clase(b):
     return None
 
 
+def entera(b, ext):
+    """the file ends the way its format ends (used when the server gave no Content-Length to compare with)"""
+    if ext == 'jpg':
+        return b.rstrip(b'\x00').endswith(b'\xff\xd9')
+    if ext == 'png':
+        return b.endswith(b'IEND\xaeB`\x82')
+    if ext == 'gif':
+        return b.rstrip(b'\x00').endswith(b';')
+    if ext == 'webp':
+        return len(b) >= 12 and int.from_bytes(b[4:8], 'little') + 8 in (len(b), len(b) - 1)
+    return False
+
+
 def config_produccion(sitio):
     """the production address and public key, as website/config.js gives them to the pages"""
     with open(os.path.join(sitio, 'config.js'), encoding='utf-8') as f:
@@ -73,29 +99,50 @@ def config_produccion(sitio):
     return m.group(1), m.group(2)
 
 
+class SoloEstosServidores(urllib.request.HTTPRedirectHandler):
+    """a redirection is followed only to the Supabase project or a host of ASSETS.md; any other is a failed download"""
+
+    def __init__(self, permitidos):
+        super().__init__()
+        self.permitidos = set(permitidos)
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        p = urllib.parse.urlparse(newurl)
+        if p.scheme not in ('https', 'http') or p.netloc not in self.permitidos:
+            raise urllib.error.HTTPError(req.full_url, code, 'redirige a otro servidor (%s): no se sigue' % (p.netloc or newurl),
+                                         headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+ABRIR = urllib.request.build_opener(SoloEstosServidores(()))
+
+
 def pedir(url, clave=None, limite=LIMITE):
+    """(status, Content-Type, body, whether a Content-Length vouched for the body); a body cut short is an error"""
     req = urllib.request.Request(url, headers={'User-Agent': 'canopy-publicar-fotos/1'})
     if clave:
         req.add_header('apikey', clave)
         req.add_header('Authorization', 'Bearer ' + clave)
-    with urllib.request.urlopen(req, timeout=ESPERA) as r:
-        cuerpo = r.read(limite + 1)
+    with ABRIR.open(req, timeout=ESPERA) as r:
+        cuerpo = r.read(limite + 1)          # cut short with chunked encoding: http.client raises IncompleteRead
         if len(cuerpo) > limite:
             raise ValueError('más de %d bytes' % limite)
-        return r.status, r.headers.get('Content-Type', ''), cuerpo
+        largo = r.headers.get('Content-Length')
+        if largo is not None:
+            # cut short with a Content-Length: read() gives back what came, silently; compared here
+            if not largo.strip().isdigit() or int(largo) != len(cuerpo):
+                raise ValueError('llegó incompleta (%d de %s bytes)' % (len(cuerpo), largo.strip()))
+        return r.status, r.headers.get('Content-Type', ''), cuerpo, largo is not None
 
 
 def leer_json(url, clave):
-    _, _, cuerpo = pedir(url, clave, limite=20 * 1024 * 1024)
+    _, _, cuerpo, _ = pedir(url, clave, limite=20 * 1024 * 1024)
     return json.loads(cuerpo.decode('utf-8'))
 
 
-def fotos_de_tv(base, clave, tv):
+def fotos_de_tv(d):
     """the photos a TV shows: each slide's own photo, its product's, each zone's fallback and each entry's"""
-    d = leer_json(base + '/rest/v1/rpc/pantalla_datos?p_tv=' + urllib.parse.quote(tv), clave)
     out = []
-    if not isinstance(d, dict) or not d.get('ok'):
-        return out
     for s in d.get('slides') or []:
         if not isinstance(s, dict):
             continue
@@ -152,12 +199,19 @@ def leer_anterior(anterior):
     return m, buenas
 
 
+def causa(e):
+    """what went wrong, in a few words: '402 Payment Required', 'timed out', 'IncompleteRead(…)', our own sentence"""
+    code, reason = getattr(e, 'code', None), getattr(e, 'reason', None)
+    return ('%s %s' % (code, reason or '')).strip() if code else (reason or e)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--sitio', required=True)
     ap.add_argument('--anterior')
     ap.add_argument('--resumen')
     ap.add_argument('--version', default=os.environ.get('GITHUB_REF_NAME', ''))
+    ap.add_argument('--produccion', action='store_true', help='read the production project of config.js (pages.yml only)')
     ap.add_argument('--supabase')
     ap.add_argument('--clave')
     ap.add_argument('--tv', default='promos-1,menu-1')
@@ -175,14 +229,27 @@ def main():
                 f.write(texto)
 
     try:
-        base, clave = (a.supabase.rstrip('/'), a.clave) if a.supabase else config_produccion(sitio)
+        # production only when asked for by name, and only inside the publish run (pages.yml)
+        if a.supabase and a.produccion:
+            raise Rechazo('--supabase y --produccion juntos')
+        if a.supabase:
+            base, clave = a.supabase.rstrip('/'), a.clave
+        elif a.produccion:
+            if os.environ.get('GITHUB_ACTIONS') != 'true':
+                raise Rechazo('--produccion solo corre dentro de «Publish website» (pages.yml); para probar, --supabase y --clave de la base de prueba')
+            base, clave = config_produccion(sitio)
+        else:
+            raise Rechazo('falta --supabase URL --clave KEY (pruebas) o --produccion (solo pages.yml)')
         if not clave:
             raise Rechazo('falta la clave pública')
         host_supabase = urllib.parse.urlparse(base).netloc
         publico = base + '/storage/v1/object/public/'
         assets = filas_assets(a.assets_md or os.path.join(sitio, 'ASSETS.md'))
         hosts_assets = {urllib.parse.urlparse(u).netloc for _, u in assets}
+        global ABRIR
+        ABRIR = urllib.request.build_opener(SoloEstosServidores({host_supabase} | hosts_assets))
         previa, copias_previas = leer_anterior(a.anterior)
+        tvs = [x.strip() for x in a.tv.split(',') if x.strip()]
 
         # 1) the menu (and the TVs); a failed or empty read keeps the copies published now
         motivo = None
@@ -190,21 +257,26 @@ def main():
             items = leer_json(base + '/rest/v1/menu_items?select=id,name,photo_url', clave)
             if not isinstance(items, list) or not items:
                 motivo = 'el menú llegó vacío'
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            motivo = 'no se pudo leer el menú (%s)' % (getattr(e, 'code', None) or getattr(e, 'reason', None) or e)
+        except ERRORES as e:
+            motivo = 'no se pudo leer el menú (%s)' % causa(e)
         lista = {}
         archivos = {}
+        quedan = []          # Supabase photos the pages will still ask Supabase for
+        tv_sin_leer = []
+
+        def guardar(u, b, ext):
+            h = sha(b)
+            ruta = 'fotos/%s.%s' % (h[:20], ext)
+            archivos[ruta] = b
+            lista[u] = {'ruta': ruta, 'bytes': len(b), 'sha256': h}
+
         if motivo:
-            if not copias_previas:
-                raise Rechazo(motivo + ' y el sitio publicado no tiene copias que reutilizar: no se publica una lista vacía')
             for url, b in copias_previas.items():
-                h = sha(b)
-                ruta = 'fotos/%s.%s' % (h[:20], clase(b) or 'jpg')
-                archivos[ruta] = b
-                lista[url] = {'ruta': ruta, 'bytes': len(b), 'sha256': h}
+                guardar(url, b, clase(b) or 'jpg')
             origen = 'reutilizado'
-            resumen.append('**Fotos:** %s. Se reutilizan las %d copias de la publicación anterior (%s, hecha el %s), comprobadas una por una.'
-                           % (motivo, len(copias_previas), (previa or {}).get('version') or 'sin versión', (previa or {}).get('hecho') or '?'))
+            if copias_previas:
+                resumen.append('**Fotos:** %s. Se reutilizan las %d copias de la publicación anterior (%s, hecha el %s), comprobadas una por una.'
+                               % (motivo, len(copias_previas), (previa or {}).get('version') or 'sin versión', (previa or {}).get('hecho') or '?'))
         else:
             origen = 'menu'
             pedidas = []
@@ -215,11 +287,18 @@ def main():
                     t = miniatura(u.strip())
                     if t:
                         pedidas.append(t)
-            for tv in [x.strip() for x in a.tv.split(',') if x.strip()]:
+            for tv in tvs:
                 try:
-                    pedidas += [u.strip() for u in fotos_de_tv(base, clave, tv) if isinstance(u, str) and u.strip()]
-                except (urllib.error.URLError, OSError, ValueError) as e:
-                    notas.append('la TV %s no se pudo leer (%s): sus fotos que no estén en el menú quedan en Supabase' % (tv, e))
+                    d = leer_json(base + '/rest/v1/rpc/pantalla_datos?p_tv=' + urllib.parse.quote(tv), clave)
+                except ERRORES as e:
+                    tv_sin_leer.append(tv)
+                    notas.append('la TV %s no se pudo leer (%s)' % (tv, causa(e)))
+                    continue
+                if not isinstance(d, dict) or not d.get('ok'):
+                    tv_sin_leer.append(tv)
+                    notas.append('la TV %s no dio sus fotos (%s)' % (tv, (d.get('error') if isinstance(d, dict) else None) or 'respuesta ilegible'))
+                    continue
+                pedidas += [u.strip() for u in fotos_de_tv(d) if isinstance(u, str) and u.strip()]
             vistas = set()
             for u in pedidas:
                 if u in vistas or u in lista:
@@ -231,23 +310,34 @@ def main():
                     notas.append('%s: no es del depósito de fotos ni de ASSETS.md; no se copia' % u)
                     continue
                 try:
-                    _, tipo, b = pedir(u)
+                    _, tipo, b, con_largo = pedir(u)
                     ext = clase(b)
                     if not ext or not tipo.lower().startswith('image/'):
                         raise ValueError('no es una foto (%s)' % (tipo or 'sin tipo'))
-                except (urllib.error.URLError, OSError, ValueError) as e:
+                    if not con_largo and not entera(b, ext):
+                        raise ValueError('llegó cortada: el archivo no termina como un %s' % ext.upper())
+                except ERRORES as e:
                     if u in copias_previas:
                         b = copias_previas[u]
                         ext = clase(b) or 'jpg'
-                        notas.append('%s: no se pudo bajar (%s); se reutiliza la copia anterior' % (u, getattr(e, 'code', None) or e))
+                        notas.append('%s: no se pudo bajar (%s); se reutiliza la copia anterior' % (u, causa(e)))
                     else:
                         notas.append('%s: no se pudo bajar (%s); queda en %s hasta la próxima publicación'
-                                     % (u, getattr(e, 'code', None) or e, 'Supabase' if desde_supabase else 'su servidor'))
+                                     % (u, causa(e), 'Supabase' if desde_supabase else 'su servidor'))
+                        if desde_supabase:
+                            quedan.append(u)
                         continue
-                h = sha(b)
-                ruta = 'fotos/%s.%s' % (h[:20], ext)
-                archivos[ruta] = b
-                lista[u] = {'ruta': ruta, 'bytes': len(b), 'sha256': h}
+                guardar(u, b, ext)
+            # a TV not read (or off): the TV photos of the site published now stay listed, so the TV keeps them off Supabase
+            arrastradas = 0
+            if tv_sin_leer:
+                for u, b in copias_previas.items():
+                    if u.startswith(publico + 'menu-photos/pantallas/') and u not in lista:
+                        guardar(u, b, clase(b) or 'jpg')
+                        arrastradas += 1
+                notas.append(('se conserva 1 copia anterior de una foto de las TV' if arrastradas == 1 else
+                              'se conservan %d copias anteriores de fotos de las TV' % arrastradas) if arrastradas else
+                             'no hay copias anteriores de fotos de las TV que conservar: las de la TV sin leer salen de Supabase hasta la próxima publicación')
 
         # 2) the brand media of ASSETS.md, already in the site (assets/): listed, not copied again
         for ruta, url in assets:
@@ -260,7 +350,14 @@ def main():
                 lista.setdefault(url, {'ruta': ruta, 'bytes': len(b), 'sha256': sha(b)})
 
         if not lista:
-            raise Rechazo('no hay ninguna foto que listar: no se publica una lista vacía')
+            # a first publish during an outage (or nothing at all to list): no list is written, the repository's
+            # fotos-lista.js (null) stays, and the publish goes on: the pages show every photo from its own address
+            escribir_resumen(['**Fotos: SIN COPIAS EN ESTA PUBLICACIÓN.** %s y el sitio publicado no tiene copias que reutilizar. '
+                              'No se escribió ninguna lista: las páginas y las TV siguen pidiendo las fotos a Supabase, como en la '
+                              'versión 2, hasta la próxima publicación con Supabase en servicio.' % (motivo or 'No se pudo copiar ninguna foto')]
+                             + ([''] + ['Avisos:'] + ['- ' + x for x in notas] if notas else []))
+            print('::warning::Fotos: sin copias en esta publicación; las fotos siguen saliendo de Supabase hasta la próxima.')
+            return 0
 
         # 3) written: the copies, the list for the tools, the list for the pages (stale copies of an earlier run go)
         carpeta = os.path.join(sitio, 'fotos')
@@ -282,10 +379,26 @@ def main():
                     '   Written by pages.yml: do not edit. */\n')
             f.write('window.HG_FOTOS_LISTA = ' + json.dumps(m, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + ';\n')
 
+        # the headline says what happened, never more
         peso = sum(len(b) for b in archivos.values())
+        n_assets = sum(1 for e in lista.values() if e['ruta'].startswith('assets/'))
         if origen == 'menu':
-            resumen.insert(0, '**Fotos:** %d copiadas al sitio (%.1f MB) y %d de ASSETS.md en la lista; las páginas públicas y las TV ya no las piden a Supabase.'
-                           % (len(archivos), peso / 1e6, sum(1 for e in lista.values() if e['ruta'].startswith('assets/'))))
+            cabeza = '**Fotos:** %d copiadas al sitio (%.1f MB) y %d de ASSETS.md en la lista' % (len(archivos), peso / 1e6, n_assets)
+            if not archivos:
+                cabeza += '. **Ninguna foto del menú ni de las TV se pudo copiar: siguen saliendo de Supabase** hasta la próxima publicación (ver los avisos).'
+            elif quedan or tv_sin_leer:
+                partes = []
+                if quedan:
+                    partes.append('**%d %s saliendo de Supabase** hasta la próxima publicación' % (len(quedan), 'foto sigue' if len(quedan) == 1 else 'fotos siguen'))
+                if tv_sin_leer:
+                    partes.append('**sin leer: TV %s** (%s)' % (', '.join(tv_sin_leer), 'se conservan sus copias anteriores; sus fotos nuevas salen de Supabase'
+                                                                 if arrastradas else 'sin copias anteriores: sus fotos salen de Supabase'))
+                cabeza += '. ' + '; '.join(partes) + ' (ver los avisos).'
+            else:
+                cabeza += '; las páginas públicas y las TV ya no las piden a Supabase.'
+            resumen.insert(0, cabeza)
+            resumen.append('TV leídas: %s. Las diapositivas de otra TV, o que empiezan en más de un día, se copian en una publicación posterior.'
+                           % (', '.join(t for t in tvs if t not in tv_sin_leer) or 'ninguna'))
         if notas:
             resumen.append('')
             resumen.append('Avisos:')

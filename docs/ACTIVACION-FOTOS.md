@@ -23,8 +23,9 @@ versión 2 quita el peso; la versión 3 saca las fotos públicas de la cuota que
   - Nombres: `<producto>-<momento>-<ancho>x<alto>.g.jpg` y el mismo con `.t.jpg`. Cada nombre es nuevo, así que los
     teléfonos pueden guardarla un año en su memoria (antes, una hora).
   - La foto queda **derecha** (como la tomó el teléfono) y **sin datos de la cámara ni la ubicación GPS**.
-  - Una foto **con transparencia** (un logo recortado) sigue en PNG, sin fondo negro: a lo sumo 700 KB la grande y
-    200 KB la miniatura.
+  - Una foto **con transparencia** (un logo recortado, también un SVG) sigue en PNG, sin fondo negro ni blanco: a lo
+    sumo 700 KB la grande y 120 KB la miniatura. Por eso queda con menos píxeles que una foto común (un recorte de
+    2400 × 1800 queda de unos 840 px y su miniatura de unos 370 px): para la foto más nítida, tómela como foto normal.
   - Una foto **HEIC** que el aparato no puede leer, o un archivo que no es foto, se rechaza con un mensaje en español
     (en un iPhone: Ajustes › Cámara › Formatos › Más compatible). El límite de entrada sube de 8 a 25 MB, porque ya no se
     sube el original.
@@ -38,9 +39,13 @@ versión 2 quita el peso; la versión 3 saca las fotos públicas de la cuota que
   - Si se interrumpe (se cierra la página, se va el internet), se presiona otra vez y sigue con lo que falta; lo que ya
     subió no se vuelve a subir.
   - **Registro:** antes de cada cambio escribe una línea (un archivo JSON pequeño en `menu-photos/registro-fotos/`):
-    producto, foto de antes, foto de después, pesos y hora. Se ve en «Registro de cambios» y sobrevive a recargar la
-    página o a cambiar de aparato. No guarda datos personales. Se eligió ese lugar porque vive junto a las fotos, con los
-    mismos permisos que el botón ya necesita, y no pide un cambio de base (el botón se usa antes de la 0042).
+    producto, foto de antes, foto de después, pesos y hora; después del cambio, otra línea corta con su resultado. Así
+    el «Registro de cambios» marca «no se aplicó» en una línea cuyo cambio no ocurrió (otro aparato ya lo había hecho, o
+    la foto cambió mientras tanto), y sobrevive a recargar la página o a cambiar de aparato. No guarda datos personales.
+    Se eligió ese lugar porque vive junto a las fotos, con los mismos permisos que el botón ya necesita, y no pide un
+    cambio de base (el botón se usa antes de la 0042). **No es una bitácora de auditoría:** un encargado con su código
+    puede escribir en esa carpeta. Por eso «Deshacer» solo acepta una línea que va de un original del depósito a una foto
+    reducida, y la bitácora de verdad sigue siendo la del menú y los respaldos.
   - **Deshacer la reducción** devuelve el original a cada producto que el botón redujo, **solo si el producto todavía
     muestra la foto reducida**: una foto cambiada después nunca se tapa con una vieja. También escribe su línea. No borra
     nada (lo reducido queda en Storage).
@@ -66,22 +71,29 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
    guardado.
 2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md). Antes de publicar, guarde el sitio de hoy
    (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida.
-3. **Presionar «Reducir las fotos guardadas»**, desde la computadora o el teléfono del dueño, con el código del teléfono,
+3. **Antes del botón: el respaldo en dos partes instalado y en verde** (plan, «En paralelo»: «Debe estar antes del botón
+   de la versión 2»). El botón agrega unas 74 fotos (unos 13 MB) y sus líneas de registro al depósito; el respaldo de
+   hoy baja cada foto cada noche y se detiene entero si una sola falla. Con el respaldo en dos partes, la base se
+   respalda aunque falle una foto. Hasta tenerlo, no presione el botón (las fotos nuevas ya suben livianas desde el
+   paso 2).
+4. **Presionar «Reducir las fotos guardadas»**, desde la computadora o el teléfono del dueño, con el código del teléfono,
    con buena conexión: descarga unos 34 MB una sola vez y sube unos 10 MB. Tarda unos minutos. Al terminar dice «Listo:
    N fotos reducidas, X MB → Y MB». Si dice «No se pudieron reducir: …», presione otra vez. **Cambia la foto de 37
    productos en producción** (su decisión 6).
-4. **Aplicar la 0042** en el SQL Editor (docs/MIGRACIONES.md, pasos 1–5), fuera del horario de atención. Requiere la 0041
-   (versión 0). **Siempre después de los pasos 2 y 3**: con la 0042 aplicada, una página vieja del Gestor ya no podría
-   subir una foto pesada.
+5. **Aplicar la 0042** en el SQL Editor (docs/MIGRACIONES.md, pasos 1–5), fuera del horario de atención. Requiere la 0041
+   (versión 0). **Siempre después de los pasos 2 y 4**: con la 0042 aplicada, una página vieja del Gestor ya no podría
+   subir una foto pesada. Si usa el «Ensayo en pruebas» (paso 2 de MIGRACIONES): suba antes a `canopy-respaldos` el
+   `anonimizar.sql` y el `restore-stub.sql` de esta versión (conocen la tabla nueva `canopy.deposito_fotos_antes` y las
+   dos columnas del depósito que la 0042 lee); con los de antes, el ensayo se detiene.
 
 ### Comprobaciones
 
 - Tras el paso 2: en el Gestor, cambie la foto de un producto de prueba con una foto del teléfono: dice «Foto
   actualizada» y el cuadrito muestra la foto derecha. En el menú QR se ve.
-- Tras el paso 3: la tarjeta dice «Fotos guardadas por reducir: 0. Reducidas con este botón: 37.» (o las que había).
+- Tras el paso 4: la tarjeta dice «Fotos guardadas por reducir: 0. Reducidas con este botón: 37.» (o las que había).
   Abra el menú QR en un teléfono: las fotos se ven igual. En las TV, la foto de cada producto sigue (ahora la grande
   reducida). El «Registro de cambios» lista cada producto con su peso antes y después.
-- Tras el paso 4, consulta de solo lectura en el SQL Editor:
+- Tras el paso 5, consulta de solo lectura en el SQL Editor:
   `select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'menu-photos';`
   debe decir `true · 1048576 · {image/jpeg,image/png,application/json}`. Suba una foto nueva en el Gestor y una en
   Pantallas: entran.
@@ -96,8 +108,9 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
   reducción y la lectura de HEIC dependen del navegador; un iPhone convierte el HEIC a JPEG al elegir la foto.
 - El aparato del dueño parece producir archivos 1,6 veces más pesados que el navegador de prueba (deducido de un
   archivo): por eso el peso máximo baja la calidad por pasos en vez de fijarla.
-- Una miniatura puede verse menos nítida en la tarjeta de favoritos de un teléfono de pantalla muy densa (480 px para
-  243 px de ancho).
+- La tarjeta de favoritos del menú QR (240 px de ancho) usa la miniatura en pantallas normales y dobles, y la grande en
+  un teléfono de pantalla triple (la miniatura se vería borrosa): en ese teléfono, cada favorito visible pide hasta
+  350 KB en vez de 60 KB (medido en la prueba R7).
 - Los originales siguen en Storage: el respaldo nocturno los sigue bajando hasta que el respaldo en dos partes baje solo
   las fotos nuevas (plan, «En paralelo»).
 
@@ -105,9 +118,9 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
 
 - **Paso 2 (las páginas):** volver a publicar la versión anterior (o el sitio guardado `sitio-AAAA-MM-DD`). Las fotos
   reducidas siguen sirviendo: las páginas viejas leen la misma dirección de la foto.
-- **Paso 3 (el botón):** «Deshacer la reducción» en la misma tarjeta (dueño con código). Devuelve los originales donde el
+- **Paso 4 (el botón):** «Deshacer la reducción» en la misma tarjeta (dueño con código). Devuelve los originales donde el
   producto todavía muestra la foto reducida; lo demás queda como está. Nada se borra.
-- **Paso 4 (la 0042):** `supabase/tools/reversion-0042.sql` en el SQL Editor: devuelve exactamente el tope y los tipos que
+- **Paso 5 (la 0042):** `supabase/tools/reversion-0042.sql` en el SQL Editor: devuelve exactamente el tope y los tipos que
   el depósito tenía antes. No hace falta volver a publicar nada.
 
 ---
@@ -125,7 +138,15 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
   - Las copias quedan en `fotos/` con un nombre sacado de su contenido, y la lista en `fotos/manifest.json` y
     `fotos-lista.js`: para cada dirección original, la ruta de la copia, sus bytes y su huella SHA-256.
   - Solo copia del depósito de fotos de Supabase y de los servidores de `ASSETS.md`; una foto de otro servidor no se
-    copia y el resumen lo dice.
+    copia y el resumen lo dice. Una redirección a otro servidor no se sigue.
+  - Solo lista una foto que llegó **entera** (con el tamaño que anunció el servidor o, si no lo anunció, con el final
+    propio de un JPEG o PNG). Una descarga cortada cuenta como no bajada: conserva su copia anterior si la tenía; si no,
+    queda en Supabase y el resumen la nombra. Nunca se publica una copia cortada.
+  - Lee las diapositivas de las TV `promos-1` y `menu-1` (las que están en pantalla o empiezan en menos de un día). Si
+    una TV no se puede leer o está apagada, se conservan las copias anteriores de las fotos de las TV y el resumen lo
+    dice. Una diapositiva de otra TV, o que empieza más de un día después, se copia en una publicación posterior.
+  - El programa solo lee producción dentro de la corrida «Publish website» (`--produccion`); en una computadora se niega
+    sin pedir nada, salvo contra una base de prueba (`--supabase`).
 - **Menú QR, portada, habitaciones, la TV vieja (`tv.html`) y las dos TV nuevas** usan la copia del sitio para toda foto
   de la lista: **cero pedidos a Supabase** por esas fotos.
   - **Si una copia no carga, no se muestra foto** (nunca se vuelve a pedir a Supabase): el cuadro se quita en las listas
@@ -139,12 +160,17 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
     del servidor ajeno.
 - **Gestor del menú:** la tarjeta «Fotos del menú» dice cuántas fotos siguen saliendo de Supabase hasta la próxima
   publicación («Fotos del menú que siguen saliendo de Supabase hasta que la próxima publicación las copie al sitio: N.»),
-  o «Todas las fotos del menú están copiadas en el sitio.».
+  o «Todas las fotos del menú están copiadas en el sitio.». Para el dueño dice también las de las TV que la próxima
+  publicación copiaría («Fotos de las TV que siguen saliendo de Supabase hasta la próxima publicación: N.»).
 - **Publicar durante un corte:** si el menú no se puede leer o llega vacío, la publicación **conserva las copias del
   sitio publicado ahora** (la rama `gh-pages`), comprobando cada una por su huella, y el resumen de la corrida lo dice
-  («Se reutilizan las N copias de la publicación anterior…»). Si no hay copias que conservar, **no publica** (nunca una
-  lista vacía) y lo dice en rojo: «Fotos: NO SE PUBLICÓ…». Una sola foto que no se puede bajar conserva su copia anterior
+  («Se reutilizan las N copias de la publicación anterior…»). Si no hay copias que conservar (la primera publicación de
+  la versión 3 hecha durante un corte), **la publicación sigue sin lista** (nunca una lista vacía): las fotos salen de
+  Supabase como en la versión 2 y el resumen lo dice en negrita: «Fotos: SIN COPIAS EN ESTA PUBLICACIÓN…». Así un
+  arreglo urgente de las cajas nunca espera a Supabase. Una sola foto que no se puede bajar conserva su copia anterior
   si la tenía; si no, queda en Supabase y el resumen la nombra.
+- **El titular del resumen dice lo que pasó:** «las páginas públicas y las TV ya no las piden a Supabase» solo cuando
+  ninguna quedó afuera; si no, cuántas siguen saliendo de Supabase y qué TV no se leyó.
 - Ningún cambio de base de datos.
 
 ### Orden
@@ -155,7 +181,9 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
    (`sitio-AAAA-MM-DD`). Al terminar, en la página de la corrida («Summary») debe aparecer «**Fotos:** N copiadas al
    sitio…».
 3. **Después de subir o cambiar fotos, publique otra vez** (la misma etiqueta sirve, o la siguiente) para sacarlas de
-   Supabase. Mientras tanto se ven igual, servidas por Supabase.
+   Supabase. Mientras tanto se ven igual, servidas por Supabase. El sello de cada publicación lleva ahora también la
+   huella de la lista de fotos: aunque sea la misma etiqueta, las TV y páginas abiertas ven una versión nueva, se
+   recargan en un momento tranquilo y toman la lista nueva.
 
 ### Comprobaciones
 
@@ -179,6 +207,14 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
 - Si GitHub Pages cae, las fotos de la lista no se ven (no vuelven a Supabase, a propósito); las páginas siguen.
 - Las TV y teléfonos se probaron solo en Chromium de computadora; falta un iPhone y las dos TV reales.
 - Una TV que estuvo en otra dirección de foto la baja una vez al publicarse la versión (se recarga sola).
+- **Si la lista misma no carga** (`fotos-lista.js` falla en esa visita, o una página guardada de otra versión), esa
+  visita pide todas las fotos a Supabase, como en la versión 2. Es poco probable (es un archivo del mismo sitio), pero
+  es lo contrario de «no volver a Supabase»; se acepta como límite conocido.
+- Una diapositiva programada para empezar en más de un día, o dirigida a una TV que no es `promos-1` ni `menu-1`, no se
+  copia en esa publicación: sale de Supabase hasta una publicación hecha cuando ya está en pantalla (o falta menos de
+  un día).
+- La primera publicación de la versión 3 hecha durante un corte no trae copias (sigue como la versión 2) hasta la
+  siguiente publicación con Supabase en servicio.
 
 ### Vuelta atrás
 
