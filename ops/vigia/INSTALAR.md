@@ -99,6 +99,31 @@ Está en docs/ACTIVACION-AVISOS.md, «Qué hacer con un aviso». En corto:
 - **sube y baja**: hoy hubo varias caídas cortas. No hace falta hacer nada si la Caja está «en línea»; si se repite
   varios días, mire <https://status.supabase.com> y la conexión del café.
 
+## La copia publicada del menú (versión 7, opcional)
+
+Solo si activó el sitio público separado (`docs/ACTIVACION-SITIO-PUBLICO.md`, paso 4).
+
+1. Pegue el `vigia.gs` nuevo (vea «Actualizar el vigía», abajo).
+2. En las propiedades del script, agregue:
+   - `PUBLICADO_URL`: la dirección del lugar publicado, la misma que «publico» en `website/config.js`. Por ejemplo
+     `https://<cuenta>.github.io/canopy-publico`, sin `/manifiesto.json`.
+   - `PUBLICADO_HORAS` (opcional): cuántas horas puede quedarse quieta la copia antes del aviso. Son 8 si no la pone;
+     ponga 14 con Cloudflare Pages.
+3. Ejecute **instalar** una vez. Revisa la dirección: si está mal escrita, lo dice y no instala. Además, el correo
+   «instalado» dice cómo encontró la copia.
+
+Desde ahí, una vez por hora, lee `manifiesto.json`. Es una lectura pública: no manda ninguna llave a ese lugar.
+
+- **«la copia publicada del menú está DETENIDA»**:
+  - el publicador no corre, o no publica;
+  - las páginas siguen mostrando lo correcto: leen la base, como antes;
+  - mire Actions en el repositorio aparte: una corrida en rojo dice por qué; un flujo apagado se enciende con
+    «Enable workflow».
+- **«se actualiza otra vez»**: no hay nada que hacer.
+
+Una dirección mal escrita nunca detiene la vigilancia de la base: solo deja la copia sin vigilar. Lo anota en
+«Ejecuciones» como «Copia publicada sin vigilar: …».
+
 ## Actualizar el vigía
 
 Cuando cambie `ops/vigia/vigia.gs` (por ejemplo, la versión 2 del 2026-12-09): abra **Vigía Canopy**, borre el
