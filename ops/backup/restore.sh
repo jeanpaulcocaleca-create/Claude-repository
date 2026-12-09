@@ -168,12 +168,14 @@ if [ -d "$PACK/storage" ] && [ -n "$(find "$PACK/storage" -type f | head -1)" ];
   echo "    Esa carpeta NO está cifrada (puede traer facturas de gastos): bórrela cuando haya subido las fotos, y antes de"
   echo "    copiar la carpeta de respaldos a la memoria USB."
 else
-  echo "6/6 Este respaldo no trae fotos del menú."
+  echo "6/6 Este respaldo no trae fotos del menú: desde el respaldo en dos partes van en los archivos canopy-fotos-…"
+  echo "    (ops/backup/restore-fotos.sh <carpeta con esos archivos> <llave>)."
 fi
 cat <<'TXT'
 
 Restauración terminada. Falta, a mano (docs/RESPALDOS.md → "Después de restaurar"):
-  · Subir las fotos del menú (la carpeta menu-photos dentro de la carpeta de fotos de arriba) al bucket menu-photos.
+  · Subir las fotos del menú (la carpeta menu-photos dentro de la carpeta de fotos de arriba, o la que deja
+    ops/backup/restore-fotos.sh) al bucket menu-photos.
   · Volver a poner los secretos de Vault (token del BCCR y otros), que nunca van en el respaldo.
   · Revisar Authentication → URL Configuration y volver a inscribir el código del teléfono (2FA).
   · Si el proyecto es nuevo: cambiar la dirección en website/config.js y publicar con aprobación del dueño.

@@ -1,0 +1,126 @@
+# =====================================================================================================
+# Canopy OS · respaldo de las FOTOS del menú (va en el repositorio PRIVADO "canopy-respaldos" del dueño, NO en el
+# público), la segunda parte del respaldo, aparte de la base (D-071). Corre todas las noches a las 01:47 (hora de Costa
+# Rica), media hora antes de "Respaldo nocturno", y con el botón "Run workflow".
+#   * Lee la lista de fotos por la base (nombre, tamaño y huella ETag de cada una, sin bajar nada) y baja SOLO lo que la
+#     copia anterior no tiene: una foto nueva, una cambiada, o una copiada hace FOTOS_RENOVAR_DIAS días o más (7 si no
+#     se dice). Cada foto bajada se comprueba (respuesta 200, el tamaño de Storage, la misma huella o su md5).
+#   * Cifra con las mismas llaves públicas: canopy-fotos-AAAAMMDD-HHMMSSZ.tar.age (las fotos nuevas y la lista de toda la
+#     copia, que dice en qué archivo está cada foto). Se restaura con ops/backup/restore-fotos.sh.
+#   * Anota su estado: «fotos: completas (M de M)», «fotos: incompletas (N de M)» u «fotos: omitidas (motivo)». Nunca
+#     «completas» si falta una. No escribe nada en la base: el estado queda en la caché de GitHub de este repositorio y
+#     "Respaldo nocturno" lo lleva en su fila (la tarjeta de Inicio lo leerá desde la versión 4).
+#   * Incompletas u omitidas: la corrida queda en ROJO (GitHub le envía un correo). La copia de la base no depende de esta.
+# Usa los mismos secretos y la variable SUPABASE_URL de "Respaldo nocturno"; no pide nada nuevo. Variable opcional
+# (pestaña Variables): FOTOS_RENOVAR_DIAS, de 0 (todas cada noche, como antes) a 13.
+# Las facturas de gastos (depósito privado, E-17) se copian aquí cuando existan las llaves S3 (STORAGE_S3_KEY_ID,
+# STORAGE_S3_SECRET y las variables STORAGE_S3_ENDPOINT, STORAGE_S3_REGION).
+# =====================================================================================================
+name: Respaldo de fotos
+
+on:
+  schedule:
+    - cron: '47 7 * * *'      # 07:47 UTC = 01:47 en Costa Rica, antes de "Respaldo nocturno" (02:17)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo-fotos       # su propio grupo: nunca espera ni detiene a "Respaldo nocturno"
+  cancel-in-progress: false
+
+jobs:
+  fotos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false   # the repository token is not needed after the checkout: do not leave it on disk
+      - name: Instalar herramientas (cliente de PostgreSQL 17, age, rclone)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age rclone
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Configurar el almacenamiento externo
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          if [ -z "$RCLONE_CONF" ]; then echo "Sin almacenamiento externo: la copia cifrada queda como archivo de esta corrida."; exit 0; fi
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+      - name: Leer el estado de la copia anterior (sin él se copian todas las fotos)
+        continue-on-error: true
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .fotos-estado
+          key: fotos-estado-ninguno-${{ github.run_id }}
+          restore-keys: fotos-estado-
+      - name: Copiar las fotos nuevas, comprobarlas, cifrar y subir
+        id: fotos
+        env:
+          CANOPY_DB_URL: ${{ secrets.CANOPY_DB_URL }}
+          AGE_RECIPIENTS: ${{ secrets.AGE_RECIPIENTS }}
+          RCLONE_REMOTE: ${{ secrets.RCLONE_REMOTE }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          STORAGE_S3_ENDPOINT: ${{ vars.STORAGE_S3_ENDPOINT }}
+          STORAGE_S3_REGION: ${{ vars.STORAGE_S3_REGION }}
+          STORAGE_S3_KEY_ID: ${{ secrets.STORAGE_S3_KEY_ID }}
+          STORAGE_S3_SECRET: ${{ secrets.STORAGE_S3_SECRET }}
+          FOTOS_RENOVAR_DIAS: ${{ vars.FOTOS_RENOVAR_DIAS }}
+          UPLOAD_DIR: ${{ runner.temp }}/fotos-cifradas
+          BACKUP_SOURCE: cloud
+          BACKUP_PART: fotos
+          FOTOS_ESTADO_DIR: .fotos-estado
+          FOTOS_ESTADO_NUEVO: .fotos-estado-nuevo
+        run: |
+          set -o pipefail
+          export SUPABASE_URL="${SUPABASE_URL%/}"
+          bash ./backup.sh 2>&1 | tee "$RUNNER_TEMP/fotos.log"
+      - name: Guardar la copia cifrada como archivo descargable (14 días)
+        id: artefacto
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fotos-cifradas
+          path: ${{ runner.temp }}/fotos-cifradas
+          retention-days: 14
+          if-no-files-found: ignore
+      # the state the next copy starts from (and that "Respaldo nocturno" carries), kept only once this run's file is
+      # stored: a copy GitHub did not keep is never counted
+      - name: Preparar el estado de esta copia
+        id: estado
+        if: always() && steps.artefacto.outcome == 'success' && hashFiles('.fotos-estado-nuevo/estado.txt') != ''
+        run: |
+          rm -rf .fotos-estado
+          mv .fotos-estado-nuevo .fotos-estado
+      - name: Guardar el estado de esta copia
+        if: always() && steps.estado.outcome == 'success'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .fotos-estado
+          key: fotos-estado-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Resumen de lo verificado
+        if: always()
+        env:
+          GUARDADA: ${{ steps.artefacto.outcome }}
+        run: |
+          {
+            echo '### Respaldo de fotos: lo que se verificó'
+            if [ -s "$RUNNER_TEMP/fotos.log" ]; then
+              grep -E 'fotos: |facturas: |listo: |ERROR en el paso|aviso|Falta ' "$RUNNER_TEMP/fotos.log" | sed -E 's/^\[[0-9:]+\] //; s/^/- /'
+              if [ "$GUARDADA" != success ]; then
+                echo "- ATENCIÓN: GitHub no guardó el archivo de esta corrida ($GUARDADA): esta copia NO cuenta, tampoco si arriba dice «completas»"
+              fi
+            else
+              echo '- (no llegó a empezar: abra el paso en rojo)'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Borrar la configuración
+        if: always()
+        run: rm -f ~/.config/rclone/rclone.conf
