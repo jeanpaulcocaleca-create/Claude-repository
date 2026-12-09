@@ -633,8 +633,11 @@ module.exports.tests = [
                     10000, 'the POS of ' + build + ' kept');
       }
       const watch = (pg) => { pg.vistas = []; pg.on('response', (r) => { if (/\/fotos\/|fotos-lista\.js/.test(r.url())) pg.vistas.push({ url: r.url(), sw: r.fromServiceWorker(), status: r.status() }); }); return pg; };
+      /* the photo a page drew: the old board draws each photo from its one memory copy (a blob: address, C4) and names the
+         address it came from in data-foto; the QR menu draws the address itself */
       const latteSrc = (pg, sel) => pg.evaluate((q) => [...document.querySelectorAll(q)].filter((r) => (r.querySelector('.nm') || {}).textContent === 'Latte')
-        .map((r) => { const i = r.querySelector('img'); return i ? { src: i.src, ok: i.complete && i.naturalWidth > 0 } : null; })[0] || null, sel);
+        .map((r) => { const i = r.querySelector('img'); if (!i) return null; const d = i.getAttribute('data-foto');
+          return { src: d ? new URL(d, location.href).href : i.src, ok: i.complete && i.naturalWidth > 0 }; })[0] || null, sel);
       try {
         /* publish 1: the photos copied, then pages.yml's stamp; the build is 8 hex of the commit and 4 of the list's SHA-256 */
         assert.strictEqual((await copiar(s1)).code, 0);

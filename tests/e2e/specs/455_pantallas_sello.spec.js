@@ -247,16 +247,20 @@ module.exports.tests = [
         assert.deepStrictEqual(pg.errors, []);
         await pg.context().close();
       }
-      // the old board: a menu photo that failed is asked for again on the next cycle, the board drawn from what it holds
+      /* the old board: a menu photo that failed is asked for again once its retry time is up (5 minutes on a TV, 1.5 s
+         here: the board's one copy of each photo, 445 C4), the board drawn from what it holds meanwhile, not on every cycle */
       estado.bien = false;
       const pedidas = [];
-      const t = await tv(browser, '/tv.html', { cada: 1000 }, foto(pedidas));
+      const t = await tv(browser, '/tv.html', { cada: 500, foto: 1500 }, foto(pedidas));
       const latte = () => t.evaluate(() => { const r = [...document.querySelectorAll('#pages .it')].find((x) => /Latte/.test(x.querySelector('.nm').textContent));
         const im = r && r.querySelector('img.ph'); return r ? (im ? (im.complete && im.naturalWidth > 0 ? 'foto' : 'cargando') : 'sin-foto') : 'no-esta'; });
       await until(async () => (await t.evaluate(() => TABLERO.sello())).ultimo === 'igual' && (await latte()) === 'sin-foto', 15000, 'the board: unchanged, the Latte photo failed');
       const t0 = Date.now();
+      await sleep(8000);
+      const n = pedidas.filter((x) => x.t >= t0 && x.t < t0 + 8000).length;
+      assert.ok(n >= 2 && n <= 8, 'the board: asked for again by its retry time, not on every one of the 16 cycles: ' + n + ' requests in 8 s');
       estado.bien = true;
-      await until(async () => (await latte()) === 'foto', 6000, 'the board: the photo back within a cycle or two');
+      await until(async () => (await latte()) === 'foto', 6000, 'the board: the photo back within its retry time and a cycle');
       assert.strictEqual(bajadas(t, t0), 0, 'the board: nothing downloaded meanwhile ' + JSON.stringify(t.api.filter((x) => x.t >= t0).map((x) => x.que)));
       assert.deepStrictEqual(t.errors, []);
     }

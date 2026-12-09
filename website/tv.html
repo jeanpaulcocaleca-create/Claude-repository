@@ -199,7 +199,7 @@ function direccion(u){ return window.HG_FOTOS ? HG_FOTOS.tv(u) : u; }
 /* the photo at u: f(src) once it is here, f(null) when it does not load (at once when already known) */
 function guardada(u, f){
   var a = direccion(u), v = VIVAS[a];
-  if (!v || (FALLO[a] && Date.now() - FALLO[a] > 300000)){
+  if (!v || (FALLO[a] && Date.now() - FALLO[a] > ((TVT && TVT.foto) || 300000))){
     var w = v = VIVAS[a] = {src: null, ok: null, avisar: []};
     var listo = function(src){
       if (w.ok !== null) return;
@@ -597,9 +597,10 @@ function fsHint(){
    (rpc/pantalla_sello, a few bytes) and download only when it changed (and at least once an hour). The stamp is held
    only when the question asked before and after the download agree (nothing changed while it was read). Without the
    function (404: 0044 not applied; asked again after an hour) or when the question fails: everything is read as before.
-   Only the tests shorten the times (window.PANTALLA_TEST). */
+   Only the tests shorten the times (window.PANTALLA_TEST), also foto: the 5 minutes before a photo that did not load is
+   asked for again (guardada). */
 var TVT = (function(){
-  var o = {cada: 45000, completo: 3600000, selloPausa: 3600000};
+  var o = {cada: 45000, completo: 3600000, selloPausa: 3600000, foto: 300000};
   try { var t = window.PANTALLA_TEST || {}; Object.keys(o).forEach(function(k){ if (Number(t[k]) > 0) o[k] = Number(t[k]); }); } catch(e){}
   return o;
 })();
