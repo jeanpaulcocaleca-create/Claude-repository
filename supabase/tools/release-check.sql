@@ -14,7 +14,7 @@
 --     reglas de fotos del menú solo si existe ese depósito (menu_photos_bucket; un proyecto de PRUEBAS no lo tiene).
 -- Las listas van en orden de bytes (collate "C"): el mismo resultado en cualquier servidor, sea cual sea su idioma.
 -- =====================================================================================================
-with expected as (select generate_series(0, 42) as v),
+with expected as (select generate_series(0, 43) as v),
 applied as (select version from canopy.migrations),
 needed(fn) as (values
   ('pos_record_sale'), ('pos_record_tender'), ('register_open'), ('register_close'), ('register_expected'), ('register_today'),

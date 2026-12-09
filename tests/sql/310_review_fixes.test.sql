@@ -118,8 +118,12 @@ select test.lives($$insert into public.chat_questions (message, lang, session) v
 select test.throws($$insert into public.chat_questions (message, lang, session) values (repeat('a', 501), 'es', 'visita-1')$$, 'too_long', 'not a wall of text');
 insert into public.chat_questions (message, lang, session) select 'pregunta ' || n, 'es', 'visita-1' from generate_series(1, 19) n;
 select test.throws($$insert into public.chat_questions (message, lang, session) values ('una más', 'es', 'visita-1')$$, 'too_many', 'not twenty-one in an hour from one visit');
+reset role;
+-- (0043 keeps at most 20 questions a minute for every visitor together: the twenty above are a minute old here)
+update public.chat_questions set asked_at = asked_at - interval '2 minutes';
+select test.login('anon'); set role anon;
 select test.lives($$insert into public.chat_questions (message, lang, session) values ('hola', 'fr', 'visita-2')$$, 'another visit goes on');
 reset role;
-select test.eq((select lang from public.chat_questions where session = 'visita-2'), null::text, 'an unknown language is dropped');
+select test.eq((select coalesce(lang, '(none)') from public.chat_questions where session = 'visita-2'), '(none)', 'its question is kept and an unknown language is dropped');
 select test.done();
 rollback;

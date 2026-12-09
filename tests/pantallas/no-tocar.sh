@@ -34,6 +34,8 @@ CHANGED+=(website/admin.html website/m.html website/room.html website/pantallas.
 # into the site with their list (fotos-lista.js, empty in the repository); the old TV board and both TV pages use the copies
 CHANGED+=(website/tv.html website/pantalla-menu.html website/pantalla-promos.html .github/workflows/pages.yml)
 NEW+=(website/fotos-lista.js)
+# The plan after the November outage, the backup in two parts and the guard on the home page's question log: migration 0043
+NEW+=(supabase/migrations/0043_chat_preguntas_guardia.sql)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

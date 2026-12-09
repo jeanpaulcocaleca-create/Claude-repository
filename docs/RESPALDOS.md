@@ -2,12 +2,20 @@
 
 ## Cómo funciona
 
-1. **Todas las noches a las 2:17 a. m.** un trabajo automático en un repositorio **privado** suyo de
-   GitHub hace lo siguiente:
-   - copia los datos del café y las fotos del menú (las cuentas de acceso no: vea "Qué no se respalda");
-   - **la restaura en una base de prueba desechable** y verifica tabla por tabla que no falte nada;
-   - la **cifra**;
-   - la sube a un almacenamiento externo **protegido contra borrado**.
+1. **Todas las noches**, en un repositorio **privado** suyo de GitHub, corren **dos trabajos independientes**
+   (desde el respaldo en dos partes, D-071 y D-0XX: en el corte de noviembre una sola foto rechazada dejaba la noche
+   sin copia de la base):
+   - **«Respaldo nocturno», a las 2:17 a. m.: la base de datos, sola.** Copia los datos del café (las cuentas de
+     acceso no: vea "Qué no se respalda"), **la restaura en una base de prueba desechable** y verifica tabla por tabla
+     que no falte nada, la **cifra**, la guarda y la anota en la base. No depende de las fotos: con las fotos
+     rechazadas, la copia de la base se hace igual.
+   - **«Respaldo de fotos», a la 1:47 a. m.: las fotos del menú, aparte.** Baja **solo** las fotos nuevas o
+     cambiadas (y cada 7 días una copia fresca de cada una), comprueba cada una, las **cifra** en un archivo aparte
+     (`canopy-fotos-….tar.age`) y dice cómo quedó: «fotos: completas», «incompletas (N de M)» u «omitidas». Nunca
+     dice «completas» si falta una, ni la noche en que desaparecen de Storage muchas fotos de golpe. Si no son
+     completas, esa corrida queda en rojo; la de la base sigue igual.
+   - Cada copia va a un almacenamiento externo **protegido contra borrado** (si lo tiene) y queda 14 días como archivo
+     de la corrida.
    - La hora es la programada: GitHub puede atrasarla varias horas (las dos primeras corridas automáticas, el 14 y
      el 15 de octubre de 2026, empezaron hacia las 7:30 a. m.). No pasa nada: la cuenta solo lee, la prueba de
      restauración usa una base desechable y la copia incluye el día anterior completo.
@@ -16,7 +24,9 @@
    - Si estuvo apagada varios días, al encender **trae todo lo que falta**. El café nunca depende de que
      esa computadora esté encendida.
 3. **Una vez al mes**, copie la carpeta a una memoria USB y guárdela desconectada, fuera del café.
-4. En **Inicio** (área del dueño), la tarjeta **Respaldos** muestra:
+4. En **Inicio** (área del dueño), la tarjeta **Respaldos** muestra (por ahora, solo la copia de la **base**; las fotos
+   se verán aparte en la tarjeta desde la versión 4 del plan, leyendo la segunda línea de cada fila: "Cómo queda
+   anotado"):
    - **verde**: respaldo verificado en las últimas 26 h;
    - **ámbar**: respaldo atrasado o con la prueba fallida;
    - **rojo**: más de 50 h sin respaldo.
@@ -40,9 +50,11 @@ Sin una de esas llaves **nadie** puede leer un respaldo, ni GitHub, ni el almace
   horas, personal, contabilidad y bitácora de aprobaciones.
 - La estructura de la base (esquema `public`; también `canopy` y `acct` cuando existan).
 - Los PIN del personal (cifrados, en la tabla del personal).
-- Las fotos del menú (depósito público `menu-photos`; hoy 8), cada una comprobada.
-- Las facturas de gastos todavía no existen (llegan con la migración 0015); para copiarlas harán falta llaves S3 de
-  Storage (E-17). Sin ellas no se copian y la corrida lo avisa.
+- Las fotos del menú (depósito público `menu-photos`; 37 el 2026-11-29), cada una comprobada, en los archivos
+  `canopy-fotos-….tar.age` de «Respaldo de fotos» (vea "Las fotos, aparte").
+- Las facturas de gastos (depósito privado `expense-receipts`): para copiarlas hacen falta llaves S3 de Storage
+  (E-17). Sin ellas no se copian y «Respaldo de fotos» lo avisa («facturas: sin copiar (N; …)»). Van con las fotos,
+  cada una en la lista de la copia con su suma sha256, y `restore-fotos.sh` las devuelve comprobadas.
 
 **Qué no se respalda (está en otro lado o se vuelve a poner a mano):**
 
@@ -66,13 +78,85 @@ Orden: paso 2 (cuenta de respaldo) → paso 3 (repositorio privado, sin los secr
 
 Qué se verifica en cada respaldo (si algo no coincide, la corrida queda en **rojo**):
 
-- la copia se restaura en una base desechable y **cada tabla tiene las mismas filas y el mismo contenido** (huella
-  md5 de cada fila; las tablas que cambiaron durante la copia se revisan por cantidad de filas). El archivo guarda las
-  filas y la huella de lo que la copia trae, y `restore.sh` las compara todas;
+- la copia de la base se restaura en una base desechable y **cada tabla tiene las mismas filas y el mismo contenido**
+  (huella md5 de cada fila; las tablas que cambiaron durante la copia se revisan por cantidad de filas). El archivo
+  guarda las filas y la huella de lo que la copia trae, y `restore.sh` las compara todas;
 - **los mismos permisos**: quién puede ejecutar cada función y leer cada tabla, qué tablas tienen reglas de filas;
-- **cada foto del menú** listada en Storage está en la copia, con el mismo tamaño.
+- cualquier falla de la base (no se pudo entrar, una consulta que falla después de entrar, el volcado, la prueba, el
+  cifrado, la subida) deja la línea **«ERROR en el paso: …»**, la corrida en rojo y, si la base contesta, una fila
+  «falló» en el registro (la tarjeta de Inicio la cuenta);
+- en «Respaldo de fotos», **cada foto del menú** listada en Storage está en la copia: bajada hoy (respuesta 200, el
+  tamaño que Storage anotó, la misma huella ETag y, cuando la huella es un md5, el md5 del contenido) o en un archivo de
+  fotos de los últimos 7 días con el mismo nombre, tamaño y huella.
 
 Lo ve en el **resumen** de cada corrida (paso 3.6).
+
+## Las fotos, aparte
+
+«Respaldo de fotos» (`respaldo-fotos.yml`, con el mismo `backup.sh` en su parte `fotos`) lee la lista de fotos por la
+base (nombre, tamaño y huella de cada una; leer la lista no baja nada) y la compara con la copia anterior, que GitHub
+le guarda en su caché (Actions → Caches, «fotos-estado-…»):
+
+- baja solo lo que la copia no tiene: una foto nueva, una cambiada (otra huella o tamaño con el mismo nombre) o una
+  que lleva 7 días o más en la copia (`FOTOS_RENOVAR_DIAS`, variable opcional de 0 a 13: 0 = todas cada noche);
+- si Supabase rechaza tres fotos seguidas (402, 429, 401, 403, 5xx o sin respuesta), deja de pedir las demás: no
+  insiste contra un servicio que está rechazando. Tampoco baja más después de 20 minutos (las que faltan dicen «no se
+  intentó: tiempo agotado» y se piden la noche siguiente): así siempre llega a escribir su estado;
+- la noche en que desaparecen de Storage muchas fotos de la copia anterior (la cantidad baja en 3 o más y en una de
+  cada cinco o más), o todas, no dice «completas»: dice «incompletas (N de M; faltan K: ya no está en Storage)», queda en rojo y esa copia
+  guarda cada foto desaparecida con su versión anterior. Si fue a propósito, no haga nada: la noche siguiente la copia
+  sigue a Storage. Si no, vea "Fotos de otra fecha". Unas pocas fotos borradas solo dejan un aviso;
+- cada noche deja un archivo `canopy-fotos-AAAAMMDD-HHMMSSZ.tar.age` con las fotos que bajó y la **lista de toda la
+  copia** (en qué archivo está cada foto, su tamaño y su suma sha256). Para tener todas las fotos hace falta el archivo
+  más nuevo y los que su lista nombra: con 7 días, los de la última semana. Su computadora guarda todos los
+  `canopy-fotos-…` sin retirarlos;
+- dice cómo quedó, en una línea: «fotos: completas (37 de 37; 2 nuevas, 35 ya copiadas)», «fotos: incompletas (36 de
+  37; faltan 1: HTTP 404)» u «fotos: omitidas (falló en: …)». Si no es «completas», la corrida queda en rojo;
+- no escribe nada en la base: ese estado lo lleva «Respaldo nocturno» en la segunda línea de su fila, y el resumen
+  de «Respaldo nocturno» lo repite («la fila lleva también: fotos: …»);
+- el estado se guarda solo si GitHub guardó el archivo de esa corrida: una copia que no quedó guardada no cuenta.
+
+Las fotos (y las facturas) se recuperan con `ops/backup/restore-fotos.sh` (vea "Prueba de restauración").
+
+### Fotos de otra fecha
+
+Si se borraron o se reemplazaron fotos por error, restaure la copia de antes de que pasara:
+```
+bash restore-fotos.sh --hasta AAAA-MM-DD <carpeta con los archivos de fotos> llave.txt ./fotos-de-esa-fecha
+```
+Toma el archivo de fotos más nuevo hecho ese día o antes (la fecha del nombre del archivo, en hora UTC: la copia de la
+1:47 a. m. de Costa Rica lleva la misma fecha) y los que su lista nombra. Con `--archivo canopy-fotos-….tar.age` usa
+exactamente ese archivo. La copia de la noche en que desaparecieron (la de «ya no está en Storage») también las trae,
+en su versión anterior. GitHub guarda los archivos de fotos 14 días; su computadora, todos.
+
+## Cómo queda anotado (para la tarjeta de Inicio)
+
+Cada corrida de «Respaldo nocturno» escribe **una** fila en `canopy.backup_runs`, como siempre: `status` es `ok` o
+`failed` y habla solo de la **base**; `restore_test` es la prueba de restauración. «Respaldo de fotos» no escribe filas
+(una fila suya contaría como un respaldo de la base en la tarjeta de hoy, en `release-check.sql` y en el informe de
+recuperación). Lo que no cabe en esas columnas va en `detail`, en líneas de forma fija:
+
+| Línea | Forma | Qué dice |
+|---|---|---|
+| 1 | `base: verificada (<tablas> tablas, <filas> filas; contenido idéntico en <n> tablas…)` | la copia de la base se restauró y coincide (`status` = `ok`, `restore_test` = `passed`) |
+| 1 | `base: copiada sin prueba de restauración` | una corrida sin base desechable (computadora o manual; `restore_test` = `skipped`) |
+| 1 | `base: falló en: <paso>` | la copia de la base falló (`status` = `failed`); el paso, como en la línea «ERROR en el paso» |
+| 2 | `fotos: completas (<M> de <M>; <detalle>) · <hora UTC>` | la última copia de fotos tenía todas; `<hora>` = cuándo empezó esa copia (`AAAA-MM-DDTHH:MM:SSZ`) |
+| 2 | `fotos: incompletas (<N> de <M>; faltan <M−N>: <motivo>) · <hora UTC>` | le faltaban fotos (N menor que M); con el motivo `ya no está en Storage`, esa noche desaparecieron de Storage muchas fotos de la copia anterior (3 o más y una de cada cinco o más; cuentan en M) |
+| 2 | `fotos: omitidas (<motivo>) · <hora UTC>` | esa copia no llegó a comparar (sin `SUPABASE_URL`, la base rechazó la conexión, la lista no se pudo leer, una falla) |
+| 2 | `fotos: sin dato (<motivo>)` | esta corrida no encontró un estado de fotos válido: aún no hay copia de fotos, no tiene esta forma, tiene más de 36 horas al empezar la corrida (`sin dato (el último estado tiene más de 36 horas: <completas\|incompletas\|omitidas>, del <hora>)`, sin línea de facturas) o una hora posterior a la corrida |
+| 3 | `facturas: copiadas (<N>) · <hora>`, `facturas: sin copiar (<N>; faltan las llaves S3) · <hora>` o `facturas: no se copiaron (<motivo>) · <hora>` | solo si hay facturas de gastos o llaves S3 |
+
+Reglas para quien lea la fila (la tarjeta de la versión 4): la línea 1 decide la **base** (y concuerda con `status`);
+la que empieza con `fotos: ` decide las **fotos**: «base ok, fotos incompletas» es `status` = `ok` con
+`fotos: incompletas` o `fotos: omitidas`; «base fallida» es `status` = `failed`, diga lo que diga la línea de fotos.
+`backup.sh` ya cambia por «sin dato» un estado de más de 36 horas al escribir la fila; la fila envejece después: al
+leerla, una línea `fotos: …` con `<hora>` de más de 36 horas es una copia vieja: trátela como «sin dato reciente».
+Una fila «falló» que escribe el paso «Anotar» antes de leer el resultado de la copia (no llegó) lleva la hora de ese
+paso y ningún nombre de archivo; también trae su línea de fotos.
+Ningún texto de motivo lleva paréntesis ni saltos de línea. `backup.sh` solo pasa a la fila una línea de fotos de esta
+forma exacta, y «completas» solo con N = M. Las filas de antes del 2026-12 no tienen `base:`: allí `ok` quería decir
+base y fotos juntas.
 
 ## Instalación (una sola vez, aprox. 1 hora)
 
@@ -109,8 +193,10 @@ Pide una tarjeta para abrir la cuenta. Alternativa: Backblaze B2.
 1. GitHub → **New repository** → nombre `canopy-respaldos` → **Private**.
    No lo conecte a sesiones de asistentes de IA.
 2. En el repositorio vacío, el enlace **uploading an existing file** (después: **Add file → Upload files**): suba el contenido de la carpeta `ops/backup/repositorio-respaldos/` de este
-   repositorio, **con la carpeta `.github`** (en Mac está oculta: Cmd+Shift+. la muestra). En **Actions** debe
-   aparecer "Respaldo nocturno". (Si corre esa noche antes del punto 4, falla con "Falta …": no pasa nada.)
+   repositorio, **con la carpeta `.github`** (en Mac está oculta: Cmd+Shift+. la muestra). En **Actions** deben
+   aparecer "Respaldo nocturno" y "Respaldo de fotos". (Si corren esa noche antes del punto 4, fallan con "Falta …": no
+   pasa nada.) Si su repositorio ya existe y tiene la versión de una sola parte, el cambio está en
+   `docs/ACTIVACION-RESPALDO-Y-CHAT.md`.
 3. En su computadora, instale `age`: **Windows**, en PowerShell `winget install --id FiloSottile.age` (luego abra
    otra ventana); **Mac**, `brew install age`. Cree las dos llaves:
    ```
@@ -180,14 +266,16 @@ Pide una tarjeta para abrir la cuenta. Alternativa: Backblaze B2.
    (punto 4) y vuelva a comprobar. Si dice `ERROR en el paso: conectar con la base: …`, la línea trae la respuesta
    del servidor y qué hacer: `password authentication failed for user "canopy_backup"` es una contraseña que no es la
    de la cuenta (o la anterior, que el pooler guarda hasta un día): paso 3.4, punto 3, y arme el secreto otra vez.
-   Con el verde, **Actions → Respaldo nocturno → Run workflow → Run workflow**.
-   Tarda unos 2 minutos; debe terminar en verde.
-6. Abra la corrida:
-   - El **resumen** debe decir `restauración verificada: … tablas, …; contenido idéntico en …` (hoy 26 tablas),
-     `8 archivos verificados` y `listo: … restauración: passed`. Esas líneas no tienen datos privados: puede
-     copiarlas en el chat. Un "aviso" no hace fallar la corrida, pero cópielo también.
-   - Abajo, en **Artifacts**, descargue `respaldo-cifrado` (un .zip). Descomprímalo: dentro, en la carpeta del año y
-     el mes (por ejemplo `2026/10/`), están el `canopy-respaldo-….tar.age` y su `.sha256`. Guárdelos en `Documentos/HangingGarden-Respaldos/antes-de-migraciones/`
+   Con el verde, **Actions → Respaldo de fotos → Run workflow → Run workflow** y, cuando termine, **Actions →
+   Respaldo nocturno → Run workflow → Run workflow**. Cada uno tarda unos 2 minutos; deben terminar en verde.
+6. Abra las corridas:
+   - El **resumen** de «Respaldo nocturno» debe decir `restauración verificada: … tablas, …; contenido idéntico en …`,
+     `base: verificada (…)`, `la fila lleva también: fotos: completas (… de …; …) · …` y `anotado: base: verificada …`.
+     El de «Respaldo de fotos», `fotos: completas (… de …; …)` y `listo: canopy-fotos-….tar.age`. Esas líneas no tienen
+     datos privados: puede copiarlas en el chat. Un "aviso" no hace fallar la corrida, pero cópielo también.
+   - Abajo, en **Artifacts**, descargue `respaldo-cifrado` (y `fotos-cifradas` de la otra corrida). Descomprímalos:
+     dentro, en la carpeta del año y el mes (por ejemplo `2026/12/`), están el `canopy-respaldo-….tar.age` (o
+     `canopy-fotos-….tar.age`) y su `.sha256`. Guárdelos en `Documentos/HangingGarden-Respaldos/antes-de-migraciones/`
      (fuera de `archivo`, así nunca se retira).
    - Compruebe que su llave lo abre: en la ventana del punto 3 escriba `age -d -i llave-dueno.txt -o NUL ` (Mac:
      `-o /dev/null `), arrastre el archivo `.tar.age` a la ventana y pulse Enter. Sin mensaje = bien. "no identity
@@ -225,7 +313,10 @@ no_check_bucket = true
 4. Instale la tarea automática:
    - **Windows**: `powershell -ExecutionPolicy Bypass -File ops\backup\computer\instalar-windows.ps1`
    - **Mac**: `bash ops/backup/computer/instalar-mac.sh`
-5. Revise `Documentos/HangingGarden-Respaldos/ESTADO.txt`. Debe decir **Estado: BIEN**.
+5. Revise `Documentos/HangingGarden-Respaldos/ESTADO.txt`. Debe decir **Estado: BIEN**. «Más nuevo» es siempre el
+   respaldo de la base (`canopy-respaldo-…`); los archivos de fotos van en su propia línea («Archivos de fotos: N (más
+   nuevo: canopy-fotos-…)») y aquí no se retira ninguno (son una cadena: vea "Las fotos, aparte"). Si instaló la
+   tarea antes del respaldo en dos partes, vuelva a correr el instalador de este paso para que copie el script nuevo.
 
 ### Paso 5 · Copia sin conexión (mensual)
 
@@ -236,9 +327,14 @@ Desconéctela y guárdela fuera del café. Con dos memorias que se turnan, mejor
 
 - **No hay que hacer nada.** Mire la tarjeta **Respaldos** de vez en cuando.
 - **Respaldo inmediato** (por ejemplo, antes de aplicar una migración):
-  `canopy-respaldos` → Actions → Respaldo nocturno → **Run workflow**. Espere el verde.
+  `canopy-respaldos` → Actions → Respaldo nocturno → **Run workflow**. Espere el verde. (Las fotos no hacen falta para
+  una migración; si quiere también una copia de fotos al día: Respaldo de fotos → Run workflow.)
 - **Si la tarjeta está ámbar o roja**, o llega un correo de falla: abra la corrida en GitHub
   Actions y lea el paso en rojo. Los mensajes están en español.
+- **Si «Respaldo de fotos» queda en rojo** (llega un correo): la copia de la base no cambia. Lea la línea `fotos: …`
+  del resumen. Una foto que Storage ya no tiene («HTTP 404») se arregla volviendo a subirla o quitándola del menú;
+  «HTTP 402» u «omitidas» con el servicio rechazado es un corte como el de noviembre: siga la guía de recuperación.
+  Mientras la línea diga «incompletas», la copia anterior de cada foto sigue en sus archivos.
 
 ## Prueba de restauración (cada 3 meses, 30 minutos)
 
@@ -292,8 +388,23 @@ pega en un chat, un correo ni GitHub.
    medias se rechaza), carga, y compara filas, contenido y
    **permisos** (quién puede ejecutar o leer qué, RLS y políticas) con los de producción al momento del respaldo. Debe
    mostrar la línea **`OK: … tablas y … filas iguales al respaldo; contenido idéntico en … tablas`** (paso 5/6);
-   después vienen las fotos (6/6) y la lista de lo que queda a mano. «Los PERMISOS
+   después la lista de lo que queda a mano. Un respaldo de la versión en dos partes dice en 6/6 «Este respaldo no trae
+   fotos del menú»: las fotos van en el punto 3b. «Los PERMISOS
    restaurados no son los del respaldo» o «NO coinciden» = no use esa copia: copie la línea y avise.
+3b. **Las fotos.** Con los archivos `canopy-fotos-….tar.age` (y sus `.sha256`) en una carpeta (por ejemplo la de
+   `archivo`, o los artefactos `fotos-cifradas` de las corridas de la última semana descomprimidos juntos), y
+   `ops/backup/restore-fotos.sh`:
+   ```
+   bash restore-fotos.sh <carpeta con los archivos de fotos> llave.txt ./fotos-prueba
+   ```
+   Toma el archivo de fotos más nuevo, comprueba la suma de cada archivo, descifra el más nuevo y los que su lista
+   nombra, y copia cada foto y cada factura de gastos comprobando su sha256. Debe terminar con **`OK: … de … fotos
+   restauradas y comprobadas (copia del …)`** (con facturas: «además N facturas restauradas y comprobadas»). Si dice
+   «FALTA el archivo …», ponga ese archivo en la carpeta y repita; si una foto falta en la copia más nueva, la busca
+   en los archivos más viejos de la carpeta y lo dice. Si el archivo más nuevo está dañado (cortado, por ejemplo), lo
+   dice («DAÑADO: …») y usa el anterior: la línea `OK:` lo repite con «ATENCIÓN: no se pudo usar el archivo más
+   nuevo»; esa copia es de un día antes. «La llave no abre los archivos de fotos» = use la otra llave. Para una fecha
+   anterior: "Fotos de otra fecha".
 4. **Permisos reales en la copia.**
    ```
    psql -X "$URL/canopy_restore" -c "select max(version), count(*) from canopy.migrations" \
@@ -320,8 +431,11 @@ pega en un chat, un correo ni GitHub.
    ```
    - El script **se niega** a restaurar encima de una base que ya tenga datos. Si el destino es un PostgreSQL limpio
      (no Supabase), él mismo le da la forma de Supabase con `restore-stub.sql`, que debe estar en su misma carpeta.
-   - Las fotos del menú quedan en la carpeta `fotos-restauradas-<fecha>`, junto al archivo del respaldo. No está
-     cifrada: bórrela cuando haya subido las fotos (vea "Después de restaurar").
+   - Las fotos del menú y las facturas de gastos: `bash ops/backup/restore-fotos.sh <carpeta con los
+     canopy-fotos-….tar.age> <llave>` las deja en la carpeta `fotos-restauradas-<fecha>`, junto a esos archivos (un
+     respaldo de antes de la versión en dos partes las trae dentro: `restore.sh` las deja allí mismo). Si el desastre
+     borró fotos antes de la última copia, use `--hasta` con el día anterior ("Fotos de otra fecha"). No está cifrada: bórrela cuando haya subido las fotos (vea
+     "Después de restaurar").
    - Las cuentas de acceso no van en el respaldo: se crean a mano (vea "Cuentas de acceso").
 3. Haga lo de "Después de restaurar" y "Cuentas de acceso".
 4. Cambie la dirección del proyecto en `website/config.js` y publique la versión (`docs/PUBLICAR.md`).
@@ -350,7 +464,8 @@ solas cuando vuelven a conectarse.
    where photo_url like 'https://<viejo>.supabase.co/%';
   ```
 - **Facturas de gastos** (solo si ya aplicó la 0015): cree también el depósito `expense-receipts` y sus reglas con
-  las líneas de `storage.` de las migraciones 0015 y 0025; los archivos se suben igual que las fotos.
+  las líneas de `storage.` de las migraciones 0015 y 0025; los archivos se suben igual que las fotos (la carpeta
+  `expense-receipts` dentro de `fotos-restauradas-<fecha>`, cuando la copia las tenía: hace falta E-17).
 - **Vault**: vuelva a poner los secretos (token del BCCR).
 - **Respaldos**: en el proyecto nuevo, paso 2 y una contraseña nueva (paso 3.4); actualice `CANOPY_DB_URL` y
   `SUPABASE_URL` en `canopy-respaldos`.
@@ -381,8 +496,8 @@ otra** (paso 3.4, punto 3): el pooler de Supabase guarda la contraseña anterior
 estaba abierta sigue viva. Haga esta reversión completa (cierra sus conexiones y quita la cuenta) y luego el paso 2, el
 paso 3.4 y el secreto nuevo:
 
-1. GitHub → `canopy-respaldos` → **Actions**: desactive "Respaldo nocturno", "Comprobar la conexión (sin respaldo)" y
-   "Ensayo en pruebas" (**Disable workflow**).
+1. GitHub → `canopy-respaldos` → **Actions**: desactive "Respaldo nocturno", "Respaldo de fotos", "Comprobar la
+   conexión (sin respaldo)" y "Ensayo en pruebas" (**Disable workflow**).
 2. SQL Editor → New query → pegue **todo** `supabase/tools/backup-account-rollback.sql` → Run. Debe decir
    **"listo: la cuenta canopy_backup ya no existe (…)"**. Si dice "REVISAR" o sale un **ERROR**, copie la fila o el
    mensaje en el chat; ejecutarlo otra vez no hace daño.
@@ -404,6 +519,9 @@ paso 2: no hace falta, el café sigue funcionando igual.
   - uno por mes por 24 meses;
   - uno por año para siempre.
 
+  Los archivos de fotos (`canopy-fotos-…`) se guardan todos: unos 150 MB por mes con las fotos de hoy (cada foto se
+  vuelve a copiar cada 7 días). Retirar los viejos es una decisión suya (E-55).
+
 La ley exige guardar los registros contables y tributarios varios años. Plan: al menos 10 años, a confirmar
 con su contador. Los respaldos anuales y la base misma cubren ese período.
 
@@ -411,7 +529,7 @@ con su contador. Los respaldos anuales y la base misma cubren ese período.
 
 | Concepto | Costo |
 |---|---|
-| GitHub Actions en el repositorio privado: 1–3 min por corrida, unos 90 al mes de los 2 000 gratis; las copias de 14 días ocupan unos 60 MB de los 500 MB gratis. Sin tarjeta registrada GitHub no cobra: si se acabaran, detiene las corridas | $0 |
+| GitHub Actions en el repositorio privado: dos corridas por noche de 1–3 min cada una, unos 150 minutos al mes de los 2 000 gratis. Las copias de 14 días ocupan el espacio de artefactos (500 MB gratis): 14 copias de la base más las de fotos, que traen solo lo nuevo (todas las fotos una vez por semana, unos 34 MB hoy). Lea el uso en Settings → Billing (E-48). La caché de las fotos ocupa unos pocos KB de los 10 GB gratis. Sin tarjeta registrada GitHub no cobra: si se acabaran, detiene las corridas | $0 |
 | Cloudflare R2 (dentro de los 10 GB gratis) | $0 |
 | age, rclone, PostgreSQL | $0 (gratuitos) |
 | Supabase Free: no da copias propias (por eso este respaldo); pausa solo proyectos sin uso por 7 días, no el del café | $0 |
