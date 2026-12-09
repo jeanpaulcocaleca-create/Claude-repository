@@ -12,7 +12,7 @@
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="keypad.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
 <script src="login.js"></script>
 <style>
 :root{
@@ -69,6 +69,11 @@ input{font:inherit;color:#26392C;background:#FCF8EC;border:1.5px solid var(--lin
 button.linkbtn{all:unset;cursor:pointer;color:var(--leaf);text-decoration:underline;font-size:.85rem;margin-top:.8rem;display:inline-block;min-height:0;width:auto}
 button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .err.ok{color:var(--ok,#4A7A4E)}
+/* the screen cannot read the orders (version 1): said plainly, never «nothing to prepare» */
+.knote{margin:1rem 1.2rem 0;padding:.8rem 1rem;border:2px solid var(--bad);border-radius:14px;background:rgba(232,106,90,.12);font-size:1.05rem}
+.knote b{display:block;font-size:1.15rem;margin-bottom:.2rem}
+.knote span{color:var(--soft)}
+.knote a{color:var(--leaf);font-weight:700;font-size:.9rem;margin-left:.4rem}
 </style>
 </head>
 <body>
@@ -100,7 +105,8 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
     <button class="ghost" id="soundBtn">Sound: on</button>
     <button class="ghost" id="outBtn">Sign out</button>
   </div>
-  <div class="board" id="board"><p class="empty">Nothing to prepare right now.</p></div>
+  <div class="knote" id="kNote" role="status" hidden><b>This screen is not receiving orders.</b><span id="kWhy"></span> <span id="kLast"></span><a href="contingencia.html" target="_blank" rel="noopener">What to do on paper</a></div>
+  <div class="board" id="board"><p class="empty">Loading…</p></div>
   <div class="readybar" id="readyBar" hidden>
     <span class="lbl">Ready, waiting for pickup</span>
     <span id="readyList"></span>
@@ -120,8 +126,8 @@ var lastRows = [];
 
 /* ---------- auth ---------- */
 async function refreshAuth(){
-  var s = await db.auth.getSession();
-  var authed = !!(s.data && s.data.session);
+  /* the library's sign-in, or the one this device holds when the system could not renew it (login.js, version 1) */
+  var authed = !!(window.HG_LOGIN && HG_LOGIN.session ? await HG_LOGIN.session(db) : ((await db.auth.getSession()).data || {}).session);
   document.getElementById('loginView').hidden = authed;
   document.getElementById('appView').hidden = !authed;
   document.getElementById('setupView').hidden = true;
@@ -132,7 +138,16 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
   var res = await HG_LOGIN.signIn(db);   /* login.js: says why a sign-in failed */
   if (res.ok) refreshAuth();
 });
-document.getElementById('outBtn').addEventListener('click', async function(){ await db.auth.signOut({scope: 'local'}); refreshAuth(); });
+document.getElementById('outBtn').addEventListener('click', async function(){
+  if (kDown && !confirm('The system is not answering: once signed out, this screen cannot sign in again until it answers. Sign out anyway?')) return;
+  var b = this; b.disabled = true; b.textContent = 'Signing out…';
+  try { localStorage.removeItem(KEPT); } catch (e) {} /* the kept tickets go first: signOut may end in a reload */
+  try {
+    if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
+    else await db.auth.signOut({scope: 'local'});
+  } finally { b.disabled = false; b.textContent = 'Sign out'; }
+  refreshAuth();
+});
 db.auth.onAuthStateChange(function(){ refreshAuth(); });
 
 /* ---------- sound (no audio file needed) ---------- */
@@ -169,7 +184,46 @@ document.addEventListener('visibilitychange', function(){ if (!document.hidden) 
 var withStation = true;    /* false until supabase/pos-stations.sql has been run */
 var withRounds = true;     /* false until supabase/pos-tabs.sql has been run: items added later to an open bill */
 var roundsRetry = 0;
-async function poll(){
+/* version 1: when the orders cannot be read the screen says so (it never shows «nothing to prepare» it does not know),
+   keeps the last tickets with their timers and colours, and while the system refuses or is silent looks every 15 s */
+var kDown = false, kRead = false, kLastOk = 0, kRun = null, kAgain = false, kTried = 0;
+/* no answer: no connection, a timeout, the whole service refusing (402, 429, 5xx) or PostgREST unable to reach the
+   database (PGRST000-003, a 503 that names its «schema cache»). Checked BEFORE any reading of the message, so an outage
+   is never taken for a database that needs setting up */
+function kLost(r){ return !!(r && r.error) && (!r.status || r.status === 401 || r.status === 402 || r.status === 408 || r.status === 429 || r.status >= 500 || /^PGRST00/.test(r.error.code || '')); }
+/* the last tickets read, kept on this device (today only): a reload or a restart during an outage still shows the orders
+   in progress, with their timers, under the notice (version 1) */
+var KEPT = 'hg-kitchen-last';
+function kDay(d){ d = d || new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function kKeep(rows){ try { localStorage.setItem(KEPT, JSON.stringify({day: kDay(), at: kLastOk, rows: rows})); } catch (e) {} }
+function kRestore(){
+  if (kRead || lastRows.length) return;
+  var k = null; try { k = JSON.parse(localStorage.getItem(KEPT) || 'null'); } catch (e) {}
+  if (!k || k.day !== kDay() || !Array.isArray(k.rows)) return;
+  lastRows = k.rows; kLastOk = k.at || 0;
+  render(true);
+}
+function kRefusing(){ var h = window.HG_LOGIN && HG_LOGIN.health ? HG_LOGIN.health() : {ok: true}; return !h.ok && h.kind !== 'offline' && h.kind !== 'network'; }
+function kNotice(){
+  var n = document.getElementById('kNote');
+  n.hidden = !kDown;
+  if (!kDown) return;
+  var h = window.HG_LOGIN && HG_LOGIN.health ? HG_LOGIN.health() : {ok: true};
+  document.getElementById('kWhy').textContent = navigator.onLine === false ? 'This device has no internet.'
+    : !h.ok ? 'The system is not answering. New orders come from the counter on a paper slip.'
+    : 'It tries again by itself every few seconds.';
+  var d = kLastOk ? new Date(kLastOk) : null;
+  document.getElementById('kLast').textContent = d ? 'Last read at ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '.' : '';
+}
+/* one look at a time: a look asked for meanwhile runs right after it, and the caller waits for that one too */
+function poll(){
+  if (kRun){ kAgain = true; return kRun; }
+  if (kDown && kRefusing() && Date.now() - kTried < 15000) return Promise.resolve();
+  kTried = Date.now();
+  kRun = (async function(){ try { do { kAgain = false; await poll1(); } while (kAgain); } finally { kRun = null; } })();
+  return kRun;
+}
+async function poll1(){
   var start = new Date(); start.setHours(0,0,0,0);
   if (!withRounds && Date.now() > roundsRetry) withRounds = true;
   /* today's orders, and a bill from an earlier day that came back with something new to make */
@@ -180,19 +234,23 @@ async function poll(){
   var cols = function(){ return base + (withRounds ? ',kitchen_round,kitchen_rev,order_items(item_name,qty,round,added_at)' : ',order_items(item_name,qty)') + (withStation ? ',station' : ''); };
   var c = cols(), r = await q(c);
   /* decide from the columns this request asked for: another poll running at the same time may have changed the flags */
-  if (r.error && /kitchen_round/.test(c) && /round|kitchen_rev|added_at/.test(r.error.message || '')){ withRounds = false; roundsRetry = Date.now() + 60000; r = await q(c = cols()); }
-  if (r.error && /station/.test(c) && /station/.test(r.error.message || '')){ withStation = false; r = await q(c = cols()); }
+  if (r.error && !kLost(r) && /kitchen_round/.test(c) && /round|kitchen_rev|added_at/.test(r.error.message || '')){ withRounds = false; roundsRetry = Date.now() + 60000; r = await q(c = cols()); }
+  if (r.error && !kLost(r) && /station/.test(c) && /station/.test(r.error.message || '')){ withStation = false; r = await q(c = cols()); }
   if (r.error){
-    if (/needs_kitchen|status|schema cache|does not exist/i.test(r.error.message || '')){
+    if (!kLost(r) && /needs_kitchen|schema cache|does not exist/i.test(r.error.message || '')){
       document.getElementById('appView').hidden = true;
       document.getElementById('setupView').hidden = false;
+      return;
     }
+    kDown = true; kNotice(); render();   /* not receiving: the last tickets stay, with their timers */
     return;
   }
+  kDown = false; kRead = true; kLastOk = Date.now(); kNotice();
   /* a setup message shown by mistake goes away as soon as a poll works (never over the sign-in screen) */
   document.getElementById('setupView').hidden = true;
   document.getElementById('appView').hidden = !document.getElementById('loginView').hidden;
   lastRows = r.data || [];
+  kKeep(lastRows);
   render();
 }
 
@@ -208,20 +266,22 @@ function mmss(ms){
   return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
 }
 
-function render(){
+function render(restored){
   var board = document.getElementById('board');
   var prep = lastRows.filter(function(o){ return o.status === 'preparing'; });
   var ready = lastRows.filter(function(o){ return o.status === 'ready'; });
   var ids = prep.map(function(o){ return o.id; });
-  /* a new ticket, or something added to a ticket already on the screen */
-  var more = prep.some(function(o){ return o.kitchen_rev != null && revs[o.id] != null && o.kitchen_rev > revs[o.id]; });
-  if (known !== null && (more || ids.some(function(id){ return known.indexOf(id) < 0; }))) chime('new');
-  known = ids;
-  revs = {}; prep.forEach(function(o){ if (o.kitchen_rev != null) revs[o.id] = o.kitchen_rev; });
+  /* a new ticket, or something added to a ticket already on the screen (never for the tickets kept on this device) */
+  if (!restored){
+    var more = prep.some(function(o){ return o.kitchen_rev != null && revs[o.id] != null && o.kitchen_rev > revs[o.id]; });
+    if (known !== null && (more || ids.some(function(id){ return known.indexOf(id) < 0; }))) chime('new');
+    known = ids;
+    revs = {}; prep.forEach(function(o){ if (o.kitchen_rev != null) revs[o.id] = o.kitchen_rev; });
+  }
 
   board.textContent = '';
-  if (!prep.length){
-    var e = document.createElement('p'); e.className = 'empty'; e.textContent = 'Nothing to prepare right now.'; board.appendChild(e);
+  if (!prep.length && !kDown){
+    var e = document.createElement('p'); e.className = 'empty'; e.textContent = kRead ? 'Nothing to prepare right now.' : 'Loading…'; board.appendChild(e);
   }
   var now = Date.now();
   prep.forEach(function(o){
@@ -272,25 +332,51 @@ function render(){
 
 async function markReady(o, btn){
   btn.disabled = true; btn.textContent = 'Saving…';
+  var wasOnline = navigator.onLine !== false;
   var u = db.from('orders').update({status: 'ready', ready_at: new Date().toISOString()}).eq('id', o.id);
   /* if something was added to the order since this screen last looked, it is not ready yet */
   if (withRounds && o.kitchen_round) u = u.eq('kitchen_round', o.kitchen_round).select('id');
   if (withRounds && o.kitchen_round && o.kitchen_rev != null) u = u.eq('kitchen_rev', o.kitchen_rev);
   var r = await u;
-  if (r.error){ btn.disabled = false; btn.textContent = 'Ready'; alert('Could not save. Check the connection and try again.'); return; }
+  if (r.error){
+    btn.disabled = false; btn.textContent = 'Ready';
+    var hr = window.HG_LOGIN && HG_LOGIN.health ? HG_LOGIN.health() : {ok: true};
+    /* sent but never answered (a timeout, a connection lost on the way): it may have been saved */
+    if (!r.status && wasOnline) alert('It is not known whether this was saved: the system did not answer. Tell the counter the order is ready; this screen shows it when the system answers.');
+    else alert(!hr.ok || kLost(r) ? 'Not saved: the system is not answering. Tell the counter the order is ready.' : 'Could not save. Check the connection and try again.');
+    poll();
+    return;
+  }
   if (withRounds && o.kitchen_round && !(r.data || []).length){ alert('Something was just added to this order. Check the ticket.'); poll(); return; }
   chime('ready');
   poll();
 }
 
-/* live timers between polls */
+/* live timers between polls, and the ticket's colour by the time it has waited (also while nothing can be read) */
 setInterval(function(){
   var now = Date.now();
-  document.querySelectorAll('.tk .wait').forEach(function(w){ w.textContent = mmss(now - Number(w.dataset.since)); });
+  document.querySelectorAll('.tk .wait').forEach(function(w){
+    var ms = now - Number(w.dataset.since), mins = ms / 60000, card = w.closest('.tk');
+    w.textContent = mmss(ms);
+    if (card){ card.classList.toggle('late', mins > 20); card.classList.toggle('warn', mins > 10 && mins <= 20); }
+  });
   var d = new Date();
   document.getElementById('clock').textContent = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }, 1000);
 
+/* the system answers again: read at once */
+addEventListener('hg-health', function(e){
+  if (document.getElementById('appView').hidden) return;
+  if (e.detail && e.detail.ok){ if (kDown){ kTried = 0; poll(); } }
+  else { kDown = true; kNotice(); render(); }   /* the system stopped answering: say it at once, keep the tickets */
+});
+/* the board from the sign-in this device holds, at once (version 1): the library may take a while when the system
+   does not answer, and the kitchen must see at least that it is not receiving */
+if (window.HG_LOGIN && HG_LOGIN.held && HG_LOGIN.held()){
+  document.getElementById('loginView').hidden = true; document.getElementById('appView').hidden = false;
+  kRestore();
+  poll(); clearInterval(pollTimer); pollTimer = setInterval(poll, 4000);
+}
 refreshAuth();
 </script>
 <script>

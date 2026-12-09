@@ -36,6 +36,18 @@ CHANGED+=(website/tv.html website/pantalla-menu.html website/pantalla-promos.htm
 NEW+=(website/fotos-lista.js)
 # The plan after the November outage, the backup in two parts and the guard on the home page's question log: migration 0043
 NEW+=(supabase/migrations/0043_chat_preguntas_guardia.sql)
+# Version 1, «La Caja sigue vendiendo» (continuity of the tills without Supabase and without connection): supabase-js
+# served from the site itself (every page that loads it), the sign-in kept through a refusal (login.js), the POS,
+# kitchen and time clock that keep working or say plainly they cannot, the contingency page and the offline start
+NEW+=(website/vendor/supabase-js-2.49.1/supabase.js website/vendor/supabase-js-2.49.1/591.supabase.js
+      website/vendor/supabase-js-2.49.1/LICENSE website/contingencia.html)
+CHANGED+=(website/accounting.html website/admin.html website/contabilidad.html website/home.html website/insights.html
+          website/inventory.html website/kitchen.html website/pantallas.html website/pos.html website/proveedores.html
+          website/reset.html website/room.html website/sales.html website/time.html website/login.js)
+# Version 1, «La Caja sigue vendiendo», its own commit: the offline start of the staff pages (the service worker sw.js,
+# registered by version.js on a published build over https; the kill switch sw-off.txt is NOT a file of this version)
+NEW+=(website/sw.js)
+CHANGED+=(website/version.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 
