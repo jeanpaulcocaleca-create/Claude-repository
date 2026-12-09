@@ -218,7 +218,8 @@ function kNotice(){
 /* version 5 «Menos consultas» (docs/ACTIVACION-CONSULTAS.md): the same tickets in one call, cocina_en_vivo (migration
    0045), which answers «igual» (a few bytes) when nothing changed since the stamp of its last answer. Without it (not
    applied, reverted) or when it fails by itself, the screen reads as before in the same look and leaves it alone for
-   10 minutes. The rhythm of the looks: HG_CONSULTAS in login.js (every 4 s as before, on screen during the café's hours) */
+   10 minutes. The rhythm of the looks: HG_CONSULTAS in login.js (every 4 s as before, on screen while the café is open;
+   slower only on the call's own answers, so without it the screen looks every 4 s as before) */
 var kSello = null;      /* the stamp of the tickets in lastRows, when they came from cocina_en_vivo */
 var kRpcOff = 0;        /* until then cocina_en_vivo is not asked (missing or failing by itself) */
 var kJson = '', kRitmo = null;
@@ -229,7 +230,7 @@ function kRhythm(){
 /* one look at a time: a look asked for meanwhile runs right after it, and the caller waits for that one too */
 function poll(){
   if (kRun){ kAgain = true; return kRun; }
-  if (kDown && kRefusing() && Date.now() - kTried < 15000) return Promise.resolve();
+  if (kDown && kRefusing() && Date.now() - kTried < 15000){ if (kRitmo) kRitmo.respuesta(null); return Promise.resolve(); }
   kTried = Date.now();
   kRun = (async function(){ try { do { kAgain = false; await poll1(); } while (kAgain); } finally { kRun = null; } })();
   return kRun;
@@ -243,18 +244,19 @@ async function poll1(){
     .or('created_at.gte."' + start.toISOString() + '",accepted_at.gte."' + start.toISOString() + '"').order('created_at'); };
   var base = 'id,created_at,accepted_at,ready_at,status,pickup_number,source,notes,guest_name,needs_kitchen,voided_at,rooms(number)';
   var cols = function(){ return base + (withRounds ? ',kitchen_round,kitchen_rev,order_items(item_name,qty,round,added_at)' : ',order_items(item_name,qty)') + (withStation ? ',station' : ''); };
-  var r = null, igual = false, rpcList = false;
+  var r = null, igual = false, rpcList = false, ans = null;
   if (withRounds && withStation && window.HG_CONSULTAS && Date.now() >= kRpcOff){
     var a = await db.rpc('cocina_en_vivo', {p_sello: kSello, p_desde: start.toISOString()});
     var d = a.data;
     if (!a.error && d && (d.igual === true || Array.isArray(d.comandas))){
-      if (kRitmo) kRitmo.quieto(d.quieto === true);
+      ans = d;
       if (d.igual === true){ r = {data: lastRows, error: null}; igual = true; }
       else { r = {data: d.comandas, error: null}; kSello = d.sello || null; rpcList = true; }
     }
     else if (HG_CONSULTAS.perdida(a)) r = a;   /* no answer from the system: as today's read with no answer */
     else { kRpcOff = Date.now() + 600000; kSello = null; }
   }
+  if (kRitmo) kRitmo.respuesta(ans);   /* only the call's own answers slow the screen down */
   if (!r){
     var c = cols(); r = await q(c);
     /* decide from the columns this request asked for: another poll running at the same time may have changed the flags */

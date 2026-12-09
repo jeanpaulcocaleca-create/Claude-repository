@@ -6,6 +6,9 @@
 --    changes it, all of them inside one transaction (one now(): the same second, the same microsecond); a change the
 --    screen does not show does not. Concurrent transactions: tests/sql/concurrency-consultas.sh.
 -- 4) the setting consultas_quieto (off by default) travels in every answer; at most 1000 rows, like PostgREST.
+-- 5) open or not (fix round of version 5): public.consultas_horario on the server's clock, the café's published hours
+--    and the owner's room-ordering window (app_settings, when room ordering is on), each with its margin; closed, the
+--    seconds until the next window opens. Every answer carries it, and the xmax of the read's snapshot.
 begin;
 select now() as t0, public.cr_today_start() as d0, public.cr_today_start() - interval '30 days' as c0 \gset
 
@@ -53,22 +56,25 @@ begin
                   case screen when 'caja' then test.caja_ref(public.cr_today_start(), public.cr_today_start() - interval '30 days')
                                           else test.cocina_ref(public.cr_today_start()) end, label || ': the list is the page''s own read');
   perform test.eq(case screen when 'caja' then public.caja_en_vivo(s, public.cr_today_start(), public.cr_today_start() - interval '30 days')
-                                          else public.cocina_en_vivo(s, public.cr_today_start()) end, '{"igual": true, "quieto": false}'::jsonb,
-                  label || ': with the new stamp, «igual»');
+                                          else public.cocina_en_vivo(s, public.cr_today_start()) end - 'abierto' - 'abre_en' - 'xmax',
+                  '{"igual": true, "quieto": false}'::jsonb, label || ': with the new stamp, «igual»');
   insert into seen (screen, label, sello) values (screen, label, s);
   return case when prev is null then 'first' else 'changed' end;
 end $$;
 
 -- 1) what they are ---------------------------------------------------------------------------------------------------------
 select test.eq((select string_agg(p.oid::regprocedure::text || ' ' || p.provolatile::text || ' ' || p.prosecdef::text || ' ' || array_to_string(p.proconfig, ';'), ' | ' order by 1)
-                  from pg_proc p where p.proname in ('caja_en_vivo', 'cocina_en_vivo') and p.pronamespace = 'public'::regnamespace),
-               'caja_en_vivo(text,timestamp with time zone,timestamp with time zone) s false search_path=public, pg_temp | cocina_en_vivo(text,timestamp with time zone) s false search_path=public, pg_temp',
-               '1 both read only (STABLE), SECURITY INVOKER, with a fixed search_path');
+                  from pg_proc p where p.proname in ('caja_en_vivo', 'cocina_en_vivo', 'consultas_horario', 'consultas_horario_cafe') and p.pronamespace = 'public'::regnamespace),
+               'caja_en_vivo(text,timestamp with time zone,timestamp with time zone) s false search_path=public, pg_temp | cocina_en_vivo(text,timestamp with time zone) s false search_path=public, pg_temp'
+               || ' | consultas_horario(timestamp with time zone) s false search_path=public, pg_temp | consultas_horario_cafe() s false search_path=public, pg_temp',
+               '1 all four read only (STABLE), SECURITY INVOKER, with a fixed search_path');
 select test.eq((select string_agg(r || ':' || has_function_privilege(r, 'public.caja_en_vivo(text,timestamptz,timestamptz)', 'execute')
-                                   || '/' || has_function_privilege(r, 'public.cocina_en_vivo(text,timestamptz)', 'execute'), ' ' order by r)
+                                   || '/' || has_function_privilege(r, 'public.cocina_en_vivo(text,timestamptz)', 'execute')
+                                   || '/' || has_function_privilege(r, 'public.consultas_horario(timestamptz)', 'execute')
+                                   || '/' || has_function_privilege(r, 'public.consultas_horario_cafe()', 'execute'), ' ' order by r)
                   from (values ('anon'), ('authenticated')) v(r)),
-               'anon:false/false authenticated:true/true', '1 only a signed-in login runs them, not a visitor');
-select test.eq((select count(*)::int from pg_proc p where p.proname in ('caja_en_vivo', 'cocina_en_vivo')
+               'anon:false/false/false/false authenticated:true/true/true/true', '1 only a signed-in login runs them, not a visitor');
+select test.eq((select count(*)::int from pg_proc p where p.proname in ('caja_en_vivo', 'cocina_en_vivo', 'consultas_horario', 'consultas_horario_cafe')
                   and exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0)), 0, '1 nothing granted to PUBLIC');
 select test.eq((select pg_get_indexdef('public.orders_en_vivo_idx'::regclass)),
                'CREATE INDEX orders_en_vivo_idx ON public.orders USING btree (created_at) WHERE ((voided_at IS NULL) AND ((status = ANY (ARRAY[''new''::text, ''preparing''::text, ''ready''::text])) OR ((paid IS FALSE) AND (status <> ''cancelled''::text))))',
@@ -78,6 +84,7 @@ select test.eq(public.setting('consultas_quieto'), '"off"'::jsonb, '1 and nobody
 select test.login('anon'); set role anon;
 select test.throws($$select public.caja_en_vivo()$$, 'permission denied', '1 a visitor cannot run caja_en_vivo');
 select test.throws($$select public.cocina_en_vivo()$$, 'permission denied', '1 a visitor cannot run cocina_en_vivo');
+select test.throws($$select public.consultas_horario()$$, 'permission denied', '1 a visitor cannot run consultas_horario');
 reset role;
 
 -- 2) the same rows and columns as today's reads ------------------------------------------------------------------------------
@@ -120,8 +127,12 @@ select test.eq((select count(*)::int from jsonb_array_elements((:'caja0'::jsonb)
 select test.eq(public.caja_en_vivo(), public.caja_en_vivo(null, :'d0', :'c0'), '2 without dates: the server''s Costa Rica day and 30 days before');
 select test.eq(public.cocina_en_vivo(), public.cocina_en_vivo(null, :'d0'), '2 the kitchen without a date: the server''s Costa Rica day');
 select test.eq(jsonb_array_length(public.caja_en_vivo(null, now() + interval '1 day', now() + interval '1 day') -> 'pedidos'), 0, '2 the dates the device sends are the ones used');
-select test.eq(public.caja_en_vivo('x') - 'sello' - 'pedidos', '{"quieto": false}'::jsonb, '2 a stamp that is not the current one: the full answer');
-select test.eq(length(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello')::text) <= 40, true, '2 «igual» is a few bytes (the full answer here is ' || length(:'caja0') || ')');
+select test.eq(public.caja_en_vivo('x') - 'sello' - 'pedidos', '{"quieto": false}'::jsonb || public.consultas_horario() || jsonb_build_object('xmax', pg_snapshot_xmax(pg_current_snapshot())::text::bigint),
+               '2 a stamp that is not the current one: the full answer, with the quiet setting, open or not, and the read''s xmax');
+select test.eq(length(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello')::text) <= 90, true, '2 «igual» is a few bytes, closed or open (the full answer here is ' || length(:'caja0') || ')');
+select test.eq((public.caja_en_vivo() ->> 'xmax')::bigint = pg_snapshot_xmax(pg_current_snapshot())::text::bigint
+               and (public.cocina_en_vivo(public.cocina_en_vivo() ->> 'sello') ->> 'xmax')::bigint = pg_snapshot_xmax(pg_current_snapshot())::text::bigint, true,
+               '2 xmax: the snapshot''s own (the list''s read), in the full answer and in «igual»');
 reset role;
 -- the same function under the other logins: what each sees directly, nothing more (SECURITY INVOKER, the same RLS)
 select test.login('owner', 'aal2'); set role authenticated;
@@ -205,7 +216,7 @@ reset role;
 -- 4) the quiet setting travels in every answer; the 1000-row cap ---------------------------------------------------------------
 insert into public.settings (key, value, updated_by) values ('consultas_quieto', '"on"', 'prueba 590');
 select test.login('cafe'); set role authenticated;
-select test.eq(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello'), '{"igual": true, "quieto": true}'::jsonb, '4 quiet on: «igual» says so');
+select test.eq(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello') - 'abierto' - 'abre_en' - 'xmax', '{"igual": true, "quieto": true}'::jsonb, '4 quiet on: «igual» says so');
 select test.eq(public.cocina_en_vivo() -> 'quieto', 'true'::jsonb, '4 quiet on: the full kitchen answer says so');
 reset role;
 update public.settings set value = '"off"' where key = 'consultas_quieto';
@@ -214,6 +225,50 @@ select 1000, 'pending', 'done', false, 'front', 'Barra', 'Cuenta ' || g from gen
 select test.login('cafe'); set role authenticated;
 select test.eq(jsonb_array_length(public.caja_en_vivo() -> 'pedidos'), 1000, '4 at most 1000 rows, like PostgREST (db-max-rows)');
 select test.eq(public.caja_en_vivo() -> 'pedidos', test.caja_ref(:'d0', :'c0'), '4 and the same 1000 as the page''s own read');
+reset role;
+
+
+-- 5) open or not ------------------------------------------------------------------------------------------------------------
+-- the café's published hours (spec 460 compares them with index.html and menu.html)
+select test.eq((select row(abre, cierra, margen_min)::text from public.consultas_horario_cafe()), '(06:00:00,19:00:00,30)', '5 the café''s hours: 06:00 to 19:00, half an hour each side');
+create function test.h(hora text) returns text language sql stable as $$
+  select (public.consultas_horario(('2026-12-09 ' || hora || ' America/Costa_Rica')::timestamptz))::text $$;
+update public.app_settings set room_orders_enabled = false where id = 1;
+select test.eq(test.h('05:29:59'), '{"abierto": false, "abre_en": 1}', '5 room ordering off: 05:29:59 closed, open in 1 s');
+select test.eq(test.h('05:30'), '{"abierto": true}', '5 05:30 open (06:00 less the margin)');
+select test.eq(test.h('12:00'), '{"abierto": true}', '5 midday open');
+select test.eq(test.h('19:29:59'), '{"abierto": true}', '5 19:29:59 still open (19:00 and the margin)');
+select test.eq(test.h('19:30'), '{"abierto": false, "abre_en": 36000}', '5 19:30 closed, open in 10 hours (05:30)');
+select test.eq(test.h('00:00'), '{"abierto": false, "abre_en": 19800}', '5 midnight: open in 5 h 30');
+select test.eq(test.h('23:59:59.5'), '{"abierto": false, "abre_en": 19801}', '5 just before midnight: whole seconds, rounded up');
+-- the room-ordering window the owner sets in the Gestor (admin.html), while room ordering is on
+update public.app_settings set room_orders_enabled = true, room_open = '07:00', room_close = '21:00' where id = 1;
+select test.eq(test.h('20:15'), '{"abierto": true}', '5 room ordering 07:00-21:00: 20:15 open (a guest''s order is accepted then)');
+select test.eq(public.consultas_horario('2026-12-10 02:15:00+00'), '{"abierto": true}'::jsonb, '5 the same moment written in UTC (02:15 UTC = 20:15 in Costa Rica)');
+select test.eq(test.h('21:29'), '{"abierto": true}', '5 21:29 open (21:00 and the margin)');
+select test.eq(test.h('21:30'), '{"abierto": false, "abre_en": 28800}', '5 21:30 closed, open in 8 hours (05:30)');
+update public.app_settings set room_orders_enabled = false where id = 1;
+select test.eq(test.h('20:15'), '{"abierto": false, "abre_en": 33300}', '5 the same window with room ordering off: 20:15 closed');
+update public.app_settings set room_orders_enabled = true, room_open = '04:00', room_close = '05:00' where id = 1;
+select test.eq(test.h('03:29'), '{"abierto": false, "abre_en": 60}', '5 an early room window (04:00): 03:29 closed, open in a minute');
+select test.eq(test.h('03:30') || ' ' || test.h('05:15'), '{"abierto": true} {"abierto": true}', '5 open from 03:30, and on into the café''s hours');
+update public.app_settings set room_open = '22:00', room_close = '02:00' where id = 1;
+select test.eq(test.h('23:00'), '{"abierto": false, "abre_en": 23400}', '5 a window past midnight never opens (as _room_is_open): 23:00 closed');
+update public.app_settings set room_open = '00:00', room_close = '23:59' where id = 1;
+select test.eq(test.h('03:00') || ' ' || test.h('23:59:59'), '{"abierto": true} {"abierto": true}', '5 room ordering all day: always open');
+-- every answer carries the verdict of the moment, under each login
+select test.login('cafe'); set role authenticated;
+select test.eq(public.caja_en_vivo() -> 'abierto', 'true'::jsonb, '5 the till''s answer: open (room ordering all day)');
+select test.eq(public.cocina_en_vivo(public.cocina_en_vivo() ->> 'sello') -> 'abierto', 'true'::jsonb, '5 the kitchen''s «igual» too');
+reset role;
+create or replace function public.consultas_horario_cafe(out abre time, out cierra time, out margen_min integer)
+  language sql stable set search_path = public, pg_temp as $$ select time '00:00', time '00:00', 0 $$;   -- (rolled back) no café hours
+update public.app_settings set room_orders_enabled = false where id = 1;
+select test.login('accountant', 'aal2'); set role authenticated;
+select test.eq(public.caja_en_vivo() - 'sello' - 'pedidos' - 'xmax', '{"quieto": false, "abre_en": null, "abierto": false}'::jsonb, '5 no window at all: closed, never opening (the accountant''s login too)');
+reset role;
+select test.login('owner', 'aal2'); set role authenticated;
+select test.eq(public.consultas_horario('2026-12-09 12:00 America/Costa_Rica'), '{"abre_en": null, "abierto": false}'::jsonb, '5 the owner''s login runs it');
 reset role;
 
 select test.done();

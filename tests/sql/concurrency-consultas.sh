@@ -11,7 +11,11 @@
 #  3) a status change by a transaction still open while the till looks: «igual» (nothing committed yet), then after the
 #     commit a new stamp;
 #  4) a sale queued offline arriving with a time 10 minutes old (earlier than everything on the screen): a new stamp;
-#  5) a transaction that rolls back: «igual» before and after (no false change).
+#  5) a transaction that rolls back: «igual» before and after (no false change);
+#  6) (fix round) every answer's xmax, the position of its read in the database's history: it never goes down from one
+#     look to the next, so the till, which drops a list only when its xmax is SMALLER than the one on screen, never drops
+#     a list read later; two reads either side of a commit can carry the SAME xmax (case 1: the earlier transaction's
+#     commit), so an equal xmax must not be dropped; a commit of a newer transaction (case 4) makes it larger.
 # On a database of its own, built fresh (tests/build-db.sh) and dropped at the end; tests/run-sql.sh runs it after the SQL
 # files when it is given no pattern (or the pattern names it). Usage: tests/sql/concurrency-consultas.sh [base database name]
 set -euo pipefail
@@ -56,17 +60,24 @@ look() {  # screen (caja|cocina), previous stamp ('' for none)
   local call
   if [ "$1" = caja ]; then call="public.caja_en_vivo(nullif('$2', ''), public.cr_today_start(), public.cr_today_start() - interval '30 days')"
   else call="public.cocina_en_vivo(nullif('$2', ''), public.cr_today_start())"; fi
-  q <<SQL | grep '^R:' | sed 's/^R://'
+  local out
+  out="$(q <<SQL
 select test.login('cafe') \g /dev/null
 set role authenticated;
 begin read only;
+with x as (select $call as a)
 select 'R:' || case when a ? 'igual' then 'igual' else (a ->> 'sello') || ' ' || coalesce((
          select string_agg(right(e ->> 'id', 2), ',' order by ord) from jsonb_array_elements(coalesce(a -> 'pedidos', a -> 'comandas')) with ordinality t(e, ord)
           where e ->> 'id' like 'c5900000-%'), '-') end
-  from (select $call as a) x;
+  from x
+union all select 'X:' || (a ->> 'xmax') from x;
 commit;
 SQL
+)"
+  echo "$out" | grep '^X:' | sed 's/^X://' >> "$TMP/xmax.log"   # every look's xmax, in the order of the looks (6)
+  echo "$out" | grep '^R:' | sed 's/^R://'
 }
+lastx() { tail -1 "$TMP/xmax.log"; }
 stamp() { echo "${1%% *}"; }
 ids() { echo "${1#* }"; }
 ins() {  # id suffix, created_at expression; a kitchen ticket that is also on the till (preparing, paid, today)
@@ -79,13 +90,13 @@ ins() {  # id suffix, created_at expression; a kitchen ticket that is also on th
 send a "begin; $(ins 01 'now()')"
 sleep 0.05
 send b "begin; $(ins 02 'now()') commit;"
-C1="$(look caja '')"; K1="$(look cocina '')"
+C1="$(look caja '')"; X1="$(lastx)"; K1="$(look cocina '')"
 ok "1) before the earlier one commits, the till shows only the later order" "$(ids "$C1")" "02"
 ok "1) and the kitchen" "$(ids "$K1")" "02"
 send a "commit;"
 ok "1) the earlier order's time is before the later one's (the case a newest-time stamp misses)" \
    "$(q -c "select (select created_at from public.orders where id = 'c5900000-0000-4000-8000-000000000001') < (select created_at from public.orders where id = 'c5900000-0000-4000-8000-000000000002')")" t
-C2="$(look caja "$(stamp "$C1")")"; K2="$(look cocina "$(stamp "$K1")")"
+C2="$(look caja "$(stamp "$C1")")"; X2="$(lastx)"; K2="$(look cocina "$(stamp "$K1")")"
 ok "1) after it commits, the till's next look is a full answer with both, in time order" "$(ids "$C2")" "01,02"
 ok "1) with a new stamp" "$([ "$(stamp "$C2")" != "$(stamp "$C1")" ] && [ "$C2" != igual ] && echo new)" new
 ok "1) the kitchen too" "$(ids "$K2") $([ "$(stamp "$K2")" != "$(stamp "$K1")" ] && echo new)" "01,02 new"
@@ -109,13 +120,13 @@ K4="$(look cocina '')"
 send a "begin; update public.orders set status = 'ready', ready_at = now() where id = 'c5900000-0000-4000-8000-000000000002';"
 ok "3) while it is open: «igual» for both" "$(look caja "$(stamp "$C4")") $(look cocina "$(stamp "$K4")")" "igual igual"
 send a "commit;"
-C5="$(look caja "$(stamp "$C4")")"; K5="$(look cocina "$(stamp "$K4")")"
+C5="$(look caja "$(stamp "$C4")")"; K5="$(look cocina "$(stamp "$K4")")"; X5="$(lastx)"
 ok "3) after the commit: new stamps for both" \
    "$([ "$C5" != igual ] && [ "$(stamp "$C5")" != "$(stamp "$C4")" ] && echo new) $([ "$K5" != igual ] && [ "$(stamp "$K5")" != "$(stamp "$K4")" ] && echo new)" "new new"
 
 # 4) a sale queued offline arrives with its own, older time ----------------------------------------------------------------
 send b "begin; $(ins 05 "now() - interval '10 minutes'") commit;"
-C6="$(look caja "$(stamp "$C5")")"; K6="$(look cocina "$(stamp "$K5")")"
+C6="$(look caja "$(stamp "$C5")")"; X6="$(lastx)"; K6="$(look cocina "$(stamp "$K5")")"
 ok "4) a sale 10 minutes old arriving now: a new stamp, first in the list" \
    "$([ "$C6" != igual ] && [ "$(stamp "$C6")" != "$(stamp "$C5")" ] && echo new) $(ids "$C6")" "new 05,03,04,01,02"
 ok "4) the kitchen too" "$([ "$K6" != igual ] && echo new) $(ids "$K6")" "new 05,03,04,01,02"
@@ -125,6 +136,15 @@ send a "begin; $(ins 06 'now()') update public.orders set guest_name = 'nadie' w
 ok "5) while it is open: «igual»" "$(look caja "$(stamp "$C6")") $(look cocina "$(stamp "$K6")")" "igual igual"
 send a "rollback;"
 ok "5) after its rollback: still «igual»" "$(look caja "$(stamp "$C6")") $(look cocina "$(stamp "$K6")")" "igual igual"
+
+# 6) xmax ----------------------------------------------------------------------------------------------------------------
+ok "6) every answer carries an xmax (a whole number)" "$(grep -cvE '^[0-9]+$' "$TMP/xmax.log" || true) $(wc -l < "$TMP/xmax.log" | tr -d ' ')" "0 $(grep -c . "$TMP/xmax.log")"
+ok "6) it never goes down from one look to the next (a list read later never has a smaller one)" \
+   "$(awk 'NR > 1 && $1 < p { d++ } { p = $1 } END { print d + 0 }' "$TMP/xmax.log")" 0
+ok "6) case 1, either side of the earlier transaction's commit: the later list's xmax is not smaller (equal is possible: the page keeps it)" \
+   "$([ "$X2" -ge "$X1" ] && echo ok)" ok
+ok "6) case 4, after a newer transaction's commit: larger (the till drops a list read before it, if it comes late)" \
+   "$([ "$X6" -gt "$X5" ] && echo ok)" ok
 
 exec 7>&- 8>&-
 wait 2>/dev/null || true

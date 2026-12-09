@@ -1,5 +1,5 @@
 -- supabase/tools/reversion-0045.sql alone: undoes migration 0045 (version 5, the till's and the kitchen's one-call read) and
--- 0045 then applies again. It refuses while 0045 is not applied or a later migration is; it drops the two functions and
+-- 0045 then applies again. It refuses while 0045 is not applied or a later migration is; it drops the four functions and
 -- the index of 0045 and nothing else, deletes or changes no row (no order, line or setting: consultas_quieto stays, with
 -- the value the owner gave it), and takes version 45 off the ledger; release-check then says [45] is missing and no
 -- function a page needs is (the pages of version 5 fall back to today's read by themselves: spec 460). 0045 then applies
@@ -39,7 +39,7 @@ insert into public.order_items (order_id, item_name, price_crc, qty) values ('59
 insert into public.settings (key, value, updated_by) values ('consultas_quieto', '"on"', 'prueba 595');
 select test.login('cafe'); set role authenticated;
 select public.caja_en_vivo() ->> 'sello' as sello45 \gset
-select test.eq(public.caja_en_vivo(:'sello45'), '{"igual": true, "quieto": true}'::jsonb, '0 (fixture) under 0045: the one-call read answers «igual», quiet on');
+select test.eq(public.caja_en_vivo(:'sello45') - 'abierto' - 'abre_en' - 'xmax', '{"igual": true, "quieto": true}'::jsonb, '0 (fixture) under 0045: the one-call read answers «igual», quiet on');
 reset role;
 create temp table f45 as select * from test.fns595();
 create temp table t45 as select * from test.trg595();
@@ -70,9 +70,9 @@ select test.eq(test.diff595('f45', '(select * from test.fns595())') || test.diff
 set local lock_timeout = 0;   -- as before the reversal (it sets its own for the transaction)
 select test.eq(public.canopy_schema_version(), 44, '2 back at version 44');
 select test.eq((select string_agg(f.k, ' ' order by f.k) from f45 f where not exists (select 1 from test.fns595() g where g.k = f.k)),
-               'caja_en_vivo(text,timestamp with time zone,timestamp with time zone) cocina_en_vivo(text,timestamp with time zone)',
-               '2 exactly the two functions of 0045 are gone');
-select test.eq(test.diff595('(select * from f45 where k not like ''c%_en_vivo(%'')', '(select * from test.fns595())'), '', '2 every other function as it was');
+               'caja_en_vivo(text,timestamp with time zone,timestamp with time zone) cocina_en_vivo(text,timestamp with time zone) consultas_horario(timestamp with time zone) consultas_horario_cafe()',
+               '2 exactly the four functions of 0045 are gone');
+select test.eq(test.diff595('(select * from f45 where k not like ''c%_en_vivo(%'' and k not like ''consultas_horario%'')', '(select * from test.fns595())'), '', '2 every other function as it was');
 select test.eq(test.diff595('t45', '(select * from test.trg595())'), '', '2 no trigger changed (0045 adds none)');
 select test.eq(test.diff595('i45', '(select * from test.idx595())'),
                'orders_en_vivo_idx:CREATE INDEX orders_en_vivo_idx ON public.orders USING btree (created_at) WHERE ((voided_at IS NULL) AND ((status = ANY (ARRAY[''new''::text, ''preparing''::text, ''ready''::text])) OR ((paid IS FALSE) AND (status <> ''cancelled''::text))))',
@@ -83,6 +83,7 @@ select test.eq(public.setting('consultas_quieto'), '"on"'::jsonb, '2 the setting
 select test.login('cafe'); set role authenticated;
 select test.throws($$select public.caja_en_vivo()$$, 'does not exist', '2 the till''s one-call read is gone (the page falls back to today''s read)');
 select test.throws($$select public.cocina_en_vivo()$$, 'does not exist', '2 the kitchen''s too');
+select test.throws($$select public.consultas_horario()$$, 'does not exist', '2 and the hours (the pages then look at today''s rhythm: spec 460)');
 select test.eq((select count(*)::int from public.orders where voided_at is null and status in ('new', 'preparing', 'ready') and created_at >= public.cr_today_start()
                    and id = '59500000-0000-4000-8000-000000000001'), 1, '2 today''s read still finds the live order');
 reset role;
@@ -108,7 +109,7 @@ select test.eq(test.diff595('f45', '(select * from test.fns595())') || test.diff
                || test.diff595('i45', '(select * from test.idx595())'), '', '3 the same functions (text and rights), triggers and index as the first time');
 select test.eq(test.diff595('d44', '(select * from test.data595())'), '', '3 no row added or changed (the setting keeps the owner''s value)');
 select test.login('cafe'); set role authenticated;
-select test.eq(public.caja_en_vivo(:'sello45'), '{"igual": true, "quieto": true}'::jsonb, '3 the same stamp as before the reversal: the screens go on with «igual»');
+select test.eq(public.caja_en_vivo(:'sello45') - 'abierto' - 'abre_en' - 'xmax', '{"igual": true, "quieto": true}'::jsonb, '3 the same stamp as before the reversal: the screens go on with «igual»');
 reset role;
 create temp table d45b as select * from test.data595();
 \o /dev/null

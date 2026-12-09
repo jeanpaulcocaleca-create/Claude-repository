@@ -497,46 +497,47 @@
    The till and the kitchen screen look at the orders with one call that answers «igual» (a few bytes) when nothing
    changed since their last look (migration 0045). Here: how often they look. In a page of its own script it would not
    be kept for the offline start (sw.js keeps only these scripts), so it lives in this one, which both pages load.
-     * on screen, during the café's hours: as before, every 5 s (till) and every 4 s (kitchen), start to start;
+     * as before, every 5 s (till) and every 4 s (kitchen), start to start, whenever the last look was NOT answered by
+       that call: before its first answer, without migration 0045 or after its reversal, while it fails or is left alone,
+       with no answer from the system, offline. Only the call's answers slow a screen down, so the reversal of 0045 alone
+       brings back the rhythm of before on the pages already open, from their next look;
+     * on screen while the café is open, as the call says (the café's published hours or the owner's room-ordering
+       window, on the server's clock, half an hour each side): as before;
      * the tab hidden (another app or tab in front): every 30 s, and at once when it is shown again;
-     * outside the café's hours (index.html: every day 06:00 to 19:00; half an hour before and after count as open),
-       after 10 minutes with nothing new and nothing done on this device: every 60 s;
+     * closed, after 10 minutes with nothing new and nothing done on this device: every 60 s, never past the moment the
+       call said it opens;
      * the setting consultas_quieto «on» (off by default, E-50), after 10 quiet minutes: every 15 s;
      * anything done on this device (a sale, «Listo», a tap or a key) or anything new seen brings it back to its rhythm,
-       looking at once when it had slowed down.
+       looking at once when it had slowed down. A sign-in renewed by itself, or the system answering again, is a look,
+       not something done on this device.
    HG_CONSULTAS.ritmo(mirar, ms)   looks with mirar() on that rhythm, the first time after ms (the page has just looked)
-     .reinicio()  the page has just looked by itself: the next look counts from now
-     .propia()    something done on this device (the page looks by itself): back to the rhythm
-     .cambio()    the last look brought something new
-     .quieto(on)  the setting, as the last answer said
-     .estado()    {espera, horario, calma, quieto} (spec 460)
+     .reinicio()     the page has just looked by itself: the next look counts from now
+     .propia()       something done on this device (the page looks by itself): back to the rhythm
+     .cambio()       the last look brought something new
+     .respuesta(d)   this look's answer from the call ({quieto, abierto, abre_en}), or null: this look got none
+     .estado()       {espera, servidor, abierto, calma, quieto} (spec 460)
    HG_CONSULTAS.perdida(r)   the call got no answer from the system (no connection, a timeout, 401, 402, 408, 429, a
      gateway 502-504 or 520 and up): the page does what it does today when its own read gets no answer, without asking
      again. Any other error (the function missing after a reversal, a refusal, a failure of its own) is not «no answer»:
      the page reads as before in the same look, and leaves the function alone for 10 minutes. */
 window.HG_CONSULTAS = (function () {
   'use strict';
-  var HORARIO = { abre: '06:00', cierra: '19:00', margen: 30 };
   var OCULTA = 30000, FUERA = 60000, QUIETO = 15000, CALMA_MIN = 10;
-  function prueba() { return window.HG_CONSULTAS_PRUEBA || {}; }   /* tests only: other hours, other quiet minutes */
-  function minutos(s) { var p = String(s).split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); }
-  /* Costa Rica: UTC−6 all year */
-  function enHorario(t) {
-    var h = prueba().horario || HORARIO, d = new Date((t || Date.now()) - 6 * 3600000), m = d.getUTCHours() * 60 + d.getUTCMinutes();
-    return m >= minutos(h.abre) - (h.margen || 0) && m < minutos(h.cierra) + (h.margen || 0);
-  }
+  function prueba() { return window.HG_CONSULTAS_PRUEBA || {}; }   /* tests only: other quiet minutes */
   function perdida(r) {
     var s = r && r.status;
     return !!(r && r.error) && (!s || s === 401 || s === 402 || s === 408 || s === 429 || (s >= 502 && s <= 504) || s >= 520);
   }
   function ritmo(mirar, normal) {
-    var timer = null, ultimo = Date.now(), quieto = false, espera = normal;
+    var timer = null, ultimo = Date.now(), espera = normal;
+    var serv = null;   /* the call's answer to the last look: {quieto, abierto, abre (ms after at), at}; null: none */
     function calma(now) { var m = prueba().calmaMin; return now - ultimo >= (m != null ? m : CALMA_MIN) * 60000; }
     function siguiente() {
+      if (!serv) return normal;   /* the last look was not the call's answer: as before */
       var now = Date.now();
       if (document.visibilityState === 'hidden') return Math.max(normal, OCULTA);
-      if (!enHorario(now) && calma(now)) return Math.max(normal, FUERA);
-      if (quieto && calma(now)) return Math.max(normal, QUIETO);
+      if (!serv.abierto && calma(now)) return Math.max(normal, serv.abre == null ? FUERA : Math.min(FUERA, serv.at + serv.abre - now));
+      if (serv.quieto && calma(now)) return Math.max(normal, QUIETO);
       return normal;
     }
     function plan(ms) { clearTimeout(timer); espera = ms; timer = setTimeout(tick, ms); }
@@ -551,9 +552,15 @@ window.HG_CONSULTAS = (function () {
       reinicio: function () { plan(siguiente()); },
       propia: function () { ultimo = Date.now(); if (espera > normal) plan(normal); },
       cambio: function () { ultimo = Date.now(); if (espera > normal) plan(normal); },
-      quieto: function (on) { quieto = !!on; },
-      estado: function () { var now = Date.now(); return { espera: espera, horario: enHorario(now), calma: calma(now), quieto: quieto }; }
+      respuesta: function (d) {
+        serv = d ? { quieto: d.quieto === true, abierto: d.abierto !== false, abre: typeof d.abre_en === 'number' ? d.abre_en * 1000 : null, at: Date.now() } : null;
+        var s = siguiente(); if (s < espera) plan(s);   /* faster now (no answer, open again, the setting off): from now */
+      },
+      estado: function () {
+        var now = Date.now();
+        return { espera: espera, servidor: !!serv, abierto: serv ? serv.abierto : null, calma: calma(now), quieto: !!(serv && serv.quieto) };
+      }
     };
   }
-  return { ritmo: ritmo, perdida: perdida, enHorario: enHorario, HORARIO: HORARIO };
+  return { ritmo: ritmo, perdida: perdida };
 })();

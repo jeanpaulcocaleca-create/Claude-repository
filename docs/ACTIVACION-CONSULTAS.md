@@ -15,11 +15,14 @@ haya cambiado. Son unas 37 500 consultas automáticas al día (plan del corte de
 
 | Hoy | Con la versión 5 |
 |---|---|
-| Cada mirada baja la lista entera (en la prueba, unos 1 400 bytes por mirada en una caja; más con más pedidos abiertos) | Cada mirada es **una sola consulta** que manda el «sello» de la respuesta anterior. Si nada cambió, el sistema contesta **«igual»** (32 bytes); si algo cambió, contesta en esa misma respuesta la lista completa y un sello nuevo |
+| Cada mirada baja la lista entera (en la prueba, unos 1 400 bytes por mirada en una caja; más con más pedidos abiertos) | Cada mirada es **una sola consulta** que manda el «sello» de la respuesta anterior. Si nada cambió, el sistema contesta **«igual»** (unos 66 bytes; 84 con el café cerrado, porque dice también cuánto falta para abrir); si algo cambió, contesta en esa misma respuesta la lista completa y un sello nuevo |
 | Caja cada 5 s, cocina cada 4 s, siempre | **Lo mismo con la pantalla a la vista durante el horario del café**: la misma demora que hoy (sección 2) |
-| Igual con la pestaña escondida o de noche | Más lento solo en dos casos: **pestaña escondida** (otra pestaña al frente, pantalla bloqueada): cada 30 s; **fuera de horario** (antes de las 5:30 o después de las 19:30, hora de Costa Rica) y con 10 minutos sin nada nuevo ni nadie tocando la pantalla: cada 60 s |
+| Igual con la pestaña escondida o de noche | Más lento solo en dos casos: **pestaña escondida** (otra pestaña al frente, pantalla bloqueada): cada 30 s; **con el café cerrado** y 10 minutos sin nada nuevo ni nadie tocando la pantalla: cada 60 s, y nunca más allá de la hora en que abre. «Cerrado» lo dice el sistema con su propio reloj (hora de Costa Rica): fuera del horario publicado del café (6:00 a 19:00) **y** fuera de la ventana de pedidos de habitación que usted pone en el Gestor (la de fábrica es 7:00 a 16:00), cada uno con media hora antes y después. Con esos horarios: antes de las 5:30 y después de las 19:30 |
 | — | Vuelve a su ritmo **enseguida**: al tocar la pantalla o una tecla, al volver a mostrar la pestaña, con cualquier venta, cobro o «Listo» hecho en ese aparato, o en cuanto una mirada trae algo nuevo |
 | — | Un ajuste nuevo en Inicio → Ajustes, **«Cajas y cocina con el café quieto», apagado**. Encendido: después de 10 minutos sin nada nuevo, cajas y cocina miran cada 15 s (el primer pedido después de un rato quieto puede tardar hasta 15 s). Se decide después de leer «Logs Ingest» (E-50) |
+
+Una renovación del ingreso que el sistema hace solo (más o menos una vez por hora) **no** cuenta como «alguien tocó la
+caja»: no deshace el ritmo lento.
 
 Lo que **no** cambia: lo que muestran la Caja y la Cocina, el sonido de pedido nuevo y de pedido listo, los colores, los
 botones, el cobro, las ventas guardadas en el aparato durante un corte (versión 1, «La Caja sigue vendiendo»: sus
@@ -29,10 +32,19 @@ pruebas 430, 431 y 432 pasan sin cambios), el Reloj, las TV (versión 4), los pr
 una cuenta nueva tardó 7,8 s en aparecer (hoy 2,5) y una comanda anulada quedó 63 s en cocina. Aquí la lista viaja en la
 misma respuesta que el «igual»: una consulta por mirada, como hoy.
 
-**Sin la 0045, o si falla, las páginas hacen exactamente lo de hoy.** Si la función no existe (no aplicada, revertida)
-o falla por sí misma, la pantalla lee como hoy en esa misma mirada y no vuelve a preguntarle a la función durante 10
-minutos. Si el sistema no contesta (corte, 402, sin internet), la pantalla hace lo que hace hoy cuando su lectura no
-recibe respuesta (versión 1: la cocina dice «Esta pantalla no está recibiendo pedidos.» y conserva sus comandas).
+**Sin la 0045, o si falla, las páginas hacen exactamente lo de hoy, también en el ritmo.** Si la función no existe (no
+aplicada, revertida) o falla por sí misma, la pantalla lee como hoy en esa misma mirada y no vuelve a preguntarle a la
+función durante 10 minutos. Si el sistema no contesta (corte, 402, sin internet), la pantalla hace lo que hace hoy cuando
+su lectura no recibe respuesta (versión 1: la cocina dice «Esta pantalla no está recibiendo pedidos.» y conserva sus
+comandas). **Solo una respuesta de la función puede hacer que una pantalla mire más despacio**: en todos esos casos la
+caja mira cada 5 s y la cocina cada 4, también con la pestaña escondida, de noche o con el ajuste encendido. Por eso la
+vuelta atrás de la base (sección 7) devuelve el ritmo de hoy a las pantallas ya abiertas, desde su mirada siguiente, sin
+recargarlas ni volver a publicar (prueba 460, número 8).
+
+**Una respuesta vieja no tapa una nueva.** Cada respuesta trae la posición de su lectura en la base (`xmax`: una lectura
+posterior nunca tiene un número menor). Si dos miradas se cruzan en el camino, la Caja muestra la lista leída después
+apenas llega, y descarta la leída antes si llega tarde (prueba 460, número 10). Con el mismo número no descarta nada, como
+hoy: dos lecturas a un lado y otro de una venta pueden tenerlo igual (medido en `tests/sql/concurrency-consultas.sh`).
 
 **Por qué el sello no se equivoca.** El sello es la huella (md5) del texto exacto de la lista que la pantalla muestra.
 Cambia con cualquier cambio visible: un pedido nuevo de otro aparato, una línea agregada, una anulación, una
@@ -49,39 +61,65 @@ Supabase las anota (pregunta abierta).
 
 **Consultas por hora, por pantalla, en horario y a la vista**
 
-| Pantalla | Hoy: consultas | Hoy: permisos (OPTIONS) | Hoy: bytes de respuesta | Versión 5: consultas | Versión 5: permisos | Versión 5: bytes de respuesta |
+| Pantalla | Hoy: consultas | Hoy: permisos (OPTIONS) | Hoy: bytes de respuesta* | Versión 5: consultas | Versión 5: permisos | Versión 5: bytes de respuesta* |
 |---|---|---|---|---|---|---|
-| Caja sin cuenta abierta | 720 | 420 | 1 022 400 | 720 | 360–400 | 23 040 (32 por mirada) |
+| Caja sin cuenta abierta | 720 | 420 | 1 022 400 | 720 | 360–400 | 47 520 (66 por mirada) |
 | Caja con una cuenta abierta | 720 | 390 | 1 022 400 | igual que la anterior | | |
-| Cocina | 900 | 450 | 834 300 | 920 (23 en 90 s; una cada 4 s son 900) | 480 | 29 440 |
+| Cocina | 900 | 450 | 834 300 | 920 (23 en 90 s; una cada 4 s son 900) | 450–480 | 60 720 |
 | TV antigua (`tv.html`) | 180 | 180 | 625 320 | sin cambio (versión 4) | | |
 | Pantalla A (menú) | 240 | 240 | 952 080 | sin cambio (versión 4) | | |
 | Pantalla B (promociones) | 120 | 120 | 66 690 | sin cambio (versión 4) | | |
 
 Más una renovación del ingreso por hora y por aparato, igual antes y después.
 
-**Cuando la pantalla va más lenta (versión 5)**
+\* Bytes del **cuerpo** de cada respuesta **sin comprimir y sin encabezados**, como los cuenta el sustituto local. En
+Supabase las respuestas grandes viajan comprimidas y cada respuesta lleva además sus encabezados (unos cientos de bytes,
+iguales antes y después; no medidos aquí). Por eso los bytes que de verdad viajan bajan **bastante menos** que lo que
+muestra el cuadro: el cuadro sirve para comparar las listas, no para calcular la factura de transferencia.
+
+**Cuando la pantalla va más lenta (versión 5; solo con la 0045 contestando)**
 
 | Caso | Ritmo | Medido (consultas por hora) |
 |---|---|---|
 | Pestaña escondida | cada 30 s, caja y cocina | caja: 120 |
-| Fuera de horario, después de 10 minutos quietos | cada 60 s, caja y cocina | caja: 48, cocina: 48 (2 miradas en 150 s; una cada 60 s son 60) |
+| Café cerrado (reloj del servidor; el horario de pedidos a la habitación cuenta como abierto), después de 10 minutos quietos | cada 60 s, caja y cocina (nunca más allá de la hora en que abre) | caja: 48, cocina: 48 (2 miradas en 150 s; una cada 60 s son 60) |
 | Ajuste «café quieto» encendido, después de 10 minutos quietos | cada 15 s, caja y cocina | caja: 240 |
 
 En los tres casos, al mostrar la pestaña, al tocar una tecla o con un pedido nuevo, la mirada siguiente es inmediata y
-el ritmo vuelve a 5 s (caja) y 4 s (cocina): comprobado en la prueba 460.
+el ritmo vuelve a 5 s (caja) y 4 s (cocina): comprobado en la prueba 460. La renovación automática del ingreso (una vez
+por hora) no cuenta como una acción: después de ella las dos pantallas siguieron cada 60 s (prueba 460, punto 2). Con la
+0045 quitada mientras las pantallas iban lentas, volvieron a 5 s y 4 s desde su mirada siguiente (la caja escondida a los
+30 s, la caja y la cocina cerradas a los 60 s), sin recargar; una caja abierta después sobre la base sin la 0045 nunca
+fue más lenta (prueba 460, punto 8).
 
 **La demora, con 300 ms agregados a cada consulta** (tiempo hasta que el pedido aparece en la otra pantalla)
 
-| Prueba | Versión 5 | Sin la función (como hoy) |
+| Prueba | Versión 5 | La página nueva sin la función |
 |---|---|---|
-| Pedido de otro aparato justo después de un «Listo» propio (5 veces, la caja) | mediana 4,2 s (de 4,1 a 4,3; dos corridas) | mediana 4,2 s (de 3,9 a 4,2; dos corridas) |
-| Comanda cancelada en otro aparato entre dos miradas: desaparece de cocina / de la caja | 2,9 s / 3,6 s (las dos corridas) | — |
-| Pedido anulado en otro aparato: cocina / caja | 0,7 s / 2,4 s | — |
-| Pedido entregado en otro aparato: cocina / caja | 2,4 s / 1,1 s | — |
-| Primer pedido después de un rato quieto: cocina fuera de horario / caja con el ajuste encendido | 21, 21 y 51 s en tres corridas (como mucho 60) / 7,8 s (como mucho 15) | — |
+| Pedido de otro aparato justo después de un «Listo» propio (5 veces, la caja) | mediana 4,2 s (de 4,1 a 4,3; cuatro corridas) | mediana 4,2 s (de 3,8 a 4,2; cuatro corridas) |
+| Comanda cancelada en otro aparato entre dos miradas: desaparece de cocina / de la caja | 2,9 s / 3,5 a 3,6 s (cuatro corridas) | — |
+| Pedido anulado en otro aparato: cocina / caja | 0,7 a 0,8 s / 2,4 s | — |
+| Pedido entregado en otro aparato: cocina / caja | 2,4 a 2,5 s / 1,1 s | — |
+| Primer pedido después de un rato quieto: cocina fuera de horario / caja con el ajuste encendido | 21, 21, 51, 57 y 57 s en cinco corridas (como mucho 60) / 7,8, 15,0 y 15,0 s (como mucho 15) | — |
+| Pedido de habitación con el café cerrado, dentro del horario de pedidos a la habitación: caja / cocina | 4,5 s / 1,9 s, dos corridas (ritmo normal: ese rato cuenta como abierto) | — |
+| Café cerrado que abre en 45 s: la espera más larga / pedido 1 s después de abrir, caja y cocina | 35 s y 40 s (nunca pasa la hora de apertura) / 3,9 a 4,0 s y 3,3 s, dos corridas | — |
+| Dos respuestas que llegan en otro orden que el de su lectura (la caja) | la leída después aparece al llegar (0,05 s); la leída antes, que llega tarde, se descarta: el pedido nuevo sigue en pantalla | — |
 
-Con una mirada cada 4 o 5 s, lo esperable es entre 0 y 5 s más la demora de la red: esta versión queda igual que hoy.
+Con una mirada cada 4 o 5 s, lo esperable es entre 0 y 5 s más la demora de la red.
+
+**Comparada con las páginas de hoy** (las de antes de la versión 5, `aa9837f`, abiertas al mismo tiempo en el mismo
+sustituto; las cuatro pantallas empiezan a mirar en el mismo momento y el cambio llega en un momento al azar de la vuelta;
+300 ms agregados a cada consulta; prueba 460, punto 11, dos corridas):
+
+| Cambio en otro aparato | Caja versión 5 / hoy | Cocina versión 5 / hoy | Diferencia por par (mediana; la mayor) |
+|---|---|---|---|
+| Pedido nuevo (8 veces por corrida) | mediana 2,8 y 4,0 s / 2,8 y 4,0 s | mediana 2,4 y 3,0 s / 2,4 y 3,0 s | 0 ms; 47 ms |
+| Comanda cancelada (6 veces por corrida) | mediana 3,8 y 1,5 s / 3,8 y 1,5 s | mediana 2,8 y 2,4 s / 2,8 y 2,4 s | 0 a 5 ms; 43 ms |
+
+Las medianas cambian de una corrida a otra porque el momento del cambio es al azar; la diferencia entre la página nueva
+y la de hoy, en el mismo momento, queda en milisegundos. La prueba exige una diferencia mediana de 0,4 s como mucho.
+La columna «La página nueva sin la función» del cuadro anterior es otra cosa: la página de la versión 5 sobre una base
+sin la 0045.
 
 **La base de datos** (copia local con 54 756 pedidos, un año a 150 ventas diarias, leída como el ingreso del café):
 
@@ -120,8 +158,9 @@ Cuentas para 30 días, dos cajas y una cocina abiertas 13 horas al día, TV como
 | Versión 5, ajuste encendido, suponiendo medio horario quieto | 1,1 – 2,6 GB |
 | Si hoy cajas y cocina quedan encendidas de noche | hoy unos 1,2 – 2,2 GB más; con la versión 5 casi todo eso se va |
 
-**Conclusión honesta:** la versión 5 baja mucho el tráfico de cajas y cocina (los bytes de respuesta, del 96 al 98 %
-menos) y muy poco los registros. Si la cifra de 1,9 a 3,6 GB es cierta, **la versión 5 sola no deja «Logs Ingest» bajo
+**Conclusión honesta:** la versión 5 baja mucho el cuerpo de las respuestas de cajas y cocina (sin comprimir y
+sin encabezados, del 93 al 95 % menos; lo que de verdad viaja baja bastante menos, ver la nota del punto 2) y muy poco
+los registros. Si la cifra de 1,9 a 3,6 GB es cierta, **la versión 5 sola no deja «Logs Ingest» bajo
 1 GB**, ni siquiera con el ajuste encendido. Para saber cuánto falta hay que leer «Logs Ingest» en Supabase (E-50) una
 semana después de publicar: si con la versión 5 sigue alto, la decisión es suya (E-53, punto 8): encender el ajuste,
 mirar más lento también con el café abierto (más demora para la cocina), o quedarse en Pro.
@@ -137,7 +176,8 @@ mirar más lento también con el café abierto (más demora para la cocina), o q
 3. **Comprobar** (solo lectura):
    - `supabase/tools/release-check.sql`: `migrations_missing` = `[]`.
    - `supabase/tools/production-snapshot.sql`, comparado con el que guardó antes: `0045` = 2 en
-     `functions_by_version` (`caja_en_vivo`, `cocina_en_vivo`), `functions_total` dos más, `functions_changed` y
+     `functions_by_version` (`caja_en_vivo`, `cocina_en_vivo`, `consultas_horario`, `consultas_horario_cafe`),
+     `functions_total` cuatro más, `functions_changed` y
      `functions_unknown` vacíos, `orders_en_vivo_idx` en `indexes` → `orders`, `data_fingerprint` igual.
    - `select public.setting('consultas_quieto');` = `"off"`.
    - Las cajas y la cocina que ya están abiertas (páginas de hoy) siguen igual: no usan la función.
@@ -154,8 +194,8 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
 3. Con una cuenta abierta en una caja, agregue algo desde la otra caja: la primera lo muestra en unos 5 segundos.
 4. Una anulación (con su PIN, como siempre): el pedido desaparece de la cocina en unos 4 segundos.
 5. Esconda la pestaña de una caja (otra pestaña al frente) un minuto y vuelva: la lista se pone al día enseguida.
-6. Después del cierre (después de las 19:30), una caja que se queda abierta sin que nadie la toque: al tocarla, se
-   pone al día enseguida.
+6. Después del cierre (después de las 19:30, o media hora después del cierre de pedidos de habitación si es más tarde),
+   una caja que se queda abierta sin que nadie la toque: al tocarla, se pone al día enseguida.
 7. Si algo de esto falla: copie lo que ve en el chat y haga la vuelta atrás (sección 7). No hace falta volver a publicar.
 
 ## 6. Riesgos
@@ -163,17 +203,22 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
 - **Toca las páginas de venta.** La Caja y la Cocina cambian (la forma de leer, no lo que muestran). Una falla aquí la
   ve el personal enseguida. Mitigación: sin la función, o si la función falla, la página lee como hoy en la misma
   mirada; la vuelta atrás es solo de base de datos y vale para las páginas ya abiertas.
-- **El primer pedido después de un rato quieto.** Fuera de horario, si nadie toca la pantalla durante 10 minutos, la
-  cocina y las cajas miran cada 60 s: un pedido de habitación o de otro aparato a esa hora puede tardar hasta un minuto
-  en aparecer (medido en la cocina: 21, 21 y 51 s en tres corridas). Con el ajuste encendido, en horario, hasta 15 s
-  (medido: 7,8 s en la caja). Tocar la pantalla la pone al día enseguida. Si el café atiende pedidos de habitación de
-  noche, dígalo: se ajusta el horario.
+- **El primer pedido después de un rato quieto.** Con el café cerrado (fuera del horario y de la ventana de pedidos de
+  habitación), si nadie toca la pantalla durante 10 minutos, la cocina y las cajas miran cada 60 s: un pedido de otro
+  aparato a esa hora puede tardar hasta un minuto en aparecer. Un pedido de habitación dentro de la ventana que usted
+  pone en el Gestor no espera: esa ventana cuenta como abierta (prueba 460, número 9). Si usted alarga la ventana de
+  habitación hasta las 21:00, las cajas y la cocina miran como de día hasta las 21:30. Con el ajuste encendido, en
+  horario, hasta 15 s. Tocar la pantalla la pone al día enseguida.
 - **Pestaña escondida.** Una caja con otra pestaña al frente, o con la pantalla bloqueada, mira cada 30 s: el sonido de
   un pedido nuevo puede llegar hasta 30 s tarde. Al volver a mostrarla, se pone al día enseguida.
-- **El horario está escrito en el código**: de 6:00 a 19:00 todos los días (el de la portada), con media hora de margen.
-  Si el horario cambia, hay que cambiar `login.js` (una prueba compara los dos).
-- **Las consultas «de permiso» (OPTIONS)**: no se sabe si Supabase las anota en «Logs Ingest». Con la versión 5 la
-  dirección es siempre la misma y el navegador las repite menos.
+- **El horario del café está en la base**, en `consultas_horario_cafe` (0045): de 6:00 a 19:00 todos los días (el de la
+  portada), con media hora de margen; una prueba compara los dos. Si el horario del café cambia, hace falta una migración
+  pequeña (no volver a publicar las páginas). La ventana de pedidos de habitación la cambia usted en el Gestor y vale en
+  la mirada siguiente. El reloj que cuenta es el del sistema, no el de cada aparato: una caja con la hora mal puesta no
+  se pone lenta antes de tiempo.
+- **Las consultas «de permiso» (OPTIONS)**: no se sabe si Supabase las anota en «Logs Ingest». Con la versión 5 su
+  número no cambia de forma medible (en la prueba: 360 a 400 por hora en una caja y 450 a 480 en cocina, antes y
+  después): la consulta nueva también las necesita.
 - **Una lista de más de 1 000 pedidos vivos** (imposible en el café: hoy son unos pocos) se corta en 1 000, como la
   lectura de hoy.
 - **El ahorro de registros es pequeño** (sección 3): esta versión sola probablemente no alcanza el cupo de 1 GB.
@@ -181,13 +226,17 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
 ## 7. Vuelta atrás
 
 - **Base de datos:** SQL Editor → pegue **todo** `supabase/tools/reversion-0045.sql` → Run. Debe decir `listo: la 0045
-  se quitó; las cajas y la cocina vuelven a la lectura de hoy, ningún pedido cambió`. Quita las dos funciones y el
-  índice; no cambia ningún pedido; el ajuste queda (no hace nada sin las páginas nuevas). Se niega si hay una migración
+  se quitó; las cajas y la cocina vuelven a la lectura y al ritmo de hoy, ningún pedido cambió`. Quita las cuatro
+  funciones y el índice; no cambia ningún pedido; el ajuste queda (no hace nada sin las páginas nuevas). Se niega si hay una migración
   posterior aplicada, y si la 0045 no está aplicada. Después, `release-check.sql` dice `migrations_missing` = `[45]`.
-  Las cajas y la cocina abiertas lo notan en su mirada siguiente y leen como hoy, sin mensaje y sin recargar.
-- **Páginas:** volver a publicar la versión anterior (`docs/PUBLICAR.md`). No hace falta para volver a la lectura de
-  hoy: basta la reversión de la base.
-- **Solo el ajuste:** Inicio → Ajustes → «Cajas y cocina con el café quieto» → Apagado.
+  Las cajas y la cocina abiertas lo notan en su mirada siguiente (a lo sumo 60 s después, si estaban en el ritmo lento)
+  y desde ahí leen como hoy y miran cada 5 y 4 s como hoy, también con la pestaña escondida, de noche o con el ajuste
+  encendido; sin mensaje y sin recargar (prueba 460, números 2 y 8).
+- **Páginas:** volver a publicar la versión anterior (`docs/PUBLICAR.md`). No hace falta para volver a la lectura ni al
+  ritmo de hoy: basta la reversión de la base.
+- **Solo el ajuste:** Inicio → Ajustes → «Cajas y cocina con el café quieto» → Apagado. Vale desde la mirada siguiente
+  de cada caja y de la cocina (a lo sumo 15 s), sin recargar. El ritmo de la pestaña escondida y del café cerrado no
+  tiene ajuste: se quita con la reversión de la base.
 
 ## 8. Lo que usted decide
 
@@ -195,7 +244,8 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
 2. Después de leer «Logs Ingest» una semana después (E-50): si enciende el ajuste «café quieto», o si hace falta mirar
    más lento también con el café abierto (E-53, punto 8).
 3. Si 30 s es aceptable para el sonido de una caja con la pestaña escondida.
-4. Si el horario (6:00 a 19:00, con media hora de margen) es el correcto, y si hay pedidos de habitación de noche.
+4. Si el horario (6:00 a 19:00 y la ventana de pedidos de habitación del Gestor, con media hora de margen) es el
+   correcto, y si las cajas y la cocina quedan encendidas de noche.
 
 ## 9. Para quien integra (versiones 4 y 5)
 
@@ -226,4 +276,5 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
   demora y el registro de consultas de `tests/e2e/gateway.js` (`setDelay`, `requests()`).
 - El ritmo vive al final de `website/login.js` (`HG_CONSULTAS`), no en un archivo nuevo: el arranque sin conexión de la
   versión 1 (`sw.js`, prueba 432) guarda una lista fija de archivos. Si una página no lo encuentra (una copia vieja de
-  `login.js`), mira con el reloj de hoy.
+  `login.js`), mira con el reloj de hoy. El ritmo solo se hace lento con una respuesta de la función (`respuesta()`):
+  la reversión de la 0045 devuelve el ritmo de hoy sin publicar.
