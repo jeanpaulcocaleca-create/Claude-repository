@@ -29,7 +29,8 @@ RECIPIENTS="$(age-keygen -y "$T/owner.key") $(age-keygen -y "$T/recovery.key")"
 
 # 0) production as it is today, before migration 0000: the account from supabase/tools/backup-account.sql,
 #    menu photos served the way Supabase's public Storage serves them; every table and every file is checked
-CANOPY_LEGACY_ONLY=1 "$ROOT/tests/build-db.sh" canopy_legacysim${SFX} >/dev/null
+CANOPY_LEGACY_ONLY=1 "$ROOT/tests/build-db.sh" canopy_legacysim${SFX} > "$T/build-legacy.log" 2>&1 \
+  || { cat "$T/build-legacy.log"; echo "  FAIL  building the copy of production before 0000"; exit 1; }
 # the paste checks itself before it keeps anything: an owner-rights function any login may run (a way around every
 # rule with a faked app login) stops it, and it creates and changes nothing (D-033)
 ACL_SQL="select count(*) from pg_shdepend where refclassid = 'pg_authid'::regclass and refobjid = coalesce(to_regrole('canopy_backup')::oid, 0)
@@ -373,7 +374,8 @@ grep -q 'fotos: incompletas (1 de 2; faltan 1: HTTP 404) · ' "$T/fotos0b.log" &
   && [ "$(wc -l < "$T/requests0.log")" = "$((n0 + 2))" ] || { cat "$T/fotos0b.log"; echo "  FAIL  missing photo not named, or a photo without ETag was skipped"; exit 1; }
 kill "$WWW_PID" 2>/dev/null || true
 
-"$ROOT/tests/build-db.sh" canopy_prodsim${SFX} >/dev/null
+"$ROOT/tests/build-db.sh" canopy_prodsim${SFX} > "$T/build-prodsim.log" 2>&1 \
+  || { cat "$T/build-prodsim.log"; echo "  FAIL  building the migrated copy"; exit 1; }
 # after every migration the read-only check still reads the account's rights (0002 and 0013 give it the new tables)
 psql -X -q -At -v ON_ERROR_STOP=1 -d canopy_prodsim${SFX} -c "$(cat "$ROOT/supabase/tools/backup-account-check.sql")" > "$T/check-migrated.json" \
   || { cat "$T/check-migrated.json"; echo "  FAIL  backup-account-check.sql after the migrations"; exit 1; }

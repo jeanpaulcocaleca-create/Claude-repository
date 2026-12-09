@@ -97,7 +97,7 @@ fotos_lines() {
   local re_f="^fotos: ((completas|incompletas) \(([0-9]+) de ([0-9]+)(; [^()]*)?\)|omitidas \([^()]*\)) · $TS_RE\$"
   local re_b="^facturas: (copiadas \([0-9]+\)|sin copiar \([^()]*\)|no se copiaron \([^()]*\)) · $TS_RE\$"
   if [ -z "$f" ]; then echo "fotos: sin dato (esta corrida no recibió el estado de la copia de fotos)"; return 0; fi
-  if [ ! -s "$f" ]; then echo "fotos: sin dato (todavía no hay una copia de fotos registrada)"; return 0; fi
+  if [ ! -f "$f" ] || [ ! -s "$f" ]; then echo "fotos: sin dato (todavía no hay una copia de fotos registrada)"; return 0; fi
   while IFS= read -r line || [ -n "$line" ]; do
     [ "${#line}" -le 400 ] || continue
     if [ -z "$got_f" ] && [[ "$line" =~ $re_f ]]; then
@@ -242,7 +242,10 @@ if [ "$PART" = fotos ] && [ -z "${SUPABASE_URL:-}" ]; then
   STEP="copiar fotos: falta la variable SUPABASE_URL (Settings → Secrets and variables → Actions → pestaña Variables)"; false
 fi
 # the database part's row carries the photo part's last state (read before anything can fail)
-case "$PART" in base) FOTOS_LINES="$(fotos_lines)" ;; esac
+# (never a reason for the database part to stop: an unreadable state is «sin dato»)
+case "$PART" in
+  base) FOTOS_LINES="$(fotos_lines 2>/dev/null)" || FOTOS_LINES="fotos: sin dato (no se pudo leer el estado de la copia de fotos)" ;;
+esac
 
 APP_SCHEMAS_SQL="select string_agg(quote_literal(nspname), ',') from pg_namespace where nspname in ('public','canopy','acct')"
 COUNT_SQL="select coalesce(jsonb_object_agg(t, n), '{}'::jsonb) from (
@@ -366,6 +369,7 @@ if [ "$PART" = anotar ]; then
   [ -n "${BACKUP_ANOTAR_DESPUES:-}" ] || false
   STEP="anotar el resultado: no llegó el resultado de la copia de la base"
   [ -s "$BACKUP_ANOTAR_DESPUES" ] || false
+  STEP="anotar el resultado: el resultado de la copia de la base no se pudo leer"
   # what the base part wrote: one value per line, the detail and the counts as JSON strings
   KEPT="$(python3 -I - "$BACKUP_ANOTAR_DESPUES" <<'PY'
 import json, sys
