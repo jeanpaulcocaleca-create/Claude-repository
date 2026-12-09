@@ -1,4 +1,4 @@
-# Respaldo en dos partes y guardia del chat de la portada (D-0XX) · E-55 y la guardia del chat
+# Respaldo en dos partes y guardia del chat de la portada (D-074) · E-55 y E-64
 
 **Estado (9 de diciembre de 2026, después de la revisión):** construido y probado en copias locales; **nada
 instalado, aplicado ni publicado**. Son dos piezas del plan del corte de noviembre
@@ -175,7 +175,9 @@ solicitudes llegan.
 ### B.1 Antes
 
 1. **La 0043 va después de la 0042** (los números van en orden de entrega: la 0041 es la versión 0, ventas en papel; la
-   0042 viene con otra versión del plan). Si usted quiere la guardia antes que esas, avíselo: se le da otro número.
+   0042 viene con otra versión del plan). La revisión independiente (D-075) pide la guardia en la **primera tanda** de
+   cambios de base que usted aplique. Hay dos caminos (E-64): aplicar la 0041, la 0042 y la 0043 en la misma ventana,
+   con la versión 2 ya publicada y su botón presionado; o pedir que la guardia lleve otro número y vaya primero.
 2. «Respaldo inmediato» en verde (Actions → Respaldo nocturno → Run workflow).
 3. Solo lectura, en el SQL Editor: `select count(*) from public.chat_questions;`. Debe ser menor que 20 000 (si no, no
    se guardaría ninguna pregunta nueva: avíselo antes de aplicar).

@@ -495,6 +495,175 @@ de 2 cajas de 12, recibido por una persona en turno con «Recibe en este aparato
 `tests/rehearsal/LIVE_PAGES`) se prueban sobre la copia con la 0040, con su pestaña «Pedidos» (14 pruebas), y la página
 nueva sobre el café vacío (`tests/rehearsal/reset-pages/`).
 
+## Pruebas automáticas de las ventas en papel (versión 0 del plan del corte, 0041, D-072)
+
+No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local y la imitación local de Supabase (`tests/e2e/gateway.js`), nunca sobre producción. Una línea por archivo; entre paréntesis, las comprobaciones de la última corrida (2026-12-09).
+
+- `tests/sql/540_ventas_papel.test.sql` (126): la migración 0041, ventas en papel con su fecha real (D-072). Todo es relativo a hoy: la ventana son los últimos cuatro días del mes anterior (un día con la caja abierta, uno con la caja cerrada y asentada, uno sin caja, uno con una venta de la caja). Comprueba:
+  - El interruptor: sale apagado. Solo lo mueven el dueño con el código o el contador, con el nombre del contador, la fecha de la aprobación (no futura ni anterior al primer día permitido, tampoco 1900) y como mucho 28 días anteriores a hoy; cada cambio queda en la bitácora; la tableta del café lee «contador», sin correo ni dónde consta.
+  - El PIN del encargado: un PIN equivocado cuenta; con 5, el PIN correcto también espera; alguien del equipo que no es encargado no aprueba.
+  - Las negativas, sin escribir nada: hoy, un día futuro, fuera de la ventana, un número sin su día, un número no válido, una hora no válida, dólares, una línea en ₡0, sin productos, un total distinto y un día con la caja abierta.
+  - Una nota del día cerrado: su día y hora reales; las marcas `late_sync`, `after_close`, `operator_unverified` y `paper_sale`; sin cocina; sin efectivo recibido; IVA 460 de 4000; su fila con quién cobró, digitó y aprobó; la bitácora.
+  - El inventario: el café y la leche salen a la hora de la venta, con la receta y el costo de esa hora. Esto también vale con una receta y un costo cambiados después de la venta. La leche que un conteo posterior ya había encontrado vuelve con un ajuste de hoy, al costo del conteo.
+  - Nunca dos veces: la misma nota, «p.. - 1» y el mismo número en otro día responden «ya estaba»; la nota no se cambia ni se borra.
+  - Las parecidas, sin registrar nada mientras pregunta. Se pide confirmar:
+    - con una venta de la caja con el mismo total y forma de pago a media hora (a dos horas, no);
+    - con otra nota de ese día igual a 20 minutos;
+    - con el mismo número y otra letra mientras la primera está en pie (confirmada, entra y queda en la bitácora con lo que se mostró);
+    - con una venta de Caja del día siguiente con los mismos productos, total y forma de pago (con otros productos, no);
+    - con «Nota P..-007» y «..-008» en «Nombre o mesa».
+  - La opción A con el número exacto: se niega hasta que esa venta se anula.
+  - Lo que lee la página: los días con su caja, sus asientos, `books_ok`, `before_ledger` y el papel aparte del sistema; la apertura en la bitácora.
+  - Asentar la ventana: con el mes abierto, cada día en su fecha (ajuste tardío con efectivo, IVA, ingreso y costo del café y la leche en su día; el ajuste del conteo en «conteos y ajustes» de hoy). Con el mes cerrado, con fecha de hoy. Se puede reabrir.
+  - Anular con motivo: la venta queda anulada; lo devuelto lleva la hora y el costo de la venta, y lo que el conteo ya había visto se compensa; el número queda usado y la nota corregida entra con letra; la existencia queda como se contó (también anulando después de un conteo y registrando la corregida).
+  - Quien cobró puede haber dejado el equipo.
+  - «Asentar desde … hasta …» (`papel_asentar`): niega un día anterior al primer día de los libros, nombrándolo; solo días pasados; el café no asienta.
+  - Cada negativa con el PIN correcto queda en la bitácora con su motivo y en orden; las de PIN no.
+  - Los permisos: nunca anon; las tablas con RLS y sin lectura directa.
+- `tests/sql/545_reversion_0041.test.sql` (25): `reversion-0041.sql` sola, dos veces. En el árbol integrado revierte antes la 0043 y la 0042.
+  - Se niega con una migración posterior.
+  - Deja el interruptor apagado, con su última aprobación y una línea en la bitácora.
+  - Quita exactamente 13 funciones y el disparador del inventario.
+  - No cambia ningún registro del negocio (las notas, sus ventas, el inventario), y las tablas siguen protegidas.
+  - Con la 0041 revertida: `release-check.sql` da `migrations_missing` = `[41, 42, 43]` y las seis funciones de las páginas; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
+  - La 0041 se aplica otra vez igual: empieza apagada y no registra hasta encenderla, y sigue sabiendo la nota registrada.
+- `tests/sql/550_ventas_papel_herramienta.test.sql` (41): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, y dos ventas de Caja con un número de nota en «Nombre o mesa». Comprueba:
+  - una fila con una celda de JSON válido y sus seis partes en orden;
+  - «solo_lectura: on», la versión v2, la migración (la más nueva aplicada: la prueba la compara con la mayor de `canopy.migrations`) y el interruptor con su aprobación;
+  - por día: la caja, el papel por forma de pago, lo que falta en los libros (₡1 300 en 1120) y `al_dia`;
+  - cada nota con su recibo, sus marcas y las parecidas confirmadas con su porqué, y la anulada con cuándo y por qué;
+  - `caja_con_numero`: la nota que sería cada venta de Caja y si también entró del papel (`posible_doble`);
+  - las negadas con su motivo en español y la venta que ya la tiene;
+  - el correo de quien encendió, tapado; sin PIN;
+  - ninguna tabla cambia (conteo y md5), y toda escritura, también `acct.post_day`, se rechaza.
+
+  Corre con otra zona horaria y otro formato de fechas. Otra vez con los libros empezando el segundo día: el primero dice «antes_de_los_libros».
+- `tests/e2e/specs/425_ventas_papel.spec.js` (4):
+  - Apagado: la página lo dice y dice quién lo enciende; el contador lo enciende en Contabilidad › Ingresos (el nombre es obligatorio).
+  - Con el PIN de un encargado (uno equivocado se niega): una nota entra con su día y hora, sin cocina, con un cajero que ya no está en el equipo (marcado y no puede digitar); repetida responde «ya estaba» y limpia la nota; la misma nota con otro número se muestra como parecida; a los 15 minutos del PIN la página no envía nada y lo pide otra vez (también al tocarla); un día con la caja abierta no ofrece el formulario; en español.
+  - Una venta parecida de una caja se muestra y pide «Es otra venta: registrarla»; una nota se anula con motivo y su número queda usado.
+  - «Asentar desde … hasta …»:
+    - niega un día anterior al primer día de los libros y dice desde cuándo;
+    - dice cuántos asientos registró;
+    - explica antes un mes cerrado, y se detiene o asienta con fecha de hoy según el mes.
+  - Ventas: muestra la marca y la nota; el menú no cambia y queda en una fila a 1280 px; la línea a la página solo con el interruptor encendido.
+  - Reloj › Horas y equipo › «Otra semana»: abre una semana de hace 15 días; la fecha va en la fila de pestañas; la bitácora nombra las acciones nuevas en inglés y en español; el título en español.
+- Ajustadas por la 0041:
+  - Las pruebas de reversión encadenadas (`340`, `360`, `370`, `400`, `420`, `450`, `470`, `480`, `500`, `520` y `525`) revierten antes la 0041 y esperan la 41 y sus seis funciones de las páginas en `release-check.sql` (con `papel_asentar`). Desde la integración revierten primero la 0043 y la 0042, y esperan también la 42 y la 43.
+  - El navegador `300_recipes` revierte también la 0043, la 0042 y la 0041.
+  - En `340_pin_autofill` hay 23 casillas de PIN (la de «Ventas en papel»).
+
+## Pruebas automáticas de las fotos (versiones 2 y 3 del plan del corte, 0042, D-073)
+
+No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local y la imitación local de Supabase (`tests/e2e/gateway.js`), nunca sobre producción. Una línea por archivo; entre paréntesis, las comprobaciones de la última corrida (2026-12-09).
+
+- `tests/sql/560_fotos_tope.test.sql` (18):
+  - La 0042 deja el depósito `menu-photos` público, con 1 MB por archivo y solo JPEG, PNG y JSON, y guarda lo que tenía antes.
+  - No toca ninguna fila de `storage.objects` ni del café, y no crea el depósito donde no existe.
+- `tests/sql/565_reversion_0042.test.sql` (18):
+  - `reversion-0042.sql` se niega cuando no corresponde y devuelve exactamente el tope y los tipos de antes.
+  - La 0042 se vuelve a aplicar igual que la primera vez.
+  - En el árbol integrado, la 560 y la 565 revierten primero la 0043: una reversión se niega con una migración posterior aplicada.
+- `tests/rehearsal/run.sh`: con la 0042, `anonimizar.sql` conoce `canopy.deposito_fotos_antes`, y la copia de pruebas hecha con `restore-stub.sql` acepta la 0042.
+- `tests/e2e/specs/440_fotos_livianas.spec.js` (8 pruebas):
+  - R1: una foto de teléfono girada, con cámara y GPS, sube derecha, liviana y sin datos.
+  - R2: la transparencia queda en PNG (≤ 700 KB y miniatura ≤ 120 KB), también un SVG (nunca sobre blanco). Un PNG pesado opaco pasa a JPEG.
+  - R3: HEIC, un archivo que no es foto y uno de más de 25 MB se rechazan en español.
+  - R4, el botón: una foto cambiada mientras tanto queda como está; una que falló se termina después.
+  - R4, el registro: dice «no se aplicó» en lo que no ocurrió y sobrevive a recargar.
+  - R4, deshacer: nunca tapa una foto nueva (tampoco si llega durante el deshacer) e ignora una línea falsificada. Si otro aparato ya redujo la foto, lo dice. Nada se borra ni se sube dos veces.
+  - R5: solo el dueño con el código ve el botón.
+  - R6: menú QR, portada y habitaciones usan miniaturas, perezosas, con su tamaño.
+  - R7: presupuesto de bytes de la primera visita a Supabase, con 6 favoritos:
+    - menú QR 11,75 → 0,80 MB, portada 11,98 → 0,86 MB, habitaciones 14,49 → 1,04 MB;
+    - con los 13 PNG transparentes: 1,11 / 1,17 / 1,41 MB (límites 1,5 / 2,5 / 2,5 MB);
+    - un teléfono 3x en el menú QR: 2,23 MB con los favoritos en grande (límite 3 MB).
+  - R8: con el tope de la 0042 imitado, todo lo nuevo sube y se rechaza lo de más de 1 MB o WebP. Usa los mensajes en singular.
+- `tests/e2e/specs/445_fotos_publicas.spec.js` (7 pruebas):
+  - C1: el programa copia cada foto del menú y de las TV con sus bytes y SHA-256.
+  - C2: con la copia publicada, seis páginas piden cero fotos a Supabase.
+  - C3: una copia que falta no muestra foto ni pide a Supabase; una foto nueva sale de Supabase.
+  - C4: las TV bajan cada foto una sola vez en 60–75 s.
+  - C5: durante un corte se conservan las copias anteriores. Sin copias, no se escribe ninguna lista, queda la del repositorio (null), el resumen lo dice y la publicación sigue (código 0).
+  - C6: el Gestor cuenta las fotos del menú y, para el dueño, las de las TV que esperan la publicación.
+  - C7: solo se lista una descarga entera. Se rechazan:
+    - una cortada con tamaño anunciado;
+    - una por trozos;
+    - una sin tamaño;
+    - una redirección a otro servidor.
+  - C7: una TV que no responde o está apagada conserva sus copias. El titular dice lo que pasó. Sin `--supabase`, o con `--produccion` fuera de GitHub, el programa se niega sin pedir nada.
+
+## Pruebas automáticas del respaldo en dos partes y de la guardia del chat (0043, D-074)
+
+**`tests/backup/test-backup-pipeline.sh`** (ampliada; con `CANOPY_BACKUP_TEST_SUFFIX` y `CANOPY_BACKUP_TEST_PORT` usa nombres de base y puertos propios).
+
+Antes de la 0000, la base y las fotos van por separado:
+- la copia de la base no trae fotos ni pregunta a Storage, aun con una foto que falta;
+- la parte de fotos dice «completas (2 de 2)» y se restaura con las dos llaves;
+- con una foto borrada dice «incompletas (1 de 2; faltan 1: HTTP 404)».
+
+Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag en cada respuesta, una huella fija por archivo, respuestas lentas y registro de cada pedido):
+- **Copia incremental:**
+  - la primera copia baja cada foto una vez, cifrada, comprobada por md5, sin escribir en la base;
+  - la segunda no baja nada;
+  - después baja solo la nueva y las dos cambiadas;
+  - la fila de la base lleva el estado de las fotos y la base nunca pregunta a Storage.
+- **Con un 402 en todo:**
+  - las fotos se detienen tras tres pedidos y dicen «incompletas (0 de 4)»;
+  - la base se copia igual: prueba aprobada, cifrada, anotada «ok» con «fotos: incompletas»;
+  - una copia de menos de 7 días es «completas» sin pedir nada; una de 8 días, «incompletas».
+- **Una foto que falta (404)** se nombra, y `restore-fotos.sh` la trae de su versión anterior. Sin un archivo de la cadena, lo nombra; con el archivo más nuevo incompleto, busca la foto en uno más viejo.
+- **Nunca «completas»** con:
+  - otra huella;
+  - otros bytes del mismo tamaño, también bajo la misma huella que Storage anotó (el md5 decide);
+  - un archivo más largo, una foto sin tamaño, otros bytes sin huella en la respuesta;
+  - líneas de estado falsas o sin hora.
+- **Depósito vacío** desde el principio: «completas (0 de 0; depósito vacío)» con su aviso.
+- **Base rechazada:** las dos partes fallan en voz alta y el estado de fotos dice «omitidas» y conserva la lista anterior.
+- **Una consulta que falla después de entrar**, antes y después del volcado: línea ERROR, fila «falló» con la línea de fotos, corrida en rojo. La lista de fotos ilegible: «omitidas».
+- **Anotación:**
+  - la fila se anota solo cuando el archivo quedó guardado; si no quedó guardado, fila «falló» y rojo;
+  - sin resultado, rojo, con la línea de fotos y sin nombre de archivo;
+  - con la anotación rechazada en la base (sin permiso sobre `backup_report`), rojo con la línea ERROR y sin fila, al anotar enseguida y al anotar después.
+- **Estado de fotos viejo o futuro:** uno de hace 3 días pasa a la fila como «sin dato (el último estado tiene más de 36 horas: completas, del …)» con su aviso; uno con hora futura, «sin dato».
+- **Facturas de gastos** (rclone simulado):
+  - van en la lista de la copia con su sha256 y `restore-fotos.sh` las devuelve comprobadas («además 2 facturas restauradas y comprobadas»);
+  - una noche sin llaves las conserva;
+  - una copia fallida queda en rojo, sin media carpeta empaquetada.
+- **Límite de tiempo** (`FOTOS_SEGUNDOS_MAX`): las que faltan dicen «no se intentó: tiempo agotado», el estado se escribe y la corrida queda en rojo.
+- **Fotos que desaparecen de Storage:**
+  - si desaparecen 3 de 4, «incompletas (1 de 4; faltan 3: ya no está en Storage)» y rojo; esa copia las restaura en su versión anterior;
+  - la noche siguiente, «completas (1 de 1)»;
+  - `--archivo` restaura la noche de antes; `--hasta` toma la copia de ese día o antes;
+  - el depósito vaciado después de una copia con fotos queda en rojo.
+- **Archivos dañados y llaves:**
+  - un archivo más nuevo cortado se nombra como dañado (no como llave equivocada) y se usa la copia anterior, dicho en la línea OK;
+  - una llave que no abre ninguno se nombra.
+- **Computadora:** «Más nuevo» y la cuenta son solo de los respaldos de la base; los archivos de fotos van en su propia línea; con solo fotos, dice que todavía no hay respaldo de la base.
+
+**`tests/sql/570_chat_guardia.test.sql`** (32): la guardia de la 0043 para todos los visitantes juntos.
+- Las dos guardas, en orden, y nadie llama la función directamente.
+- La hora la pone la base.
+- 300 letras sí, 301 no; la respuesta usada, 64 sí, 65 no; la regla de 500 de la 0028 sigue primero.
+- 20 por minuto entre visitas distintas, sin error; un minuto después, sí.
+- 200 por hora; las de hace dos horas no cuentan.
+- 20 000 en total, sin tocar las que ya estaban.
+- El «too_many» por visita sigue; los visitantes solo pueden preguntar.
+- Nuevo: 200 filas con hora futura (de antes de la 0043) no llenan ningún tope, y el tope del minuto sigue contando las de ahora.
+
+**`tests/sql/575_reversion_0043.test.sql`** (19):
+- La reversión se niega con una migración posterior o con la 0043 ya quitada.
+- Quita exactamente la función, el disparador y el índice, sin tocar filas.
+- La 0028 sigue; `migrations_missing` = `[43]`.
+- La 0043 se aplica otra vez igual, dos veces.
+
+**`tests/e2e/specs/446_chat_guardia.spec.js`** (3; antes 445, número que usa otra versión), con el código del chat de la portada publicada:
+- 25 preguntas de cinco visitas: la guía contesta todas, cada envío recibe 201 y se guardan 20.
+- Con el registro lleno no se guarda nada nuevo.
+- Un 400, un 402 o un envío sin respuesta no cambian nada de lo que ve el visitante.
+
+**Pruebas de reversión anteriores:** con la 0043, la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0043, la 0042 y la 0041. La 310 mueve sus preguntas un minuto atrás antes de la última visita.
+
 ## Si algún día quiere un proyecto de pruebas permanente
 
 El dueño decidió el 2026-10-14 **no** crear un segundo proyecto de Supabase (la experiencia de cambiar de base en otro

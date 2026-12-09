@@ -1,0 +1,369 @@
+# Volver al plan gratuito de Supabase: la regla, las mediciones y los pasos
+
+Para el dueño del café. Martes 8 de diciembre de 2026; revisado el miércoles 9 de diciembre.
+
+Va con el plan del corte (`docs/INCIDENTE-2026-11-29-PLAN.md`, sección 5). Reemplaza sus «3 o 4 ciclos», su margen del
+50 % y su traslado a otra organización (decisión D-075 de `docs/DECISIONS.md`).
+
+Responde a su condición 9: «Demuestra con mediciones reales cuándo podemos regresar al plan gratuito de Supabase.
+No establezcas tres o cuatro meses como requisito sin justificación técnica.»
+
+Nada de esto cambia programas ni datos. Todas las lecturas las hace usted, con su propia cuenta, en páginas que solo
+muestran cifras. Nadie necesita su contraseña ni una llave: usted manda capturas o números.
+
+## 1. Respuesta corta
+
+- **Los «3 o 4 ciclos» del plan se retiran.** No eran un requisito técnico. Eran el tiempo estimado para construir
+  cuatro versiones más un mes entero «de prueba». Supabase muestra el consumo **día por día**: no hace falta esperar
+  un mes completo para saber si el plan gratuito alcanza.
+- **La regla:** se puede volver al plan gratuito cuando se cumplen cuatro condiciones de seguridad (sección 3.A) y,
+  durante **14 días seguidos** medidos después del último cambio que mueve el consumo, **cada cupo gratuito alcanza
+  para 45 días o más** al ritmo del peor día medido (sección 3.B).
+- **Cuándo:** el día siguiente a una medición que pasa ya es seguro. Lo recomendable es bajar **dos noches antes de
+  la renovación** que sigue, porque esos días de Pro ya están pagados y siguen protegiendo.
+- **Con lo que se sabe hoy:** si la versión 1 (la caja sigue vendiendo), la versión 2 (fotos livianas), el tope del
+  chat y el respaldo en dos partes están en uso antes del 20 de diciembre, la medición del 21 de diciembre al 3 de
+  enero (temporada alta: la mejor para medir) podría pasar. Entonces se bajaría a finales de enero. Serían dos o tres
+  pagos de US$25 en total, más impuesto si lo hay, según lo que diga «Billing» (la página de cobros) de los cobros del
+  29 y 30 de noviembre.
+- **Pero:** el propio plan estimó los registros («Logs Ingest») en 1,9 a 3,6 GB al mes, y el cupo gratuito es 1 GB.
+  Si la medición lo confirma, hace falta la versión 5 (menos consultas) y otros 14 días. La hoja de la sección 5 dice
+  qué cupo falla y qué lo corrige. Ninguna fecha se fija sin esas cifras.
+
+## 2. Lo que Supabase documenta, y por qué decide la regla
+
+Cada punto lleva la frase original de Supabase (en inglés) y su dirección.
+
+1. **El consumo se cuenta por ciclo y por día.** «Egress accumulates over the billing cycle and resets at the start
+   of the next cycle.» En la página «Usage» (consumo) se puede ver cada día: «Hover over a specific date to view a
+   breakdown by service.» (supabase.com/docs/guides/platform/manage-your-usage/egress). Por eso basta medir días, no
+   un mes entero.
+2. **Ya no hay plazo de gracia.** «If you exceed your plan limits again, you will not receive another grace period and
+   your project will be restricted.» El aviso se borra solo «if you continue to stay under plan limits for multiple
+   billing cycles», sin decir cuántos (supabase.com/docs/guides/platform/billing-faq). Esperar en Pro no hace más
+   seguro el plan gratuito; lo que lo hace seguro es que el café aguante un corte y que alguien pueda volver a Pro.
+3. **Volver a Pro quita el corte enseguida.** «You can also lift restrictions immediately by upgrading to Pro (if on
+   Free Plan).» Si no, el corte dura hasta que el cupo se renueve: «once your quota refills at the start of the next
+   billing cycle» (misma página).
+4. **El corte puede ser más que el 402.** Supabase puede «Pausing projects», «Switching databases to read-only mode»
+   o «Responding with a 402 status code for all API requests», y lo aplica «to all projects of the restricted
+   organization» (misma página).
+5. **La base y los archivos se miden como promedio del ciclo.** La base: «based on the average daily database size
+   over the billing period, not the live size», sumando «the database size across all of your projects»
+   (supabase.com/docs/guides/platform/database-size). Los archivos: «effectively the average across the billing
+   period» (…/manage-your-usage/storage-size). Achicar tarde no sirve, y en el café los registros no se borran.
+6. **El disco del plan gratuito es de 2 GB, y lleno apaga la base.** «Free Plan projects have a fixed disk size of
+   2 GB.» «If the disk becomes full, Postgres shuts down. It stays down until you upgrade to the Pro Plan.» Además,
+   el registro interno de cambios de la base (WAL) puede pasar de 1 GB en ratos de mucha escritura (misma página).
+7. **Pro cuenta las fotos de otra manera.** «Smart CDN caching is automatically enabled for Pro Plan and above»
+   (…/storage/cdn/smart-cdn). En Pro más fotos salen «con caché»; en el gratuito parte de ellas saldría «sin caché».
+   Por eso la hoja tiene una prueba prudente (renglón 2b).
+8. **Registros (Logs Ingest): 1 GB gratis.** Hoy se cuentan pero no se cobran: «a grace period that runs through the
+   start of 2027» (…/manage-your-usage/logs-ingest). Desde enero de 2027 hay que contarlo como un cupo más.
+   La misma página aconseja mirar varios días: «Volume can be uneven day-to-day depending on traffic, so look at the
+   trend over several days before drawing conclusions.»
+9. **Supabase no avisa por porcentaje.** «The Spend Cap doesn't allow for … receiving notifications when certain
+   costs are reached» (…/platform/cost-control). Solo escribe al correo de facturación cuando el cupo ya se pasó.
+10. **Bajar es inmediato y lo pagado vuelve como crédito.** «Downgrades take effect immediately.» «Any prepaid
+    subscription fee will be credited back to your organization for unused time in the billing cycle. These credits
+    do not expire.» Y: «Excessive usage is charged whenever a billing cycle resets, so either when your monthly cycle
+    resets, or whenever you do a plan change» (…/platform/manage-your-subscription). Supabase no dice si el conteo
+    del ciclo vuelve a cero al bajar; la regla de la noche (sección 7, paso 8) sirve en los dos casos.
+11. **El ciclo empieza el día en que se creó la organización.** «A billing cycle starts with the creation of a
+    Supabase organization.» Si ese día no existe en el mes, se usa el último día del mes
+    (…/platform/your-monthly-invoice). La fecha real está en «Billing», bajo «Upcoming Invoice».
+
+## 3. La regla
+
+### A. Cuatro condiciones de seguridad (todas, sí o no)
+
+| # | Condición | Por qué (técnico) |
+|---|---|---|
+| 1 | La versión 1 está en uso en **todas** las cajas, y cada caja se abrió al menos una vez con ella | Sin plazo de gracia, el próximo exceso corta de inmediato (punto 2). La caja tiene que seguir vendiendo durante ese corte |
+| 2 | **Toda entrada pública que guarda algo tiene tope**: la guardia del chat (migración 0043) aplicada, y cualquier otra página pública que guarde algo, con su tope | Con el disco de 2 GB lleno, la base se apaga y solo vuelve pagando Pro (punto 6). Es el único daño que no se arregla en minutos |
+| 3 | **Respaldo propio**: la versión en dos partes, en verde 14 noches seguidas, una restauración de prueba hecha y una copia fuera de GitHub | El plan gratuito no trae copias de Supabase. GitHub guarda cada copia 14 días: tras 14 noches en verde, todas las copias guardadas son buenas |
+| 4 | **Aviso y reacción**: el vigía de caída avisa a dos personas (con simulacro), una segunda persona con rol Owner o Administrator en Supabase puede apretar «Upgrade», y la tarjeta está vigente | Supabase solo avisa al correo de facturación y ya no da plazo (puntos 2 y 9). Volver a Pro quita el corte enseguida (punto 3) |
+
+No son condiciones, salvo que la hoja lo pida: las versiones 3 (fotos fuera de Supabase), 4 (avisos), 5 (menos
+consultas), 6 (marcas guardadas) y 7 (sitio público aparte). La versión 7 protege contra abusos desde afuera que, en
+el plan gratuito, cuestan 50 veces menos que en Pro. Sin ella, un abuso terminaría en un corte que la caja aguanta y
+que se quita volviendo a Pro. Si usted no acepta ese riesgo, la versión 7 va antes.
+
+### B. Las cifras: 14 días seguidos
+
+**Qué días cuentan.** 14 días seguidos, que empiezan el día después del último cambio que mueve el consumo:
+una publicación de Caja, Cocina, Reloj, las TV o las fotos; el cambio del respaldo; un cambio de horario de las TV.
+Sin ningún día de corte dentro. Con dos fines de semana.
+
+*Por qué 14:* el café tiene un ritmo semanal; dos semanas muestran cada día de la semana dos veces, y un día raro no
+decide. Supabase aconseja mirar varios días (punto 8). Pro guarda 7 días de registros: dos lecturas semanales cubren
+los 14. Siete días sería el mínimo absoluto.
+
+**Cupos que corren por día** (tráfico sin caché, tráfico con caché, registros):
+
+> **Días de cupo** = cupo gratuito ÷ (peor día de los 14 × factor de temporada). Debe dar **45 o más**.
+
+*Por qué el peor día:* el cupo suma todos los días del ciclo; el peor día multiplicado por 31 cubre el ciclo más largo.
+
+*Por qué 45:* 31 días de ciclo más una reserva de 14. La reserva aguanta una semana entera al triple del peor día:
+lo que puede pasar entre dos miradas semanales a «Usage» sin que nadie lo vea (Supabase no avisa antes). Triple es un
+supuesto (un fin de semana de temporada alta, un grupo grande, un robot que baja fotos); usted puede cambiarlo. Si
+mira «Usage» dos veces por semana, basta con 38.
+
+*Factor de temporada:* ventas por día del mes más fuerte que el café haya tenido ÷ ventas por día de los 14 días
+medidos. Nunca menos de 1. Si se mide entre el 21 de diciembre y el 3 de enero, da cerca de 1.
+
+**Tamaños** (base de datos y archivos):
+
+> Tamaño de hoy + 12 meses de crecimiento medido ≤ **80 %** del cupo. Disco usado ≤ **1 GB**.
+
+*Por qué:* los tamaños solo crecen (los registros del negocio no se borran) y se cobran como promedio del ciclo
+(punto 5): no hay arreglo rápido. Un año da tiempo para decidir con calma; el 20 % que queda absorbe un error en el
+crecimiento. El disco: el gratuito tiene 2 GB, pasa a solo lectura al 95 %, y el registro interno puede ocupar 1 GB
+más en un rato de mucha escritura (punto 6).
+
+**El respaldo de la base crece con cada venta.** Cada noche la copia viaja completa y sin comprimir, y cuenta como
+tráfico «Shared Pooler». Por eso el renglón del tráfico se revisa también con 12 meses de crecimiento del respaldo.
+
+### C. El momento
+
+- **Lo más pronto seguro:** el día siguiente al día 14 de una medición que pasa, con las cuatro condiciones.
+- **Lo recomendable:** dos noches antes de la renovación siguiente, después de cerrar. Esos días de Pro ya están
+  pagados. Dos noches, y no una, porque Supabase no dice a qué hora renueva y Costa Rica va seis horas detrás de la
+  hora universal.
+- **Condición de esa noche:** lo acumulado en el ciclo, en cada renglón de «Usage», está por debajo del 80 % del cupo
+  gratuito. *Por qué:* Supabase no dice si el conteo vuelve a cero al bajar. Si no vuelve, los dos días que faltan, al
+  triple del peor día, suman cerca de un 13 %; 80 + 13 queda bajo 100. Si algún renglón pasa del 80 %, se baja la
+  primera noche **después** de la renovación: el pago de ese ciclo vuelve como crédito, y ese crédito paga una
+  vuelta de emergencia a Pro.
+
+## 4. Qué medir y dónde
+
+| Cifra | Dónde se lee (sin dar claves a nadie) | Cuándo |
+|---|---|---|
+| Tráfico total («Total Egress») y tráfico con caché («Cached Egress»), por día, con el desglose por servicio (Database, Auth, Storage, Shared Pooler) | Supabase → su organización → **Usage**. Elija el periodo de los 14 días y pase el cursor sobre cada día. El tráfico sin caché es el total menos el de caché. Una captura por día basta | Día 7 y día 14 |
+| Registros («Logs Ingest»), por día | **Usage** | Día 7 y día 14 |
+| Usuarios activos («Monthly Active Users») y archivos («Storage Size») | **Usage** | Día 1 y día 14 |
+| Tamaño de la base | **SQL Editor**, consulta S2 (abajo): suma todas las bases, como cuenta Supabase. El dato «size» de `supabase/tools/production-snapshot.sql` es solo la base del café: sirve para comparar, no para la hoja | Día 1 y día 8 |
+| Disco usado | Configuración de la base del proyecto (la página de «Database Settings») | Día 14 |
+| Archivos por depósito (fotos del menú, facturas de gastos) | **SQL Editor**, consulta S3, o el dato «storage_fingerprint» de `production-snapshot.sql` | Día 1 y día 8 |
+| Ventas por día y por mes | **SQL Editor**, consulta S1 | Día 14 |
+| Respaldos de cada noche (resultado y peso del archivo) | **SQL Editor**, consulta S4, o la tarjeta de Inicio | Día 14 |
+| Qué parte del café pide más (pedidos por ruta y día) | **Logs Explorer** (en el proyecto, «Explorer» → «Run SQL» → fuente «Logs»), consulta L2, un día a la vez | Día 7 y día 14 |
+| Fechas del ciclo, créditos, cobros desde el 29 de noviembre, si dice «Your grace period is over» | Supabase → organización → **Billing** («Upcoming Invoice», «Invoices») | Antes de empezar |
+
+Mande capturas o cifras; tape los últimos dígitos de la tarjeta si aparecen. El asistente hace las cuentas; usted
+las puede comprobar con la hoja.
+
+## 5. Hoja para llenar
+
+Ventana medida: del ____ al ____ (14 días). Último cambio antes de la ventana: ________.
+
+| # | Renglón | Cupo gratuito | Su cifra | Cuenta | Debe dar | ¿Pasa? |
+|---|---|---|---|---|---|---|
+| A | Ventas por día en la ventana | — | ____ | — | — | — |
+| B | Ventas por día del mes más fuerte | — | ____ | F = B ÷ A (mínimo 1) | — | — |
+| 1 | Tráfico sin caché: peor día (total menos caché) | 5 GB | ____ GB | 5 ÷ (cifra × F) | 45 o más | |
+| 2 | Tráfico con caché: peor día | 5 GB | ____ GB | 5 ÷ (cifra × F) | 45 o más | |
+| 2b | Prueba prudente: peor día del 1 + peor día del 2 | 5 GB | ____ GB | 5 ÷ (cifra × F) | 45 o más | |
+| 3 | Registros («Logs Ingest»): peor día | 1 GB | ____ GB | 1 ÷ (cifra × F) | 45 o más | |
+| 4 | Respaldo: «Shared Pooler» de la primera noche y de la última | — | ____ / ____ GB | g = (última − primera) ÷ 13 | — | — |
+| 4b | Renglón 1 dentro de un año | 5 GB | — | 5 ÷ ((peor día del 1 + 365 × g) × F) | 45 o más | |
+| 5 | Tamaño de la base: día 1 y día 8 | 500 MB | ____ / ____ MB | día 8 + 52 × (día 8 − día 1) | 400 MB o menos | |
+| 6 | Disco usado | 2 GB | ____ GB | — | 1 GB o menos | |
+| 7 | Archivos: día 1 y día 8 | 1 GB | ____ / ____ MB | día 8 + 52 × (día 8 − día 1) | 800 MB o menos | |
+| 8 | Usuarios activos del ciclo | 50 000 | ____ | — | 40 000 o menos | |
+
+**Ejemplo con cifras inventadas (no son las suyas):** ventana del 21 de diciembre al 3 de enero, F = 1. Renglón 1:
+peor día 0,070 GB → 5 ÷ 0,070 = 71 días: pasa. Renglón 2: 0,030 GB → 167: pasa. Renglón 2b: 0,100 GB → 50: pasa.
+Renglón 3: 0,070 GB → 1 ÷ 0,070 = 14 días: **no pasa**. Renglón 4: 0,012 y 0,013 GB → g = 0,00008 GB por noche;
+4b: 5 ÷ (0,070 + 0,028) = 51: pasa. Renglón 5: 90 y 92 MB → 92 + 104 = 196 MB: pasa. En este ejemplo solo fallan
+los registros: hace falta la versión 5 y medir otros 14 días después de publicarla.
+
+## 6. Cómo decidir
+
+1. ¿Se cumplen las cuatro condiciones de la sección 3.A? Si no, falta esa pieza; no se mide todavía.
+2. ¿La ventana vale? 14 días seguidos, sin publicaciones que cambien el consumo, sin días de corte, con dos fines
+   de semana.
+3. Llene la hoja. Si todos los renglones pasan, vaya a la sección 7.
+4. Si un renglón no pasa, esto lo corrige. Después de corregirlo, se miden otros 14 días.
+
+| Renglón que falla | Qué lo corrige |
+|---|---|
+| 1, según el servicio que más pesa en el desglose: «Database» | Versión 5 (menos consultas en Caja y Cocina) y las TV que preguntan «¿cambió algo?» (versión 4) |
+| 1 o 4b, si pesa «Shared Pooler» | Un respaldo nuevo: copia completa una vez por semana y, cada noche, solo lo nuevo (no está diseñado todavía) |
+| 1, 2 o 2b, si pesa «Storage» | Versión 2 si aún no está; si ya está, versión 3 (fotos públicas fuera de Supabase) |
+| 3 (registros) | Versión 5. Reducir los registros de la base es otra opción, pero es un cambio en producción que decide usted; Supabase aconseja reducir, no apagar |
+| 5 (base) | No se corrige borrando: los registros del negocio no se borran. Si no pasa, el plan gratuito no alcanza a largo plazo y se decide entre Pro y mudar la base |
+| 6 (disco) | Preguntar a soporte qué ocupa el disco antes de bajar |
+| 7 (archivos) | Reducir las fotos de facturas antes de subirlas (como las del menú) |
+
+## 7. Cómo bajar, paso a paso
+
+**Una semana antes**
+
+1. En **Billing**: anote la fecha de renovación («Upcoming Invoice»), los créditos y si aparece «Your grace period is
+   over». Si aparece, igual se baja en el mismo lugar: la regla ya cuenta con que no hay plazo de gracia.
+2. Pida a la segunda persona que entre a Supabase y confirme que su rol es Owner o Administrator. Revise que la
+   tarjeta no venza pronto.
+3. En la organización: cuántos proyectos tiene. Cada Owner o Administrator puede tener solo dos proyectos gratuitos
+   activos, sumando todas sus organizaciones.
+4. En el proyecto: el tamaño de cómputo («Compute»). Si es mayor que «Nano», cuente con que el proyecto se reinicie al
+   bajar: Supabase lo documenta para el traslado a una organización gratuita (cerca de un minuto); para el cambio de
+   plan en el mismo lugar no lo dice. Por eso se baja después de cerrar. Confirme que no hay complementos encendidos
+   (IPv4, PITR, dominio propio).
+5. Disco usado: 1 GB o menos (renglón 6).
+
+**La noche (dos noches antes de la renovación, después de cerrar)**
+
+6. Todas las cajas dicen «en línea» y no tienen ventas pendientes.
+7. Respaldo manual en verde, descargado y abierto con su llave; una copia fuera de GitHub. Al bajar desaparecen las
+   siete copias diarias que Supabase guarda en Pro.
+8. En **Usage**, el ciclo actual: cada renglón por debajo del 80 % del cupo gratuito (tráfico sin caché 4 GB, con
+   caché 4 GB, registros 0,8 GB). Tome capturas. Si alguno pasa del 80 %, no baje esta noche: bájelo la primera noche
+   después de la renovación.
+9. **Billing** → «Change subscription plan» → «Free». Lea toda la ventana de avisos. Si nombra algo que no esperaba
+   (complementos, proyectos de más, otro cobro), cancele y pregunte.
+10. En cada aparato abra Caja, Cocina y Reloj, sin cerrar la sesión: deben seguir funcionando. El vigía no debe avisar
+    nada.
+
+**Después**
+
+11. A la mañana siguiente, antes de abrir: en **Usage**, anote las fechas del ciclo y las cifras. Eso responde lo que
+    Supabase no documenta: si el conteo volvió a cero al bajar.
+12. Mire **Usage** los días 3, 7 y 14, y luego una vez por semana. Calcule los días de cupo con lo que va del ciclo.
+    Si bajan de 38, o si aparece cualquier 402: vuelva a Pro («Upgrade»). El crédito paga parte.
+
+## 8. Trampas
+
+1. **No hay plazo de gracia.** El primer exceso corta de inmediato, en todos los proyectos de la organización.
+2. **Achicar tarde no sirve.** La base y los archivos se cuentan como promedio del ciclo, y lo ya consumido en el ciclo
+   sigue contando aunque se pause o borre algo.
+3. **Disco de 2 GB.** Si se llena, la base se apaga y solo vuelve pagando Pro.
+4. **Bajar es inmediato y no devuelve dinero.** Lo pagado vuelve como crédito: no vence, pero solo paga facturas de
+   Supabase.
+5. **Desaparecen las copias de Supabase.** El plan gratuito no las trae: solo queda su respaldo.
+6. **Registros de un solo día.** En el gratuito, el «Logs Explorer» guarda un día: si algo pasa, mírelo ese mismo día.
+7. **Pausa tras una semana sin uso.** Si el café cierra más de una semana, revise que el proyecto siga activo. Supabase
+   no dice qué cuenta como uso.
+8. **No traslade el proyecto a una organización nueva para «recuperar» el plazo de gracia.** No se deshace; el crédito
+   se queda en la organización vieja; y Supabase advierte: «An organization on the Free Plan has no billing records,
+   so support might not be able to restore access.»
+9. **No baje durante un corte, con ventas pendientes en un aparato, ni con la tarjeta por vencer.** En Pro, una factura
+   impaga hace que Supabase pause los proyectos y baje la organización al plan gratuito.
+10. **No apague los registros de la base para «caber».** Es un cambio en producción; Supabase aconseja reducir, no
+    apagar.
+11. **Un proyecto de pruebas cuenta.** Si crea uno en otra organización gratuita, usa uno de sus dos proyectos
+    gratuitos activos; el café usa el otro.
+
+## 9. Consultas para copiar
+
+Todas solo leen. En el **SQL Editor**: «New query», pegue una consulta, «Run». La primera línea hace que la base
+rechace cualquier cambio. Corra una consulta a la vez. Las cuatro se probaron en una base de prueba local (no en la
+suya), con todas las migraciones hasta la 0043, el 9 de diciembre.
+
+**S1 · Ventas por mes** (para el factor de temporada)
+
+```sql
+set transaction read only;
+select to_char(created_at at time zone 'America/Costa_Rica', 'YYYY-MM') as mes,
+       count(*) as ventas,
+       count(distinct (created_at at time zone 'America/Costa_Rica')::date) as dias_con_ventas,
+       round(count(*)::numeric / nullif(count(distinct (created_at at time zone 'America/Costa_Rica')::date), 0), 1) as ventas_por_dia
+  from public.orders
+ where voided_at is null and part_of is null and refund_of is null
+ group by 1 order by 1;
+```
+
+**S2 · Tamaño de la base** (la consulta que publica Supabase)
+
+```sql
+set transaction read only;
+select pg_size_pretty(sum(pg_database_size(pg_database.datname))) as todas_las_bases from pg_database;
+```
+
+**S3 · Archivos por depósito**
+
+```sql
+set transaction read only;
+select bucket_id as deposito, count(*) as archivos,
+       pg_size_pretty(coalesce(sum((metadata ->> 'size')::bigint), 0)) as peso
+  from storage.objects group by bucket_id order by bucket_id;
+```
+
+**S4 · Respaldos de las últimas tres semanas**
+
+```sql
+set transaction read only;
+select (finished_at at time zone 'America/Costa_Rica')::date as noche, source, status,
+       pg_size_pretty(size_bytes) as archivo, restore_test
+  from canopy.backup_runs
+ where finished_at > now() - interval '21 days'
+ order by finished_at;
+```
+
+En el **Logs Explorer** del proyecto («Explorer» → «Run SQL» → fuente «Logs»), elija **un solo día** como rango:
+Supabase dice que un día revisa unas siete veces menos datos que siete días.
+
+**L1 · Qué parte de las fotos sale de la caché** (copiada tal cual de la documentación de Supabase,
+supabase.com/docs/guides/storage/cdn/metrics)
+
+```sql
+select
+  toStartOfHour(timestamp) as timestamp,
+  countIf(log_attributes['response.headers.cf_cache_status'] in ('HIT', 'STALE', 'REVALIDATED', 'UPDATING')) / count() as ratio
+from logs
+where source = 'edge_logs'
+  and startsWith(log_attributes['request.path'], '/storage/v1/object')
+  and log_attributes['request.method'] = 'GET'
+group by timestamp
+order by timestamp desc
+limit 100;
+```
+
+**L2 · Pedidos por ruta y por origen** (armada con los ejemplos de esa documentación; nadie la ha corrido todavía.
+Si da error, mande el mensaje). Cuenta pedidos, no peso: Supabase dice que estos registros no traen los bytes. La ruta
+dice qué parte del café pidió (por ejemplo, la tabla de pedidos para Caja y Cocina, la función de pantallas para las
+TV); «desde» separa el sitio del café de otros sitios o robots.
+
+```sql
+select
+  toDate(timestamp) as dia,
+  if(startsWith(log_attributes['request.path'], '/storage/v1/object/public/'),
+     '/storage/v1/object/public/(fotos)', log_attributes['request.path']) as ruta,
+  domain(log_attributes['request.headers.referer']) as desde,
+  count() as pedidos
+from logs
+where source = 'edge_logs'
+group by dia, ruta, desde
+order by pedidos desc
+limit 100;
+```
+
+## 10. Lo que Supabase no documenta (preguntar a soporte por escrito)
+
+- Si el conteo del ciclo vuelve a cero al cambiar de plan, y si el cupo gratuito de un ciclo empezado en Pro es
+  completo o proporcional.
+- Cuántos ciclos son «multiple billing cycles» para que se borre el aviso del plazo de gracia.
+- Si el cupo de registros de 1 GB cortará organizaciones gratuitas desde enero de 2027.
+- A qué hora (y en qué zona horaria) se renueva el ciclo.
+- Si Supabase cobra impuesto a una dirección en Costa Rica (la factura del 29 de noviembre ya lo muestra). Si el banco
+  agrega IVA a servicios digitales del exterior lo dice su contador.
+
+## Fuentes (consultadas el 9 de diciembre de 2026)
+
+- supabase.com/docs/guides/platform/billing-faq
+- supabase.com/docs/guides/platform/your-monthly-invoice
+- supabase.com/docs/guides/platform/manage-your-subscription
+- supabase.com/docs/guides/platform/cost-control
+- supabase.com/docs/guides/platform/database-size
+- supabase.com/docs/guides/platform/manage-your-usage/egress
+- supabase.com/docs/guides/platform/manage-your-usage/storage-size
+- supabase.com/docs/guides/platform/manage-your-usage/logs-ingest
+- supabase.com/docs/guides/platform/manage-your-usage/logs-query
+- supabase.com/docs/guides/storage/cdn/smart-cdn y …/storage/cdn/metrics
+- supabase.com/docs/guides/observability/advanced-log-filtering
+- supabase.com/docs/guides/platform/project-transfer, …/requirements y …/what-changes
+- supabase.com/pricing (plan gratuito: pausa tras una semana sin uso, dos proyectos activos, registros de un día)
+- La revisión completa, en inglés, está resumida en la decisión D-075 de `docs/DECISIONS.md`. Lo que usted lee y
+  decide está en las filas E-56 y E-65 de `docs/DEPENDENCIES.md`.

@@ -1,6 +1,6 @@
 # Activar las fotos livianas (versión 2) y las fotos públicas fuera de la cuota (versión 3)
 
-Plan del corte de noviembre (`docs/INCIDENTE-2026-11-29-PLAN.md`, D-071), versiones 2 y 3. Esta guía la sigue el dueño.
+Plan del corte de noviembre (`docs/INCIDENTE-2026-11-29-PLAN.md`, D-071), versiones 2 y 3; registro D-073. Esta guía la sigue el dueño.
 Claude preparó y probó todo **en copias locales**; **no publicó nada, no aplicó nada en Supabase y no cambió ninguna foto
 ni ningún dato de producción**. Cada paso que toca producción lo hace usted, cuando lo decida.
 
