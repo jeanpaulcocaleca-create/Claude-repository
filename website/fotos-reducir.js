@@ -15,15 +15,17 @@
      not 34; and the bucket's own limit (migration 0042, 1 MB) keeps a margin of three times.
    * Thumbnail: long side at most 480 px (the QR menu's tile is 72 CSS px, 216 device px on a 3x phone; its favourites
      card is 243 x 183), drawn from the large one, at most 60 KB the same way (measured: 30 to 42 KB).
-   * A picture with transparency stays PNG (never flattened onto black): large at most 700 KB, thumbnail at most
-     200 KB, 15 % smaller per step until it fits (a PNG has no quality to step down).
+   * A picture with transparency stays PNG (never flattened onto black or white): large at most 700 KB, thumbnail at
+     most 120 KB, 15 % smaller per step until it fits (a PNG has no quality to step down). A photo-like cut-out of
+     2400 x 1800 comes out about 840 px wide and its thumbnail about 370 px (still more than the 216 device px of the
+     QR menu's tile): for the sharpest result, a menu photo is best taken as an ordinary (opaque) photo.
    * Errors (error.code): 'pesada' (more than 25 MB), 'heic' (a HEIC/HEIF photo this browser cannot read; Safari can),
      'ilegible' (not a picture this browser can read). */
 (function () {
   'use strict';
   var ENTRADA = 25 * 1024 * 1024;
   var GRANDE = { lado: 1600, jpg: 350 * 1024, png: 700 * 1024 };
-  var MINI = { lado: 480, jpg: 60 * 1024, png: 200 * 1024 };
+  var MINI = { lado: 480, jpg: 60 * 1024, png: 120 * 1024 };
   var CALIDADES = [0.82, 0.74, 0.66, 0.58, 0.5];
 
   function falla(code) { var e = new Error(code); e.code = code; return e; }
@@ -145,7 +147,9 @@
     try {
       var im = cargado.im, w = im.naturalWidth, h = im.naturalHeight;   /* already turned by the browser (EXIF) */
       if (!w || !h) throw falla('ilegible');
-      var alfa = (k === 'png' || k === 'webp' || k === 'gif' || k === 'avif') && tieneAlfa(im, w, h);
+      /* transparency is looked for in every picture but a JPEG (which has none): PNG, WebP, GIF, AVIF, and also an
+         SVG or any other type the browser draws, which the first bytes do not name */
+      var alfa = k !== 'jpeg' && tieneAlfa(im, w, h);
       var g = await codificar(im, w, h, GRANDE, alfa);
       var m = await codificar(g.lienzo, g.w, g.h, MINI, alfa);
       delete g.lienzo; delete m.lienzo;

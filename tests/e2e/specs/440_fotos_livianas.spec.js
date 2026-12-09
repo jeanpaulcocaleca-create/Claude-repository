@@ -32,6 +32,9 @@ async function subir(pg, item, file) {
 const toast = (pg) => pg.evaluate(() => document.getElementById('toast').textContent);
 const ocupado = (pg) => pg.evaluate(() => !!(window.red && window.red.busy));
 const msg = (pg) => pg.evaluate(() => document.getElementById('redMsg').textContent.trim());
+/* the record's files: a line before each change, its outcome after it */
+const lineas = () => F.nombres('registro-fotos/').filter((n) => !/\.resultado\.json$/.test(n)).length;
+const resultados = () => F.nombres('registro-fotos/').filter((n) => /\.resultado\.json$/.test(n)).length;
 async function presionar(pg, sel) {
   await pg.click(sel);
   await until(async () => !(await ocupado(pg)) && (await msg(pg)) && !/^Reduc/.test(await msg(pg)), 60000, 'the button finished');
@@ -78,7 +81,7 @@ module.exports.tests = [
     }
   },
   {
-    name: 'R2: transparency is kept (PNG, never flattened onto black, at most 700 KB and 200 KB); a heavy opaque PNG like November\'s 13 becomes a JPEG under 350 KB',
+    name: 'R2: transparency is kept (PNG, never flattened onto black, at most 700 KB and 120 KB), also for an SVG (never flattened onto white); a heavy opaque PNG like November\'s 13 becomes a JPEG under 350 KB',
     run: async ({ browser }) => {
       F.limpiarStore();
       try {
@@ -88,7 +91,7 @@ module.exports.tests = [
         const g = F.nombres().find((n) => /\.g\.png$/.test(n)), t = g.replace(/\.g\.png$/, '.t.png');
         const G = F.leer(g), T = F.leer(t);
         assert.ok(T, 'its thumbnail is a PNG too');
-        assert.ok(G.length <= 700 * KB && T.length <= 200 * KB, 'large ≤ 700 KB, thumbnail ≤ 200 KB: ' + G.length + ' ' + T.length);
+        assert.ok(G.length <= 700 * KB && T.length <= 120 * KB, 'large ≤ 700 KB, thumbnail ≤ 120 KB: ' + G.length + ' ' + T.length);
         for (const b of [G, T]) assert.ok(F.trozosPng(b).every((c) => ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND', 'sRGB', 'gAMA', 'cHRM', 'pHYs'].includes(c)), 'no text, EXIF or time chunk: ' + F.trozosPng(b));
         /* drawn again in the page: the corner is transparent, the middle opaque */
         const px = await pg.evaluate(async (u) => {
@@ -98,6 +101,17 @@ module.exports.tests = [
           return [x.getImageData(2, 2, 1, 1).data[3], x.getImageData(c.width / 2, c.height / 2, 1, 1).data[3]];
         }, F.PUB + g);
         assert.deepStrictEqual(px, [0, 255], 'the corner still transparent (not black), the middle opaque');
+        /* an SVG with a transparent background (its first bytes name no format): its transparency is looked for too */
+        const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><circle cx="400" cy="300" r="250" fill="#2a7a4a"/></svg>');
+        await subir(pg, 'Espresso', { name: 'logo.svg', mimeType: 'image/svg+xml', buffer: svg });
+        await until(() => /\.g\.png$/.test(photoOf('Espresso')), 30000, 'an SVG with transparency becomes a PNG');
+        const spx = await pg.evaluate(async (u) => {
+          const im = new Image(); im.crossOrigin = 'anonymous'; im.src = u; await im.decode();
+          const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+          const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+          return [x.getImageData(2, 2, 1, 1).data[3], x.getImageData(c.width / 2, c.height / 2, 1, 1).data[3]];
+        }, photoOf('Espresso'));
+        assert.deepStrictEqual(spx, [0, 255], 'the SVG\'s corner still transparent (not white)');
         /* November's kind of file: a PNG of 1374 x 1145 without transparency, megabytes heavy */
         const png = await F.dibujar(pg, { w: 1374, h: 1145, ruido: 0.5, tipo: 'image/png' });
         assert.ok(png.length > 2000 * KB, 'the test PNG weighs like November\'s: ' + png.length);
@@ -118,8 +132,9 @@ module.exports.tests = [
         const pg = await admin(browser);
         const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic'), Buffer.from([0, 0, 0, 0]), Buffer.from('mif1heic'), Buffer.alloc(4000, 7)]);
         await subir(pg, 'Latte', { name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: heic });
-        await until(async () => /HEIC/.test(await toast(pg)), 8000, 'the HEIC message');
-        assert.strictEqual(await toast(pg), 'Este aparato no puede leer fotos HEIC. Elija la foto en JPEG o PNG (en un iPhone: Ajustes › Cámara › Formatos › Más compatible) o tómela de nuevo.');
+        /* waited for in Spanish (lang.js translates the toast just after the page writes it in English) */
+        const heicEs = 'Este aparato no puede leer fotos HEIC. Elija la foto en JPEG o PNG (en un iPhone: Ajustes › Cámara › Formatos › Más compatible) o tómela de nuevo.';
+        await until(async () => (await toast(pg)) === heicEs, 8000, 'the HEIC message, in Spanish');
         await subir(pg, 'Latte', { name: 'menu.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 no es una foto') });
         await until(async () => /no se pudo leer como foto/.test(await toast(pg)), 8000, 'the message for a file that is no picture');
         assert.strictEqual(await toast(pg), 'Ese archivo no se pudo leer como foto. Elija una foto JPEG o PNG.');
@@ -176,39 +191,65 @@ module.exports.tests = [
         assert.strictEqual(photoOf('Tea'), 'https://d2ol7oe51mr4n9.cloudfront.net/x/tea.jpg', 'a photo outside the bucket untouched');
         for (const [k, b] of before) assert.ok(gw.STORE.has(k) && gw.STORE.get(k).body.equals(b), 'never deleted or overwritten: ' + k);
         for (const n of F.nombres().filter((x) => /\.[gt]\.(jpg|png)$/.test(x))) assert.ok(sinMetadatos(F.leer(n)) && F.leer(n).length <= 700 * KB, n + ': light and without metadata');
-        assert.strictEqual(F.nombres('registro-fotos/').length, 3, 'a record line before each change (Cappuccino\'s included: it shows it did not happen)');
+        assert.deepStrictEqual([lineas(), resultados()], [3, 3], 'a record line before each change and its outcome after it (Cappuccino\'s included: not applied)');
         /* the second press: only Carrot Cake */
         await pg.unroute(F.PUB + orig.carrot[0]); await pg.unrouteAll();
         await presionar(pg, '#redGo');
-        assert.match(await msg(pg), /^Listo: 1 fotos reducidas/, await msg(pg));
+        assert.match(await msg(pg), /^Listo: 1 foto reducida, [\d,]+ MB → [\d,]+ MB\. El original queda en Storage\.$/, await msg(pg));
         assert.match(photoOf('Carrot Cake'), /\.g\.jpg$/);
+        const mochaReducida = photoOf('Mocha');
         /* a reload: the record and the state are read again */
         await pg.reload(); await until(async () => /por reducir: 0\. Reducidas con este botón: 3\./.test(await pg.textContent('#redStatus')), 10000, 'the state after a reload');
         assert.strictEqual(await pg.textContent('#redLogSum'), 'Registro de cambios (4)');
         const rows = await pg.$$eval('#redList li', (l) => l.map((x) => x.textContent));
-        assert.ok(rows.some((r) => /Cappuccino, reducida de \d+ KB a \d+ KB · su foto cambió después/.test(r)), rows.join(' | '));
+        assert.ok(rows.some((r) => /Cappuccino, reducida de \d+ KB a \d+ KB · no se aplicó \(otro aparato ya lo había hecho, o la foto había cambiado\)$/.test(r)), 'a line whose change did not happen says so: ' + rows.join(' | '));
         assert.ok(rows.some((r) => /Latte, reducida de \d+ KB a \d+ KB · muestra la foto reducida/.test(r)), rows.join(' | '));
         assert.strictEqual(await pg.isDisabled('#redGo'), true, 'nothing left to reduce');
         /* the undo: Latte got a newer photo since: it must keep it */
         const nuevaLatte = F.PUB + ids.latte + '-1765000000010-1600x1200.g.jpg';
         sql(`update menu_items set photo_url = '${nuevaLatte}' where id = '${ids.latte}'`);
+        /* a forged line in the record (anyone with a manager's code can write that folder): Latte «reduced» from an address
+           outside the bucket to the photo it shows now; Undo must never set that address */
+        F.guardar('registro-fotos/20991231T000000000Z-' + ids.latte + '-reducir.json', Buffer.from(JSON.stringify({ v: 1, accion: 'reducir', producto: ids.latte,
+          nombre: 'Latte', antes: 'https://malo.prueba.invalid/x.jpg', despues: nuevaLatte, bytes_antes: 1, bytes_despues: 1, en: '2099-12-31T00:00:00.000Z' })), 'application/json');
         await pg.reload(); await until(async () => /Reducidas con este botón: 2\./.test(await pg.textContent('#redStatus')), 10000, 'two still showing the reduced photo');
+        /* while the undo runs, Carrot Cake gets a newer photo on another device, just before its update */
+        const nuevaCarrot = F.PUB + ids.carrot + '-1765000000011-1600x1200.g.jpg';
+        await pg.route(/\/rest\/v1\/menu_items\?/, async (r) => {
+          if (r.request().method() === 'PATCH' && r.request().url().includes(ids.carrot)) sql(`update menu_items set photo_url = '${nuevaCarrot}' where id = '${ids.carrot}'`);
+          return r.continue();
+        });
         let asked = '';
         pg.onDialog = async (d) => { asked = d.message(); await d.accept(); };
         await presionar(pg, '#redUndo');
+        await pg.unrouteAll();
         assert.match(asked, /^Deshacer vuelve a poner la foto original/, 'the confirmation, in Spanish');
-        assert.match(await msg(pg), /^Deshecho: 2 fotos devueltas\. Quedaron como están \(su foto cambió después\): Latte, Cappuccino\.$/, await msg(pg));
-        assert.strictEqual(photoOf('Latte'), nuevaLatte, 'the newer photo is never covered by an old one');
+        assert.match(await msg(pg), /^Deshecho: 1 foto devuelta\. Quedaron como están \(su foto cambió después\): Latte, Carrot Cake\.$/, await msg(pg));
+        assert.strictEqual(photoOf('Latte'), nuevaLatte, 'the newer photo is never covered by an old one (nor by the forged line\'s address)');
         assert.strictEqual(photoOf('Mocha'), F.PUB + orig.mocha[0], 'Mocha back to its original');
-        assert.strictEqual(photoOf('Carrot Cake'), F.PUB + orig.carrot[0], 'Carrot Cake back to its original');
+        assert.strictEqual(photoOf('Carrot Cake'), nuevaCarrot, 'Carrot Cake keeps the photo given during the undo');
         assert.strictEqual(photoOf('Cappuccino'), nuevaCapu, 'Cappuccino never touched');
-        assert.strictEqual(F.nombres('registro-fotos/').length, 6, 'two more lines');
+        assert.deepStrictEqual([lineas(), resultados()], [7, 6], 'two more lines with their outcomes (and the forged file)');
         assert.strictEqual(await pg.isDisabled('#redUndo'), true, 'nothing left to undo');
-        /* pressed again: the same names (the same originals), nothing uploaded twice */
+        /* pressed again: Mocha only; another device sets the same reduced photo first (both presses give the same names):
+           said as such, not as «changed»; the same names, nothing uploaded twice */
+        await pg.route(/\/rest\/v1\/menu_items\?/, async (r) => {
+          if (r.request().method() === 'PATCH' && r.request().url().includes(ids.mocha)) sql(`update menu_items set photo_url = '${mochaReducida}' where id = '${ids.mocha}'`);
+          return r.continue();
+        });
         const files = F.nombres().filter((x) => !/^registro-fotos\//.test(x)).length;
         await presionar(pg, '#redGo');
-        assert.match(await msg(pg), /^Listo: 2 fotos reducidas/);
+        await pg.unrouteAll();
+        assert.strictEqual(await msg(pg), 'Ya las había reducido otro aparato: Mocha.');
+        assert.strictEqual(photoOf('Mocha'), mochaReducida);
         assert.strictEqual(F.nombres().filter((x) => !/^registro-fotos\//.test(x)).length, files, 'no new photo file: the same names were already there');
+        /* the record after a reload: what did not happen says so; the forged line is not shown */
+        await pg.reload(); await until(async () => (await pg.textContent('#redLogSum')) === 'Registro de cambios (7)', 10000, 'seven lines of this button');
+        const rows2 = await pg.$$eval('#redList li', (l) => l.map((x) => x.textContent));
+        assert.ok(rows2.some((r) => /Carrot Cake, se devolvió la original · no se aplicó \(otro aparato ya lo había hecho, o la foto había cambiado\)$/.test(r)), rows2.join(' | '));
+        assert.strictEqual(rows2.filter((r) => /Mocha, reducida de .* · no se aplicó/.test(r)).length, 1, 'Mocha\'s second line, not applied: ' + rows2.join(' | '));
+        assert.ok(rows2.some((r) => /Mocha, se devolvió la original · su foto cambió después$/.test(r)), 'its latest line that happened (the undo) against the photo now: ' + rows2.join(' | '));
+        assert.ok(!rows2.some((r) => /31\/12\/2099/.test(r)), 'the forged line is not shown');
         for (const [k, b] of before) assert.ok(gw.STORE.has(k) && gw.STORE.get(k).body.equals(b), 'still nothing deleted or overwritten: ' + k);
         assert.deepStrictEqual(pg.errors, []);
         assert.strictEqual(pg.supabaseHits, 0);
@@ -254,8 +295,8 @@ module.exports.tests = [
         sql(`update menu_items set photo_url = '${F.PUB}${capu}-1761700000001.png' where id = '${capu}'`);
         await pg.reload(); await until(async () => /por reducir: 1\./.test(await pg.textContent('#redStatus')), 10000, 'one to reduce');
         await presionar(pg, '#redGo');
-        assert.match(await msg(pg), /^Listo: 1 fotos reducidas/, await msg(pg));
-        assert.strictEqual(F.nombres('registro-fotos/').length, 1, 'its record (JSON) accepted');
+        assert.match(await msg(pg), /^Listo: 1 foto reducida, [\d,]+ MB → [\d,]+ MB\. El original queda en Storage\.$/, await msg(pg));
+        assert.deepStrictEqual([lineas(), resultados()], [1, 1], 'its record (JSON) accepted, its line and its outcome');
         /* Pantallas, the owner with the code: a portrait photo full of detail, 1600 x 2400 */
         const pp = await page(browser, { login: 'owner', aal: 'aal2', lang: 'es' });
         await pp.route(/\/storage\/v1\/object\/public\//, (r) => r.fulfill({ status: 200, contentType: 'image/jpeg', body: png }));
@@ -342,7 +383,7 @@ module.exports.tests = [
     }
   },
   {
-    name: 'R7: byte budget: with 49 products as in production on 2026-11-29 (37 photos in Supabase, 13 of them PNG of 2.0-2.7 MB, 34.2 MB; 10 elsewhere; 2 without), a first visit of the QR menu, the home page and the room page asks Supabase for megabytes before the reduction and stays under its budget after it, every thumbnail at its 60 KB cap',
+    name: 'R7: byte budget: with 49 products as in production on 2026-11-29 (37 photos in Supabase, 13 of them PNG of 2.0-2.7 MB, 34.2 MB; 10 elsewhere; 2 without; 6 favourites), a first visit of the QR menu, the home page and the room page asks Supabase for megabytes before the reduction and stays under its budget after it, every thumbnail at its 60 KB cap; the same budgets hold if the 13 PNG had real transparency (PNG kept, thumbnails at their 120 KB cap); a phone with a 3x screen asks the large photo for the favourites and stays under its own budget',
     run: async ({ browser }) => {
       F.limpiarStore();
       try {
@@ -351,13 +392,15 @@ module.exports.tests = [
         await pg0.context().close();
         const cat = sql(`select id from menu_categories where name = 'Coffee'`);
         sql(`insert into menu_items (category_id, name, price_crc, sort, available) values ('${cat}', 'Prueba 1', 1500, 90, true), ('${cat}', 'Prueba 2', 1500, 91, true), ('${cat}', 'Prueba 3', 1500, 92, true);
-             update menu_items set available = true, photo_url = null`);
+             update menu_items set available = true, photo_url = null, featured = false`);
         const items = sql(`select i.id from menu_items i join menu_categories c on c.id = i.category_id order by c.sort, i.sort, i.name`).split('\n');
         assert.strictEqual(items.length, 49, '49 products');
         /* 37 in Supabase (every third of the first 39 is one of the 13 PNG), 10 on the other host, 2 without */
         const sup = items.slice(0, 39).filter((_, i) => i !== 17 && i !== 35), cdn = items.slice(39);
         const png = new Set(sup.filter((_, i) => i % 3 === 0).slice(0, 13));
         assert.strictEqual(png.size, 13);
+        /* six favourites with a Supabase photo, two of them PNG */
+        sql(`update menu_items set featured = true where id in (${[sup[0], sup[1], sup[2], sup[3], sup[4], sup[6]].map((i) => `'${i}'`).join(', ')})`);
         const pngMB = [2.0, 2.02, 2.05, 2.1, 2.15, 2.2, 2.25, 2.3, 2.35, 2.45, 2.6, 2.7, 2.73];   /* 29.9 MB */
         let k = 0, total = 0;
         const originals = sup.map((i) => {
@@ -365,17 +408,18 @@ module.exports.tests = [
           return { id: i, name: `${i}-1761700000000.${isPng ? 'png' : 'jpg'}`, size, isPng };
         });
         assert.ok(Math.abs(total - 34.2e6) < 0.05e6, 'the 37 weigh 34.2 MB: ' + total);
-        const visit = async (label) => {
+        const visit = async (label, densa) => {
           const room = sql(`select code from rooms where number = 1`), out = {};
-          for (const [p, vp] of [['/m', { width: 390, height: 844 }], ['/', { width: 1280, height: 860 }], ['/room.html?r=' + room, { width: 390, height: 844 }]]) {
-            const pg = await page(browser, { lang: 'en', viewport: vp });   /* a new device: nothing in its cache */
+          for (const [p, vp] of (densa ? [['/m', { width: 390, height: 844 }]] : [['/m', { width: 390, height: 844 }], ['/', { width: 1280, height: 860 }], ['/room.html?r=' + room, { width: 390, height: 844 }]])) {
+            /* a new device: nothing in its cache (densa: a phone with three device pixels per CSS pixel) */
+            const pg = await page(browser, { lang: 'en', viewport: vp, context: densa ? await browser.newContext({ viewport: vp, deviceScaleFactor: 3, locale: 'en-US', timezoneId: 'America/Costa_Rica' }) : null });
             const from = gw.SEEN.length;
             await goto(pg, p);
             await pg.waitForLoadState('networkidle');
             await new Promise((r) => setTimeout(r, 1500));
             await pg.waitForLoadState('networkidle');
             const seen = gw.SEEN.slice(from).filter((s) => s.method === 'GET');
-            out[p.replace(/\?.*/, '')] = { n: seen.length, bytes: seen.reduce((a, s) => a + s.bytes, 0) };
+            out[p.replace(/\?.*/, '')] = { n: seen.length, bytes: seen.reduce((a, s) => a + s.bytes, 0), grandes: seen.filter((s) => /\.g\.(jpg|png)$/.test(s.key || '')).length };
             assert.deepStrictEqual(pg.errors, [], label + ' ' + p);
             await pg.context().close();
           }
@@ -401,6 +445,23 @@ module.exports.tests = [
           assert.ok(antes[p].bytes > 5e6, p + ': before, megabytes (' + antes[p].bytes + ' bytes in ' + antes[p].n + ' photos)');
           assert.ok(despues[p].bytes <= BUDGET[p], p + ': after, within ' + BUDGET[p] + ' bytes: ' + despues[p].bytes + ' in ' + despues[p].n + ' photos');
           assert.ok(antes[p].bytes / despues[p].bytes >= 8, p + ': at least 8 times less: ' + (antes[p].bytes / despues[p].bytes).toFixed(1));
+          assert.strictEqual(despues[p].grandes, 0, p + ': no large photo on a first visit of a 1x screen');
+        }
+        /* a phone with a 3x screen: the favourites card (240 px, 720 device px) asks the large photo instead of
+           stretching the 480 px thumbnail 1.5 times; the tiles stay thumbnails. Budget: 3 MB */
+        const densa = await visit('after, a 3x phone', true);
+        assert.ok(densa['/m'].grandes >= 1 && densa['/m'].grandes <= 6, '/m on a 3x phone: the visible favourites ask the large photo: ' + JSON.stringify(densa['/m']));
+        assert.ok(densa['/m'].bytes <= 3e6, '/m on a 3x phone, within 3 MB: ' + densa['/m'].bytes);
+        /* if the 13 PNG had real transparency: kept as PNG, each large at 700 KB and each thumbnail at its 120 KB cap */
+        F.limpiarStore();
+        for (const o of originals) {
+          const n = `${o.id}-1761700000000-1600x1200`, ext = o.isPng ? 'png' : 'jpg', tipo = o.isPng ? 'image/png' : 'image/jpeg', base = o.isPng ? baseP : baseJ;
+          F.guardar(n + '.g.' + ext, F.rellenar(base, (o.isPng ? 700 : 350) * KB), tipo, 31536000); F.guardar(n + '.t.' + ext, F.rellenar(base, (o.isPng ? 120 : 60) * KB), tipo, 31536000);
+          sql(`update menu_items set photo_url = '${F.PUB + n}.g.${ext}' where id = '${o.id}'`);
+        }
+        const conPng = await visit('after, the 13 PNG with transparency');
+        for (const p of Object.keys(BUDGET)) {
+          assert.ok(conPng[p].bytes <= BUDGET[p], p + ': with PNG thumbnails, within ' + BUDGET[p] + ' bytes: ' + conPng[p].bytes + ' in ' + conPng[p].n + ' photos');
         }
       } finally { F.limpiarStore(); }
     }

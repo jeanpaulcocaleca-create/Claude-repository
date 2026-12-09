@@ -1036,12 +1036,17 @@
     'Undo puts back the original photo of each product this button reduced, only where the product still shows the reduced photo; a photo changed since is left as it is. Nothing is deleted. Continue?':
       'Deshacer vuelve a poner la foto original de cada producto que este botón redujo, solo donde el producto todavía muestra la foto reducida; una foto cambiada después queda como está. No se borra nada. ¿Continuar?',
     'Undone: {n} photos put back.': 'Deshecho: {n} fotos devueltas.', 'Nothing to undo.': 'Nada que deshacer.',
+    'Done: 1 photo reduced, {a} → {b}. The original stays in Storage.': 'Listo: 1 foto reducida, {a} → {b}. El original queda en Storage.',
+    'Undone: 1 photo put back.': 'Deshecho: 1 foto devuelta.',
+    'Already reduced on another device: {list}.': 'Ya las había reducido otro aparato: {list}.',
+    'not applied (another device had already done it, or the photo had changed)': 'no se aplicó (otro aparato ya lo había hecho, o la foto había cambiado)',
     'Left as they are (their photo changed since): {list}.': 'Quedaron como están (su foto cambió después): {list}.',
     'Could not be put back: {list}. Try again.': 'No se pudieron devolver: {list}. Intente de nuevo.',
     /* version 3 «Fotos públicas fuera de la cuota de las cajas»: what still waits for a publish to be copied into the site */
     'Menu photos that still come from Supabase until the next publish copies them to the website: {n}.':
       'Fotos del menú que siguen saliendo de Supabase hasta que la próxima publicación las copie al sitio: {n}.',
     'Every menu photo is copied to the website.': 'Todas las fotos del menú están copiadas en el sitio.',
+    'TV photos that still come from Supabase until the next publish: {n}.': 'Fotos de las TV que siguen saliendo de Supabase hasta la próxima publicación: {n}.',
     /* menu manager with price_mode 'exclusive' (0009): the editor and the new-item prompt ask for the price before IVA
        and show the final price that is stored */
     'Price before IVA (numbers only)': 'Precio sin IVA (solo números)', 'Price before IVA (numbers only):': 'Precio sin IVA (solo números):',

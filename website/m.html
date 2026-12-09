@@ -238,11 +238,12 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
   }
 
   /* a photo in a list (version 2, fotos.js): its thumbnail when it has one, lazy BEFORE its address, with its size;
-     one that does not load leaves the page (a tile goes, a favourite's picture is hidden) */
-  function photo(url, w, h){
+     one that does not load leaves the page (a tile goes, a favourite's picture is hidden). A favourite's card (nitida)
+     takes the large photo on a 3x screen, where the thumbnail would look soft */
+  function photo(url, w, h, nitida){
     var im = document.createElement('img'); im.alt = '';
     var gone = function(){ var b = im.closest('.ph'); if (b){ b.parentNode.classList.remove('has-ph'); b.remove(); } else im.style.visibility = 'hidden'; };
-    if (window.HG_FOTOS) HG_FOTOS.poner(im, url, {ancho: w, alto: h, falla: gone});
+    if (window.HG_FOTOS) HG_FOTOS.poner(im, url, {ancho: w, alto: h, falla: gone, nitida: !!nitida});
     else { im.loading = 'lazy'; im.decoding = 'async'; im.addEventListener('error', gone); im.src = url; }
     return im;
   }
@@ -286,7 +287,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
       var row = document.createElement('div'); row.className = 'favrow';
       favs.slice(0, 12).forEach(function(i){
         var b = document.createElement('button'); b.type = 'button'; b.className = 'fcard'; b.dataset.k = 'f:' + i.id;
-        b.appendChild(photo(i.photo_url, 240, 180));
+        b.appendChild(photo(i.photo_url, 240, 180, true));
         var ft = document.createElement('span'); ft.className = 'ft';
         var n = document.createElement('span'); n.className = 'fn'; n.textContent = tx(i.name, i.name_es);
         var p = document.createElement('span'); p.className = 'fp'; p.textContent = price(i.price_crc);

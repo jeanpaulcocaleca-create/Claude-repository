@@ -995,10 +995,13 @@ photoInput.addEventListener('change', async function(){
    old address as a condition: a photo changed meanwhile is left alone). Cut short, the next press goes on with what
    is left (a file already up under its name counts as up).
    The record: one small JSON file per change in the bucket, under registro-fotos/, written BEFORE the product changes
-   (a change never happens without its line; a line whose change did not happen shows it: the product does not show
-   that photo). It lives next to the photos, with the same rights the button already needs, survives a reload and any
+   (a change never happens without its line), then a short outcome file after it (<line>.resultado.json: applied or
+   not), so a line whose change did not happen (another device had done it, or the photo had changed) says «not
+   applied». It lives next to the photos, with the same rights the button already needs, survives a reload and any
    device, needs no database change (the button is pressed before migration 0042, which allows that one kind of file),
-   and holds no personal data: product, addresses, sizes and the time.
+   and holds no personal data: product, addresses, sizes and the time. It is NOT an audit log: a manager with the code
+   can write in that folder too (as he can change any photo), so a line is used only when it goes from an original of
+   the bucket to a reduced photo (or back), and Undo never sets any other address.
    «Undo», the same rule backwards: each product goes back to its original only if it still shows the photo this
    button gave it (again one update with that address as the condition), with its own line first; a product whose
    photo changed since is never touched, so an old photo never goes over a newer one. Nothing is deleted either way. */
@@ -1037,6 +1040,14 @@ function when(iso){
   var d = new Date(iso), p = function(x){ return ('0' + x).slice(-2); };
   return isNaN(d) ? '' : p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
+/* a line of this button: an original of the bucket -> one of its reduced photos (or back, for an undo); any other
+   line is not this button's and is left out */
+function validLine(j){
+  if (!j || j.v !== 1 || typeof j.producto !== 'string' || typeof j.en !== 'string') return false;
+  if (j.accion === 'reducir') return isOriginal(j.antes) && bucketName(j.despues) !== null && HG_FOTOS.reducida(j.despues);
+  if (j.accion === 'deshacer') return isOriginal(j.despues) && bucketName(j.antes) !== null && HG_FOTOS.reducida(j.antes);
+  return false;
+}
 async function redRecords(){
   var l = await db.storage.from('menu-photos').list(REG, {limit: 1000, sortBy: {column: 'name', order: 'asc'}});
   if (l.error) throw l.error;
@@ -1045,21 +1056,44 @@ async function redRecords(){
     var res = await fetch(PUB + REG + '/' + n, {cache: 'no-store'});
     if (!res.ok) throw new Error('record ' + res.status);
     var j = await res.json();
-    return j && j.v === 1 && (j.accion === 'reducir' || j.accion === 'deshacer') ? j : null;
+    if (j && j.v === 1 && j.accion === 'resultado' && typeof j.linea === 'string' && typeof j.aplicado === 'boolean') return j;
+    if (!validLine(j)) return null;
+    j.linea = n.replace(/\.json$/, '');
+    return j;
   }));
-  return got.filter(Boolean).sort(function(a, b){ return a.en < b.en ? -1 : a.en > b.en ? 1 : 0; });
+  var lines = [], outcome = {};
+  got.forEach(function(j){ if (!j) return; if (j.accion === 'resultado') outcome[j.linea] = j.aplicado; else lines.push(j); });
+  lines.forEach(function(j){ if (Object.prototype.hasOwnProperty.call(outcome, j.linea)) j.aplicado = outcome[j.linea]; });
+  return lines.sort(function(a, b){ return a.en < b.en ? -1 : a.en > b.en ? 1 : 0; });
 }
 async function redWrite(rec){
-  var stamp = rec.en.replace(/[-:.]/g, '');
-  var up = await db.storage.from('menu-photos').upload(REG + '/' + stamp + '-' + rec.producto + '-' + rec.accion + '.json',
+  var name = rec.en.replace(/[-:.]/g, '') + '-' + rec.producto + '-' + rec.accion;
+  var up = await db.storage.from('menu-photos').upload(REG + '/' + name + '.json',
     new Blob([JSON.stringify(rec, null, 1)], {type: 'application/json'}), {upsert: false, contentType: 'application/json', cacheControl: YEAR});
   if (up.error) throw up.error;
+  rec.linea = name;
   red.regs.push(rec);
+  return rec;
 }
-/* the latest «reducir» line of each product */
+/* after the change: whether it happened (best effort: without it the line is shown against the product's photo now) */
+async function redOutcome(rec, applied){
+  rec.aplicado = applied;
+  try {
+    await db.storage.from('menu-photos').upload(REG + '/' + rec.linea + '.resultado.json',
+      new Blob([JSON.stringify({v: 1, accion: 'resultado', linea: rec.linea, aplicado: applied, en: new Date().toISOString()})], {type: 'application/json'}),
+      {upsert: false, contentType: 'application/json', cacheControl: YEAR});
+  } catch (e){}
+}
+/* the latest «reducir» line of each product whose change happened (or whose outcome was never written) */
 function lastReduced(){
   var by = {};
-  (red.regs || []).forEach(function(r){ if (r.accion === 'reducir') by[r.producto] = r; });
+  (red.regs || []).forEach(function(r){ if (r.accion === 'reducir' && r.aplicado !== false) by[r.producto] = r; });
+  return by;
+}
+/* the latest line of each product whose change happened, either kind */
+function lastLine(){
+  var by = {};
+  (red.regs || []).forEach(function(r){ if (r.aplicado !== false) by[r.producto] = r; });
   return by;
 }
 function redItems(){
@@ -1068,7 +1102,7 @@ function redItems(){
   return out;
 }
 function redShow(){
-  var items = redItems(), now = {}, last = lastReduced();
+  var items = redItems(), now = {}, last = lastReduced(), latest = lastLine();
   items.forEach(function(it){ now[it.id] = it.photo_url; });
   var todo = items.filter(function(it){ return isOriginal(it.photo_url); }).length;
   var mine = Object.keys(last).filter(function(id){ return now[id] === last[id].despues; }).length;
@@ -1085,24 +1119,48 @@ function redShow(){
       ? when(r.en) + ': ' + r.nombre + ', reduced from ' + kb(r.bytes_antes) + ' to ' + kb(r.bytes_despues)
       : when(r.en) + ': ' + r.nombre + ', original put back';
     li.appendChild(a);
-    if (r.accion === 'reducir' && last[r.producto] === r){
-      var s = document.createElement('span');
-      s.textContent = now[r.producto] === r.despues ? 'shows the reduced photo' : now[r.producto] === r.antes ? 'shows the original again' : 'its photo changed since';
+    var note = r.aplicado === false ? 'not applied (another device had already done it, or the photo had changed)'
+      : latest[r.producto] !== r ? ''
+      : now[r.producto] === r.despues ? (r.accion === 'reducir' ? 'shows the reduced photo' : 'shows the original again')
+      : r.accion === 'reducir' && now[r.producto] === r.antes ? 'shows the original again' : 'its photo changed since';
+    if (note){
+      var s = document.createElement('span'); s.textContent = note;
       li.appendChild(document.createTextNode(' · ')); li.appendChild(s);
     }
     list.appendChild(li);
   });
 }
-/* version 3: the photos still served by Supabase until the next publish copies them into the website (fotos-lista.js) */
-function showWaiting(){
+/* version 3: the photos still served by Supabase until the next publish copies them into the website (fotos-lista.js):
+   the menu's, and for the owner (pantallas_estado) the TVs' that the next publish would copy: the photo, fallback and
+   entry photos of each active slide in force or starting within a day, for promos-1, menu-1 or every TV (as
+   tools/fotos/copiar-fotos.py reads pantalla_datos); read once per page load */
+async function tvWaiting(){
+  if (ACCOUNT !== 'owner') return 0;
+  try {
+    var r = await db.rpc('pantallas_estado');
+    if (r.error || !r.data || !r.data.ok) return 0;
+    var now = Date.now(), urls = {};
+    (r.data.slides || []).forEach(function(d){
+      if (d.status !== 'activa' || !(Date.parse(d.ends_at) > now) || !(Date.parse(d.starts_at) < now + 86400000)) return;
+      if (d.screen_ids && d.screen_ids.length && !d.screen_ids.some(function(x){ return x === 'promos-1' || x === 'menu-1'; })) return;
+      var all = [d.photo_url];
+      (d.zones || []).forEach(function(z){ all.push(z && z.fallback); ((z && z.entries) || []).forEach(function(e){ all.push(e && e.photo); }); });
+      all.forEach(function(u){ if (u && bucketName(u) !== null && !HG_FOTOS.copia(u)) urls[u] = 1; });
+    });
+    return Object.keys(urls).length;
+  } catch (e){ return 0; }
+}
+async function showWaiting(){
   var n = redItems().filter(function(it){ return bucketName(it.photo_url) !== null && !HG_FOTOS.copia(it.photo_url); }).length;
-  $id('publishWait').textContent = n ? 'Menu photos that still come from Supabase until the next publish copies them to the website: ' + n + '.'
-                                     : 'Every menu photo is copied to the website.';
+  if (red.tv === undefined) red.tv = await tvWaiting();
+  say($id('publishWait'), [n ? 'Menu photos that still come from Supabase until the next publish copies them to the website: ' + n + '.'
+                             : 'Every menu photo is copied to the website.',
+                           red.tv ? 'TV photos that still come from Supabase until the next publish: ' + red.tv + '.' : '']);
   $id('publishWait').hidden = false;
 }
 async function redRefresh(cats){
   if (cats) red.cats = cats;
-  showWaiting();
+  await showWaiting();
   var owner = await ownerWithCode();
   $id('redOwnerOnly').hidden = owner || ACCOUNT !== 'owner';
   $id('redBox').hidden = !owner;
@@ -1122,7 +1180,7 @@ async function freshMenu(){
 async function redRun(){
   if (red.busy || red.regs === null) return;
   red.busy = true; redShow();
-  var done = 0, before = 0, after = 0, moved = [], failed = [], msg = $id('redMsg');
+  var done = 0, before = 0, after = 0, moved = [], already = [], failed = [], msg = $id('redMsg');
   try {
     var todo = (await freshMenu()).filter(function(it){ return isOriginal(it.photo_url); });
     if (!todo.length) msg.textContent = 'Nothing to reduce: every saved photo is already light.';
@@ -1138,19 +1196,28 @@ async function redRun(){
         await putOnce(n.mini, out.mini);
         await putOnce(n.grande, out.grande);
         var despues = db.storage.from('menu-photos').getPublicUrl(n.grande).data.publicUrl;
-        await redWrite({v: 1, accion: 'reducir', producto: it.id, nombre: it.name, antes: it.photo_url, despues: despues,
+        var rec = await redWrite({v: 1, accion: 'reducir', producto: it.id, nombre: it.name, antes: it.photo_url, despues: despues,
                         miniatura: db.storage.from('menu-photos').getPublicUrl(n.mini).data.publicUrl,
                         bytes_antes: orig.size, bytes_despues: out.grande.blob.size, bytes_miniatura: out.mini.blob.size,
                         ancho: out.grande.w, alto: out.grande.h, tipo: out.grande.tipo, en: new Date().toISOString()});
         var u = await db.from('menu_items').update({photo_url: despues, updated_at: new Date().toISOString()})
           .eq('id', it.id).eq('photo_url', it.photo_url).select('id');
         if (u.error) throw u.error;
-        if (!u.data || !u.data.length){ moved.push(it.name); continue; }
+        if (!u.data || !u.data.length){
+          await redOutcome(rec, false);
+          /* another device pressing at the same moment gives the same reduced photo: say so, not «changed» */
+          var cur = await db.from('menu_items').select('photo_url').eq('id', it.id).maybeSingle();
+          (!cur.error && cur.data && cur.data.photo_url === despues ? already : moved).push(it.name);
+          continue;
+        }
+        await redOutcome(rec, true);
         done++; before += orig.size; after += out.grande.blob.size;
       } catch (e){ failed.push(it.name); }
     }
     if (todo.length){
-      var lines = [done ? 'Done: ' + done + ' photos reduced, ' + mb(before) + ' → ' + mb(after) + '. The originals stay in Storage.' : ''];
+      var lines = [done === 1 ? 'Done: 1 photo reduced, ' + mb(before) + ' → ' + mb(after) + '. The original stays in Storage.'
+                   : done ? 'Done: ' + done + ' photos reduced, ' + mb(before) + ' → ' + mb(after) + '. The originals stay in Storage.' : ''];
+      if (already.length) lines.push('Already reduced on another device: ' + already.join(', ') + '.');
       if (moved.length) lines.push('Left as they were because their photo changed meanwhile: ' + moved.join(', ') + '.');
       if (failed.length) lines.push('Could not be reduced: ' + failed.join(', ') + '. Press the button again to continue with them.');
       say(msg, lines);
@@ -1170,17 +1237,19 @@ async function redUndoRun(){
     for (var i = 0; i < ids.length; i++){
       var r = last[ids[i]], it = now[r.producto];
       if (!it || it.photo_url !== r.despues){ if (it && it.photo_url !== r.antes) kept.push(r.nombre); continue; }
+      if (!validLine(r)) continue;   /* never an address that is not an original of the bucket */
       try {
-        await redWrite({v: 1, accion: 'deshacer', producto: r.producto, nombre: it.name, antes: r.despues, despues: r.antes,
+        var rec = await redWrite({v: 1, accion: 'deshacer', producto: r.producto, nombre: it.name, antes: r.despues, despues: r.antes,
                         bytes_antes: r.bytes_despues, bytes_despues: r.bytes_antes, en: new Date().toISOString()});
         var u = await db.from('menu_items').update({photo_url: r.antes, updated_at: new Date().toISOString()})
           .eq('id', r.producto).eq('photo_url', r.despues).select('id');
         if (u.error) throw u.error;
-        if (!u.data || !u.data.length){ kept.push(r.nombre); continue; }
+        if (!u.data || !u.data.length){ await redOutcome(rec, false); kept.push(r.nombre); continue; }
+        await redOutcome(rec, true);
         back++;
       } catch (e){ failed.push(r.nombre); }
     }
-    var lines = [back ? 'Undone: ' + back + ' photos put back.' : 'Nothing to undo.'];
+    var lines = [back === 1 ? 'Undone: 1 photo put back.' : back ? 'Undone: ' + back + ' photos put back.' : 'Nothing to undo.'];
     if (kept.length) lines.push('Left as they are (their photo changed since): ' + kept.join(', ') + '.');
     if (failed.length) lines.push('Could not be put back: ' + failed.join(', ') + '. Try again.');
     say(msg, lines);

@@ -20,9 +20,11 @@
                             so a TV keeps one image per address), the copy when listed
    HG_FOTOS.direcciones(url, chica)  what an <img> asks for first and the one other address it may try (only for a
                             photo not on the list)
-   HG_FOTOS.poner(img, url, {chica, ancho, alto, falla})  fills an <img>: loading="lazy" BEFORE the address (a browser
-     starts the download the moment src is set), width and height, the thumbnail for a small one (chica, the default);
-     when it does not load, the other address once (only off the list); then falla(img). */
+   HG_FOTOS.poner(img, url, {chica, ancho, alto, nitida, falla})  fills an <img>: loading="lazy" BEFORE the address (a
+     browser starts the download the moment src is set), width and height, the thumbnail for a small one (chica, the
+     default); nitida (a card wider than a tile, like the QR menu's favourites): the large photo instead when the screen
+     would stretch the 480 px thumbnail more than 1.25 times (ancho x devicePixelRatio over 600: a 3x phone); when it
+     does not load, the other address once (only off the list); then falla(img). */
 (function () {
   'use strict';
   var RE = /^(.+\/[^\/?#]+-(\d{1,5})x(\d{1,5}))\.g\.(jpg|png)$/;
@@ -55,7 +57,9 @@
   }
   function poner(im, url, o) {
     o = o || {};
-    var lista = direcciones(url, o.chica !== false), i = 0;
+    var chica = o.chica !== false;
+    if (chica && o.nitida && o.ancho && (window.devicePixelRatio || 1) * o.ancho > 600) chica = false;
+    var lista = direcciones(url, chica), i = 0;
     im.loading = 'lazy';                 /* before src: set after it, the download has already started */
     im.decoding = 'async';
     if (o.ancho) { im.width = o.ancho; im.height = o.alto || o.ancho; }
