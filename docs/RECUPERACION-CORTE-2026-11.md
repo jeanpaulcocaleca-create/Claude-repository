@@ -8,7 +8,7 @@ Día del corte: el día cuya caja quedó abierta. Los textos entre «» se viero
 
 ## Estado al 8 de diciembre (léalo primero)
 
-Esta guía se escribió el 29 y el 30 de noviembre. Hoy es martes 8 de diciembre. Lo que cambió:
+Esta guía se escribió el 29 y el 30 de noviembre. Hoy es martes 8 de diciembre (revisado el 9). Lo que cambió:
 
 **Plazos que ya pasaron**
 - **6 de diciembre:** último día en que «Horas y equipo» mostraba los días del corte (24–29 nov). Desde el 7 no salen en
@@ -24,23 +24,33 @@ Esta guía se escribió el 29 y el 30 de noviembre. Hoy es martes 8 de diciembre
 1. `supabase/tools/recuperacion-interrupcion.sql` (6.2), una vez, y guarde la celda.
 2. ¿Se cerró la caja del día del corte? Si sigue **abierta**, ciérrela con la forma 1 (2.3) antes de registrar notas de
    ese día: la página no acepta notas de un día con la caja abierta.
-3. ¿Se digitaron notas en Caja el 30 de noviembre (opción A anterior, con «P24-001» en «Nombre o mesa»)? Búsquelas en
-   Ventas o en el informe. La página nueva no las registra otra vez; lo decide el contador.
+3. ¿Se digitaron notas en Caja con la opción A (el 29 desde las 15:26 o el 30 de noviembre)? Esta guía **no pedía**
+   escribir el número de la nota en «Nombre o mesa»: pregunte a quien las digitó qué días, a qué hora y en qué aparato, y
+   ubíquelas en Ventas. La página nueva niega una nota cuyo número exacto está en una venta de Caja, y pide confirmar si
+   encuentra una parecida (el número escrito de otra forma, o los mismos productos, total y forma de pago digitada
+   después); **no reconoce** una digitada sin número y con otro contenido. Cada una la decide el contador antes de encender.
 4. ¿Está **cerrado noviembre** en Contabilidad › Libros › Períodos? Si está cerrado, lo que falte se asentaría en diciembre.
 5. ¿Se guardó un **conteo de inventario** después del 24? La página nueva no descuenta dos veces lo que ese conteo ya
-   encontró gastado, pero el contador lo debe saber.
+   encontró gastado (un ajuste con la fecha en que se registra la nota lo devuelve), pero el contador lo debe saber.
 6. ¿En qué migración está producción? `release-check.sql`: si faltan la 39 y la 40, la 0041 no se puede aplicar sin ellas.
+7. ¿Cuál es el **primer día de los libros** (el que se eligió al encender los asientos automáticos)? Si fuera posterior al
+   24 de noviembre, los días anteriores no se asientan: van en el asiento de apertura.
 
 **Implicaciones contables comprobadas hoy** (detalle en `docs/ACTIVACION-VENTAS-PAPEL.md` §2): la venta en papel cuenta
-en su día real; el cierre de caja de ese día no cambia (el efectivo de las notas queda en los sobres); lo que falta en los
-libros se asienta con «Asentar desde … hasta …» como «Ajuste tardío del (día)», nunca dos veces; con noviembre cerrado
-ese asiento iría con fecha de diciembre (reabrir antes: dueño con código o contador; un mes bloqueado no se reabre); el
-costo de ventas de las notas queda en su día; una nota ya digitada en Caja no entra otra vez; los recibos se numeran al
-registrar; la «Anular» de Caja no sirve en esos días (la página trae la suya).
+en su día real y lleva la marca «llegó tarde» (llega más de 12 horas después); el cierre de caja de ese día no cambia (el
+efectivo de las notas queda en los sobres); lo que falta en los libros se asienta con «Asentar desde … hasta …», nunca dos
+veces: un día sin asiento recibe «Ventas y movimientos del (día)» y uno ya asentado un «Ajuste tardío del (día)»; con
+noviembre cerrado ese asiento iría con fecha de diciembre y **reabrir después no lo mueve** (reabrir antes: dueño con
+código o contador; un mes bloqueado no se reabre); el costo de ventas de las notas queda en su día, con la receta y el
+costo de su hora; lo que un conteo posterior ya había encontrado vuelve al inventario con un ajuste del día en que se
+registra la nota («conteos y ajustes»), no sale dos veces; una nota digitada en Caja con su número exacto no entra otra
+vez, una parecida pide confirmar y una sin número con otro contenido no se reconoce; los recibos se numeran al registrar;
+la «Anular» de Caja no sirve en esos días (la página trae la suya).
 
 **El orden desde hoy**
 1. Respaldo verde y descargado; las revisiones de arriba.
-2. El contador aprueba: la hoja de cada día, noviembre abierto (o reabierto), las notas apartadas.
+2. El contador aprueba: la hoja de cada día, noviembre abierto (o reabierto), las notas apartadas y las ventas de la
+   opción A, si las hubo (punto 3).
 3. El dueño aplica la 0041 (y antes la 0039 y la 0040, si faltan) y publica la versión 0 (`docs/ACTIVACION-VENTAS-PAPEL.md`).
 4. El contador (o el dueño con el código) enciende «Ventas en papel» con su nombre, la fecha y los días 24–29 de noviembre.
 5. Un encargado registra las notas, un día a la vez, cotejando contra lo que subieron las cajas.
