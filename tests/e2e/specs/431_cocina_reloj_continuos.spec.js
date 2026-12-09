@@ -44,8 +44,25 @@ function expiredSession() {
 const stored = (pg) => pg.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, KEY);
 const SANDWICH = 'b0000000-0000-4000-8000-0000000000a1';
 const OID = 'd0000000-0000-4000-8000-0000000431c1';
+/* the kitchen shows the device's day (since midnight in Costa Rica) and times a ticket from when it was taken: a ticket of
+   today that has waited 19 min 52 s exists only once the café's day is that old (one of yesterday the kitchen rightly
+   never shows), and a test must not run into the next midnight. In that window (23:55 to 00:21 in Costa Rica, 05:55 to
+   06:21 UTC) the test first waits for it to pass, at most 26 minutes: how long, from `now` */
+const DAY = 86400000;
+function cafeWait(now) {
+  const p = {};
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Costa_Rica', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(now)).forEach((x) => { p[x.type] = Number(x.value); });
+  const since = ((p.hour * 60 + p.minute) * 60 + p.second) * 1000 + now % 1000, ready = 21 * 60000;
+  return since < ready ? ready - since : since > DAY - 5 * 60000 ? DAY - since + ready : 0;
+}
 /* a kitchen ticket that has waited 19 min 52 s: amber now, red within seconds */
-function oldTicket() {
+async function oldTicket() {
+  const wait = cafeWait(Date.now());
+  if (wait) {
+    console.log(`        · the café's day is too young or about to end for a ticket of 19 min 52 s: waiting ${Math.ceil(wait / 1000)} s`);
+    await new Promise((r) => setTimeout(r, wait));
+  }
   sql(`insert into menu_categories (id, name, sort, kitchen) values ('b0000000-0000-4000-8000-0000000000c1', 'Test Kitchen', 20, true);
        insert into menu_items (id, category_id, name, price_crc, sort, available) values ('${SANDWICH}', 'b0000000-0000-4000-8000-0000000000c1', 'T Sandwich', 4000, 1, true);
        insert into orders (id, created_at, total_crc, payment_method, status, paid, source, station, pickup_number, needs_kitchen)
@@ -71,7 +88,7 @@ module.exports.tests = [
   {
     name: 'kitchen (no page routing): under a 402 it says it is not receiving orders (never «Nada que preparar»), its ticket turns red by elapsed time with no read, a reload keeps the notice AND the ticket, and it comes back by itself',
     run: async ({ setFault, faulted }) => {
-      oldTicket();
+      await oldTicket();
       const bb = await bareBrowser();
       try {
       const k = await barePage(await bb.context(), { login: 'cafe', lang: 'es' });
@@ -113,7 +130,7 @@ module.exports.tests = [
   {
     name: 'kitchen: 429, 503, a read that never answers, the system unreachable and no connection each show the notice and keep the ticket; back by itself each time',
     run: async ({ browser, setFault, setOffline }) => {
-      oldTicket();
+      await oldTicket();
       const k = await page(browser, { login: 'cafe', lang: 'es' });
       await goto(k, '/kitchen');
       const tk = k.locator(`.tk[data-id="${OID}"]`);
@@ -251,7 +268,7 @@ module.exports.tests = [
   {
     name: 'kitchen and time clock: a browser restart with an expired token while the system refuses (402, no page routing): each opens from the device at once, the kitchen with the tickets it last read and its notice, the time clock with the names and the paper sheet; the sign-in is kept',
     run: async ({ setFault }) => {
-      oldTicket();
+      await oldTicket();
       for (const where of ['/kitchen', '/time']) {
         setFault(null);
         const prof = bareProfile();
@@ -295,7 +312,7 @@ module.exports.tests = [
   {
     name: 'PostgREST\'s own outage answer (503 PGRST002) and outage bodies that mention «status» (a 522 gateway page, a 402): the kitchen says it is not receiving orders and the time clock shows the paper sheet, never «the database needs setting up»; the POS keeps its sale function and its stations column, and the sale goes up once',
     run: async ({ browser, setFault }) => {
-      oldTicket();
+      await oldTicket();
       openRegister();
       const F = [
         { status: 503, body: { code: 'PGRST002', details: null, hint: null, message: 'Could not query the database for the schema cache. Retrying.' }, only: 'rest' },
@@ -348,7 +365,7 @@ module.exports.tests = [
   {
     name: 'an answer lost on the way (the database did it, the reply never came back; the 30-s give-up): the time clock says it is not known whether the punch was saved, never «No se guardó», and shows it once the system answers; the kitchen\'s «Listo» says the same',
     run: async ({ browser, setFault }) => {
-      oldTicket();
+      await oldTicket();
       const tc = await page(browser, { login: 'cafe', lang: 'es' });
       await goto(tc, '/time');
       await until(async () => (await tc.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
