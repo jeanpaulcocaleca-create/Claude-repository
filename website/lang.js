@@ -1007,6 +1007,46 @@
     'Photo upload failed. Try again.': 'No se pudo subir la foto. Intente de nuevo.',
     'Photo saved but the menu did not update. Try again.': 'La foto se guardó pero el menú no se actualizó. Intente de nuevo.',
     'Photo updated': 'Foto actualizada',
+    /* version 2 «Fotos livianas» (docs/ACTIVACION-FOTOS.md): every new photo made light before it is uploaded, and the
+       owner's button for the photos saved before */
+    'Preparing the photo…': 'Preparando la foto…',
+    'That photo is too big. Pick one under 25 MB.': 'Esa foto es muy grande. Elija una de menos de 25 MB.',
+    'This device cannot read HEIC photos. Pick the photo as JPEG or PNG (on an iPhone: Settings › Camera › Formats › Most Compatible), or take it again.':
+      'Este aparato no puede leer fotos HEIC. Elija la foto en JPEG o PNG (en un iPhone: Ajustes › Cámara › Formatos › Más compatible) o tómela de nuevo.',
+    'That file could not be read as a photo. Pick a JPEG or PNG photo.': 'Ese archivo no se pudo leer como foto. Elija una foto JPEG o PNG.',
+    'Menu photos': 'Fotos del menú',
+    'A new photo is made lighter on this device before it is uploaded: a copy of at most 1600 px for the enlarged photo and the TVs, and a small one for the lists. The file as chosen is never uploaded.':
+      'Cada foto nueva se aligera en este aparato antes de subirla: una copia de 1600 px como máximo para la foto ampliada y las TV, y otra pequeña para las listas. El archivo elegido nunca se sube tal cual.',
+    'The owner with the phone code can reduce here the photos saved before this version.':
+      'El dueño con el código del teléfono puede reducir aquí las fotos guardadas antes de esta versión.',
+    'Reduce the saved photos': 'Reducir las fotos guardadas', 'Undo the reduction': 'Deshacer la reducción',
+    'Saved photos still to reduce: {n}. Reduced with this button: {m}.': 'Fotos guardadas por reducir: {n}. Reducidas con este botón: {m}.',
+    'Could not read the record of changes. Check the connection and try again.': 'No se pudo leer el registro de cambios. Revise la conexión e intente de nuevo.',
+    'Record of changes ({n})': 'Registro de cambios ({n})',
+    '{when}: {item}, reduced from {a} to {b}': '{when}: {item}, reducida de {a} a {b}',
+    '{when}: {item}, original put back': '{when}: {item}, se devolvió la original',
+    'shows the reduced photo': 'muestra la foto reducida', 'shows the original again': 'muestra otra vez la original',
+    'its photo changed since': 'su foto cambió después',
+    'Nothing to reduce: every saved photo is already light.': 'Nada que reducir: todas las fotos guardadas ya están livianas.',
+    'Reducing {i} of {n}: {item}…': 'Reduciendo {i} de {n}: {item}…',
+    'Done: {n} photos reduced, {a} → {b}. The originals stay in Storage.': 'Listo: {n} fotos reducidas, {a} → {b}. Los originales quedan en Storage.',
+    'Left as they were because their photo changed meanwhile: {list}.': 'Quedaron como estaban porque su foto cambió mientras tanto: {list}.',
+    'Could not be reduced: {list}. Press the button again to continue with them.': 'No se pudieron reducir: {list}. Presione el botón otra vez para seguir con ellas.',
+    'Could not read the menu or the record. Check the connection and try again.': 'No se pudo leer el menú o el registro. Revise la conexión e intente de nuevo.',
+    'Undo puts back the original photo of each product this button reduced, only where the product still shows the reduced photo; a photo changed since is left as it is. Nothing is deleted. Continue?':
+      'Deshacer vuelve a poner la foto original de cada producto que este botón redujo, solo donde el producto todavía muestra la foto reducida; una foto cambiada después queda como está. No se borra nada. ¿Continuar?',
+    'Undone: {n} photos put back.': 'Deshecho: {n} fotos devueltas.', 'Nothing to undo.': 'Nada que deshacer.',
+    'Done: 1 photo reduced, {a} → {b}. The original stays in Storage.': 'Listo: 1 foto reducida, {a} → {b}. El original queda en Storage.',
+    'Undone: 1 photo put back.': 'Deshecho: 1 foto devuelta.',
+    'Already reduced on another device: {list}.': 'Ya las había reducido otro aparato: {list}.',
+    'not applied (another device had already done it, or the photo had changed)': 'no se aplicó (otro aparato ya lo había hecho, o la foto había cambiado)',
+    'Left as they are (their photo changed since): {list}.': 'Quedaron como están (su foto cambió después): {list}.',
+    'Could not be put back: {list}. Try again.': 'No se pudieron devolver: {list}. Intente de nuevo.',
+    /* version 3 «Fotos públicas fuera de la cuota de las cajas»: what still waits for a publish to be copied into the site */
+    'Menu photos that still come from Supabase until the next publish copies them to the website: {n}.':
+      'Fotos del menú que siguen saliendo de Supabase hasta que la próxima publicación las copie al sitio: {n}.',
+    'Every menu photo is copied to the website.': 'Todas las fotos del menú están copiadas en el sitio.',
+    'TV photos that still come from Supabase until the next publish: {n}.': 'Fotos de las TV que siguen saliendo de Supabase hasta la próxima publicación: {n}.',
     /* menu manager with price_mode 'exclusive' (0009): the editor and the new-item prompt ask for the price before IVA
        and show the final price that is stored */
     'Price before IVA (numbers only)': 'Precio sin IVA (solo números)', 'Price before IVA (numbers only):': 'Precio sin IVA (solo números):',

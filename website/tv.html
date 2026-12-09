@@ -26,7 +26,7 @@ body{background:#0A1A10;color:var(--cream);font-family:'Figtree',system-ui,sans-
 
 /* misty canopy backdrop, always behind everything */
 .bg{position:absolute;inset:0;z-index:0}
-.bg .canopy{position:absolute;inset:0;background:url('https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/cdf000bc-33ff-4d98-b457-c1726e4e4512.jpg') center/cover no-repeat;opacity:.16;filter:saturate(.9)}
+.bg .canopy{position:absolute;inset:0;background:url('assets/canopy.jpg') center/cover no-repeat;opacity:.16;filter:saturate(.9)}
 .bg .mist{position:absolute;inset:-20%;background:
   radial-gradient(45% 30% at 20% 30%, rgba(214,228,214,.10), transparent 70%),
   radial-gradient(50% 32% at 80% 60%, rgba(214,228,214,.08), transparent 70%),
@@ -140,9 +140,9 @@ body{background:#0A1A10;color:var(--cream);font-family:'Figtree',system-ui,sans-
 
   <section class="view on" id="menuView">
     <header>
-      <img class="sprig l" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/a7a774e2-b2ff-49db-bb82-9621dba3a00c.png" alt="">
-      <img class="sprig r" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/a7a774e2-b2ff-49db-bb82-9621dba3a00c.png" alt="">
-      <img class="badge" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/afe2442a-8427-4bb2-93c6-434deea1333f.png" alt="">
+      <img class="sprig l" src="assets/deco-sprig.png" alt="">
+      <img class="sprig r" src="assets/deco-sprig.png" alt="">
+      <img class="badge" src="assets/logo.png" alt="">
       <div>
         <h1>Hanging Garden Café</h1>
         <div class="sub">Monteverde, Costa Rica · made for the cloud forest</div>
@@ -160,11 +160,11 @@ body{background:#0A1A10;color:var(--cream);font-family:'Figtree',system-ui,sans-
     <div class="slide" id="slideA"></div>
     <div class="slide" id="slideB"></div>
     <div class="brandbar">
-      <img src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/afe2442a-8427-4bb2-93c6-434deea1333f.png" alt="">
+      <img src="assets/logo.png" alt="">
       <span class="bn">Hanging Garden Café</span>
     </div>
-    <img class="qz" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/5f81fe73-ded5-4ef6-84ff-47c01b39abcd.png" alt="">
-    <img class="sprig-b" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/a7a774e2-b2ff-49db-bb82-9621dba3a00c.png" alt="">
+    <img class="qz" src="assets/deco-quetzal.png" alt="">
+    <img class="sprig-b" src="assets/deco-sprig.png" alt="">
   </section>
   <div id="fsHint">Press OK on the remote for full screen</div>
 </div>
@@ -172,12 +172,32 @@ body{background:#0A1A10;color:var(--cream);font-family:'Figtree',system-ui,sans-
 
 <script src="config.js"></script>
 <script src="version.js" defer></script>
+<script src="fotos-lista.js"></script>
+<script src="fotos.js"></script>
 <script>
 var SUPA_URL = HG_CONFIG.url;
 var SUPA_KEY = HG_CONFIG.key;
 var SKIP_CATS = {'Extras & Combos': 1};
 var LEAF = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 3.3C9.5 3.6 4.6 9 4.4 15.9c0 1.8.4 3.4 1.2 4.8.5-4 2.3-8.1 5.9-11-2.7 3.5-4.2 7.8-4.3 11.6.7.3 1.5.4 2.3.4 3 0 5.6-1.2 7.4-3.3 2.6-3.1 3-9.6.7-15.1z"/></svg>';
-var CANOPY = 'https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/cdf000bc-33ff-4d98-b457-c1726e4e4512.jpg';
+/* version 3 (docs/ACTIVACION-FOTOS.md): the brand pictures are this site's own copies (assets/, ASSETS.md, fetched at
+   every publish), and a menu photo is this site's copy when the publish listed it (fotos.js): never Supabase for a listed
+   one. One address per photo for the board and the slides (the large photo), and ONE image object kept per address for
+   the page's life: a slide drawn again (a new background) then reuses the picture this page already holds instead of
+   downloading it again, even on a TV browser without an HTTP cache. A photo that does not load counts as no photo, and
+   is asked for again after 5 minutes (one bad answer never hides it for the day). */
+var CANOPY = 'assets/canopy.jpg';
+var VIVAS = {}, FALLO = {};
+function guardada(u){
+  var a = window.HG_FOTOS ? HG_FOTOS.tv(u) : u;
+  if (!VIVAS[a] || (FALLO[a] && Date.now() - FALLO[a] > 300000)){
+    var im = new Image();
+    im.onload = function(){ delete FALLO[a]; };
+    im.onerror = function(){ FALLO[a] = Date.now(); };
+    delete FALLO[a]; im.src = a; VIVAS[a] = im;
+  }
+  return a;
+}
+function slideFoto(u){ if (!u) return CANOPY; var a = guardada(u); return FALLO[a] ? CANOPY : a; }
 
 var settings = {mode:'cycle', rotation:'auto', menu_seconds:25, slide_seconds:8, theme:'auto',
   tagline:'coffee + pastry save ₡500 · sandwich + coffee save ₡500'};
@@ -302,7 +322,9 @@ function renderBoard(cats){
         .forEach(function(it){
           var row = document.createElement('div'); row.className = 'it';
           if (it.photo_url){
-            var im = document.createElement('img'); im.className='ph'; im.src = it.photo_url; im.alt='';
+            var im = document.createElement('img'); im.className='ph'; im.alt='';
+            im.onerror = function(){ var sp = document.createElement('span'); sp.className = 'noph'; if (this.parentNode) this.parentNode.replaceChild(sp, this); };
+            im.src = guardada(it.photo_url);
             row.appendChild(im);
           } else {
             var sp = document.createElement('span'); sp.className='noph'; row.appendChild(sp);
@@ -432,7 +454,7 @@ function slideHTML(s){
     var cols = odd ? (n + 1) / 2 : (n <= 4 ? 2 : (n <= 6 ? 3 : 4));
     var rows = odd ? 2 : Math.ceil(n / cols);
     var cells = s.items.map(function(gi, i){
-      var ph = (gi.photo_url || CANOPY).replace(/'/g,'%27');
+      var ph = slideFoto(gi.photo_url).replace(/'/g,'%27');
       return '<div class="cell' + (odd && i === 0 ? ' hero' : '') + '" style="background-image:url(\'' + ph + '\')"></div>';
     }).join('');
     var names = s.items.map(function(gi){ return gi.name; }).join(' \u00b7 ');
@@ -445,7 +467,7 @@ function slideHTML(s){
       '</div>';
   }
   var it = s.it;
-  var photo = it.photo_url || CANOPY;
+  var photo = slideFoto(it.photo_url);
   return '<div class="photo" style="background-image:url(\'' + photo.replace(/'/g,'%27') + '\')"></div>' +
     '<div class="scrim"></div>' +
     '<div class="txt">' +

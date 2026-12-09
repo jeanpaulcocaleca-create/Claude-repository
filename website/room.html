@@ -6,9 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Order from your room · Hanging Garden Café</title>
 <meta name="robots" content="noindex">
-<link rel="icon" href="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/afe2442a-8427-4bb2-93c6-434deea1333f.png">
+<link rel="icon" href="assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Figtree:wght@400;600;700&family=Spline+Sans+Mono:wght@400;600&family=Dancing+Script:wght@600&display=swap">
+<script src="fotos-lista.js"></script>
+<script src="fotos.js"></script>
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
@@ -19,7 +21,7 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Figtree',system-ui,sans-serif;font-size:16px;line-height:1.5;min-height:100dvh;
-  background-image:linear-gradient(rgba(10,26,16,.82),rgba(10,26,16,.92)),url('https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/cdf000bc-33ff-4d98-b457-c1726e4e4512.jpg');background-size:cover;background-attachment:fixed;background-position:center}
+  background-image:linear-gradient(rgba(10,26,16,.82),rgba(10,26,16,.92)),url('assets/canopy.jpg');background-size:cover;background-attachment:fixed;background-position:center}
 h1,h2,h3{font-family:'Playfair Display',Georgia,serif;font-weight:600;margin:0}
 button{font:inherit;cursor:pointer;border:none;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;min-height:46px;padding:.5em 1.1em}
 button:hover{background:var(--accent-hover)}
@@ -79,7 +81,7 @@ label{display:block;font-size:.85rem;color:var(--sec);margin:.9rem 0 .25rem}
 <body>
 <div class="wrap">
   <div class="hero">
-    <img src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/afe2442a-8427-4bb2-93c6-434deea1333f.png" alt="">
+    <img src="assets/logo.png" alt="">
     <h1>Hanging Garden Café</h1>
     <div class="room" id="roomLine"></div>
     <div class="sub" id="subLine"></div>
@@ -243,8 +245,15 @@ async function loadMenu(){
     var h = document.createElement('h2'); h.textContent = cat.name; card.appendChild(h);
     items.forEach(function(it){
       var row = document.createElement('div'); row.className = 'it';
-      if (it.photo_url){ var im = document.createElement('img'); im.src = it.photo_url; im.alt = ''; im.loading = 'lazy'; row.appendChild(im); }
-      else { var sp = document.createElement('span'); sp.className = 'noph'; row.appendChild(sp); }
+      /* the thumbnail when there is one, lazy before its address (version 2, fotos.js); a photo that fails: the empty square */
+      var noph = function(){ var sp = document.createElement('span'); sp.className = 'noph'; return sp; };
+      if (it.photo_url){
+        var im = document.createElement('img'); im.alt = '';
+        if (window.HG_FOTOS) HG_FOTOS.poner(im, it.photo_url, {ancho: 62, falla: function(x){ if (x.parentNode) x.parentNode.replaceChild(noph(), x); }});
+        else { im.loading = 'lazy'; im.src = it.photo_url; }
+        row.appendChild(im);
+      }
+      else row.appendChild(noph());
       var mid = document.createElement('div');
       var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name; mid.appendChild(nm);
       if (it.description){ var ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = it.description; mid.appendChild(ds); }

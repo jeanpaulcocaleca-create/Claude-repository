@@ -92,6 +92,8 @@ declare
                        'canopy.backup_runs.source', 'canopy.backup_runs.status', 'canopy.fx_fetch_log.detail', 'canopy.migrations.applied_by',
                        'canopy.migrations.name', 'canopy.setting_defs.choices', 'canopy.setting_defs.default_value', 'canopy.setting_defs.description',
                        'canopy.setting_defs.guard', 'canopy.setting_defs.key', 'canopy.setting_defs.kind', 'public.audit_log.action',
+                       -- 0042: the photo bucket's limit and file types before 0042 (a bucket id, MIME types): no person
+                       'canopy.deposito_fotos_antes.id', 'canopy.deposito_fotos_antes.allowed_mime_types',
                        'public.bank_accounts.bank', 'public.bank_accounts.currency', 'public.bank_accounts.gl_account', 'public.bank_lines.status',
                        'public.board_group_slides.item_ids', 'public.board_group_slides.kicker', 'public.board_group_slides.title',
                        'public.board_settings.mode', 'public.board_settings.rotation', 'public.board_settings.tagline', 'public.board_settings.theme',

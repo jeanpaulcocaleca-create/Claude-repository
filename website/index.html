@@ -16,6 +16,8 @@
 <meta property="og:site_name" content="Hanging Garden Café">
 <script src="config.js"></script>
 <script src="version.js" defer></script>
+<script src="fotos-lista.js"></script>
+<script src="fotos.js"></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -1181,8 +1183,10 @@ addEventListener('scroll',function(){
         .forEach(function(it){
           var mi = document.createElement('div'); mi.className = 'mi'; mi.setAttribute('data-mi','');
           if (it.photo_url){
-            var im = document.createElement('img'); im.className = 'ph'; im.src = it.photo_url;
-            im.alt = ''; im.loading = 'lazy';
+            /* the thumbnail when there is one, lazy before its address (version 2, fotos.js); a photo that fails goes */
+            var im = document.createElement('img'); im.className = 'ph'; im.alt = '';
+            if (window.HG_FOTOS) HG_FOTOS.poner(im, it.photo_url, {ancho: 46, falla: function(x){ x.remove(); }});
+            else { im.loading = 'lazy'; im.src = it.photo_url; }
             mi.appendChild(im);
           }
           var body = document.createElement('div'); body.className = 'mbody';

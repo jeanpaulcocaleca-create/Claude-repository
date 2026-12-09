@@ -25,6 +25,15 @@ CHANGED=(website/index.html website/lang.js website/gabriel-barboza.html)
 # Version 0 of the plan after the November outage (sales noted on paper, recorded with their real date): migration 0041
 NEW+=(supabase/migrations/0041_ventas_papel.sql website/papel.html)
 CHANGED+=(website/config.js website/sales.html website/time.html website/contabilidad.js)
+# Version 2 «Fotos livianas» (docs/ACTIVACION-FOTOS.md): the Menu Manager reduces every photo before it uploads it and the
+# owner's button reduces the saved ones (fotos.js, fotos-reducir.js); the QR menu, the home page and the room page show
+# the thumbnails; Pantallas steps its photos under the bucket's new limit, migration 0042
+NEW+=(website/fotos.js website/fotos-reducir.js supabase/migrations/0042_fotos_tope.sql)
+CHANGED+=(website/admin.html website/m.html website/room.html website/pantallas.js)
+# Version 3 «Fotos públicas fuera de la cuota de las cajas» (docs/ACTIVACION-FOTOS.md): pages.yml copies the public photos
+# into the site with their list (fotos-lista.js, empty in the repository); the old TV board and both TV pages use the copies
+CHANGED+=(website/tv.html website/pantalla-menu.html website/pantalla-promos.html .github/workflows/pages.yml)
+NEW+=(website/fotos-lista.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 
