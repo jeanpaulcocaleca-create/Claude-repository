@@ -6,22 +6,36 @@ Actualizada el lunes 30 de noviembre: a pedido del dueño, las notas en papel se
 
 Día del corte: el día cuya caja quedó abierta. Los textos entre «» se vieron en pantalla en ensayos con una base de prueba, en computadora, no en iPad. Nada se borra: se corrige.
 
-## Estado al 8 de diciembre (léalo primero)
+## Estado al 9 de diciembre (léalo primero)
 
-Esta guía se escribió el 29 y el 30 de noviembre. Hoy es martes 8 de diciembre (revisado el 9). Lo que cambió:
+Esta guía se escribió el 29 y el 30 de noviembre. Se actualizó el martes 8 y el miércoles 9 de diciembre. Lo que cambió:
 
 **Plazos que ya pasaron**
+- **30 de noviembre, mediodía:** las decisiones con el contador (sección 7). Las que falten se toman ahora, con la
+  versión 0 (A-19 en `docs/DEPENDENCIES.md`).
+- **Entre el 1 y el 6 de diciembre:** vencieron los registros de Supabase de los días del corte (Pro los guarda 7 días).
+  Ya no se pueden leer.
 - **6 de diciembre:** último día en que «Horas y equipo» mostraba los días del corte (24–29 nov). Desde el 7 no salen en
   ninguna vista. La versión 0 trae «Otra semana» para que un encargado abra cualquier semana anterior (al publicarla).
   Hasta entonces, no agregue turnos de esos días «a ciegas»: se duplican sin aviso.
-- **Hacia el 8 de diciembre:** GitHub empieza a borrar las copias de 14 días de los respaldos del 24 de noviembre y
-  anteriores (deducido). Si no descargó todavía la última copia buena anterior al corte, hágalo **hoy** (6.1); si ya no
-  está, anótelo: la base de hoy sigue siendo la fuente.
+- **8 de diciembre:** GitHub borró la copia del 24 de noviembre (guarda cada copia 14 días). Ahora: descargue el último
+  respaldo en verde, pruebe su llave y guarde una copia fuera de GitHub (6.1). La base de hoy sigue siendo la fuente.
 - **7 de diciembre:** la meta para registrar las notas en papel. No se cumplió (la página no estaba construida). Desde el
   8, una venta en efectivo del 24 ya no guarda el efectivo recibido ni el vuelto; **a una venta en papel no le hace falta**.
+  Lo mismo pasa el 13 de diciembre con las ventas del 29.
+- **9 de diciembre:** el informe `recuperacion-interrupcion.sql` mira 14 días hacia atrás: desde hoy ya no ve el 24 de
+  noviembre. Antes de pegarlo, cambie en su primera línea ▶ el `14` por `45` (6.2).
+
+**El límite que queda: la declaración de IVA de noviembre.** Se cree que vence el 15 de diciembre. Su contador confirma
+la fecha y si la declaración incluye las notas en papel de las hojas aprobadas (A-20). Si se declara antes de
+registrarlas, que diga si registrarlas después con su fecha real cuadra con lo declarado.
+
+**Reglas del personal (sección 1).** Las reglas 3 y 7 siguen hasta que la versión 0 termine. La regla 8 ya no hace falta
+técnicamente con la versión 0 (usa la receta y el costo de la hora de cada venta, y compensa un conteo posterior): usted
+decide si la levanta. Las reglas 1, 2, 4, 5 y 6 las levanta usted cuando quiera.
 
 **Qué revisar primero (solo lectura)**
-1. `supabase/tools/recuperacion-interrupcion.sql` (6.2), una vez, y guarde la celda.
+1. `supabase/tools/recuperacion-interrupcion.sql` (6.2), con el `45` en su primera línea ▶, una vez, y guarde la celda.
 2. ¿Se cerró la caja del día del corte? Si sigue **abierta**, ciérrela con la forma 1 (2.3) antes de registrar notas de
    ese día: la página no acepta notas de un día con la caja abierta.
 3. ¿Se digitaron notas en Caja con la opción A (el 29 desde las 15:26 o el 30 de noviembre)? Esta guía **no pedía**
@@ -75,8 +89,8 @@ Lunes 30, último día de noviembre, en orden: repetidas (2.2), cierre de la caj
 
 Plazos
 - Noviembre sigue abierto en Contabilidad hasta que el contador asiente las notas en papel con su fecha real (4.2).
-- Antes del lunes 7 de diciembre: registrar las notas en papel. Desde el 8, una venta en efectivo del 24 ya no guarda el efectivo recibido ni el vuelto.
-- Domingo 6 de diciembre: último día en que la pantalla de horas muestra los días del corte.
+- Antes del lunes 7 de diciembre: registrar las notas en papel. Desde el 8, una venta en efectivo del 24 ya no guarda el efectivo recibido ni el vuelto. *Pasó: vea «Estado al 9 de diciembre».*
+- Domingo 6 de diciembre: último día en que la pantalla de horas muestra los días del corte. *Pasó: la versión 0 trae «Otra semana».*
 
 ## 1. Reglas para todo el personal
 
@@ -159,6 +173,8 @@ Lo corrige un encargado o el dueño, con la hoja de papel, en la tableta del caf
    - Solo con hora («En turno desde 06:00»): en turno hoy. Si la hora es real, no toque nada de esa persona; si marcó después de las 15:26, paso 6.
    - «Fuera» y está trabajando: paso 5.
 2. «Horas y equipo»: su nombre, su PIN, «Ver horas». Desde el lunes 30 toque primero «Semana pasada»: «Esta semana» sale con todos «sin turnos».
+Corregir con «Editar» es la corrección de la aplicación que ya existe: la hace el personal, y queda quién la aprobó, el motivo y la marca «cambiados a mano». La versión 6 del plan, cuando se construya, corrige con registros nuevos.
+
 3. Turno viejo: en la fila que termina en «never clocked out», «Editar». Cambie solo «Salida (déjelo vacío si sigue trabajando)»: ese mismo día, a la hora real. Motivo, «Aprobado por», PIN, «Guardar».
    - No cambie «Entrada»: el día del corte desaparecería de la pantalla. No toque «Eliminar», junto a «Guardar».
    - Lea las horas de la fila: un día de salida equivocado se ve como «31 h 00 m».
@@ -225,7 +241,10 @@ Está en el repositorio: `supabase/tools/recuperacion-interrupcion.sql`. Solo le
 2. Supabase (producción), SQL Editor, New query, con la ventana vacía, nada seleccionado y el rol postgres. Pegue y Run.
 3. Verá una celda, «recuperacion». Clic derecho, Copy cell; péguela en un archivo.
 4. Arriba debe decir "v3" y "solo_lectura": "on". Si dice "off", igual solo leyó: avise. Si sale un error, nada cambió: copie el mensaje.
-5. No cambie nada, salvo las líneas ▶ si se lo piden.
+5. No cambie nada, salvo las líneas ▶ si se lo piden. **Desde el 9 de diciembre:** en la primera línea ▶ cambie el `14` por
+   `45`. Así el informe mira 45 días hacia atrás y sigue viendo el 24 de noviembre hasta el 8 de enero; después, pregunte.
+   Busca solo el corte (el silencio con ventas guardadas en los aparatos); si toma otro silencio, fíjelo a mano en las
+   dos líneas ▶ de «corte».
 6. Trae montos y nombres del equipo: solo para el contador y el asistente.
 
 Córralo ahora; con todas las cajas «en línea», antes de 2.2; y tras cerrar la caja del día del corte. Lista ventas iguales casi seguidas (candidatas, no prueba), las que ya subieron de los aparatos y días asentados a los que ahora les falta algo. No encuentra solo un corte de menos de 18 horas, ni ve las ventas en papel o lo que guarda un aparato que no ha ingresado.
@@ -245,3 +264,5 @@ Dueño, después:
 6. Antes del 6 de diciembre: quién corrige las horas; si un encargado aprueba las suyas (el sistema lo acepta); qué hacer con un turno duplicado que no se pueda convertir.
 7. Antes de cerrar noviembre, con el contador: el paso técnico para una venta que llegó tras el cierre.
 8. Esta semana: copia de los respaldos fuera de GitHub (la anterior al corte se borra entre el 8 y el 13 de diciembre, deducido); plan de Supabase, Pro o gratuito (al volver se pierden sus copias diarias, según su documentación).
+
+*Al 9 de diciembre:* los plazos de 1 a 7 pasaron; lo que falta va con la versión 0 (A-19) y la declaración de IVA de noviembre (A-20). La copia anterior al corte ya se borró: guarde una copia del último respaldo en verde fuera de GitHub. Volver al plan gratuito sigue la regla de `docs/VOLVER-AL-PLAN-GRATUITO.md`.

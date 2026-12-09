@@ -5,7 +5,7 @@ plan del corte) y **corregida el 9 de diciembre** tras dos revisiones independie
 revisión»).
 
 **Estado: construida y probada en desarrollo; no aplicada ni publicada.** El dueño autorizó construirla el 8 de diciembre
-(desarrollo, pruebas y documentación). Aplicarla, publicarla y usarla son pasos suyos: `docs/ACTIVACION-VENTAS-PAPEL.md`.
+(desarrollo, pruebas y documentación; registro D-072). Aplicarla, publicarla y usarla son pasos suyos: `docs/ACTIVACION-VENTAS-PAPEL.md`.
 Usarla en producción requiere el visto bueno del contador, que se registra al encender el interruptor.
 
 ## Por qué hace falta
@@ -105,12 +105,16 @@ los recibos se numeran al registrar.
 - **Dólares, descuentos y cortesías:** fuera de esta versión; decide el contador.
 - **Las ventas que subieron las cajas:** su costo sigue en el día en que llegaron (ajuste manual del contador si es material).
 - **Hacienda:** la página no emite ni cambia comprobantes.
+- **La declaración de IVA de noviembre:** pone el plazo, no «hasta cuándo puede quedar abierto noviembre». Se cree que
+  vence el 15 de diciembre. El contador confirma la fecha, si incluye estas notas (de las hojas aprobadas) y, si se
+  declara antes de registrarlas, si registrarlas después con su fecha real cuadra con lo declarado (A-20; D-075).
 - **Una nota que repite una venta subida por una caja con otro total u otra hora:** solo el cotejo contra el papel.
 - **Una nota digitada en Caja (opción A) sin número y con otro contenido, o después del día siguiente a los permitidos:**
   solo lo sabe quien la digitó; el contador la decide antes de encender.
 - **Asentar con el mes cerrado** deja los asientos en el mes de hoy aunque después se reabra: se reabre antes.
 - **El número de la migración:** la 0041 va después de la 0040. Si producción no tiene aplicadas la 0039 y la 0040
-  (Proveedores, E-43), hay que aplicarlas antes (decisión del dueño).
+  (Proveedores, E-43), hay que aplicarlas antes (decisión del dueño). La 0042 (fotos) y la 0043 (guardia del chat) van
+  después; pueden ir en la misma ventana (E-64).
 
 ## Descartado
 

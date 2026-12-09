@@ -2,28 +2,33 @@
 
 Para el dueño del café y su contador.
 
-**Estado: propuesta**, actualizada el lunes 30 de noviembre con la versión 0 (ventas en papel con su fecha real). Nada está construido, publicado ni aplicado; solo se autorizó diagnosticar. Base de cada dato: **[medido]** en producción, solo lectura; **[reproducido]** en copia local (×2: repetido por un segundo revisor); **[documentado]** por el proveedor; **[deducido]** sin comprobar. El detalle y las fuentes están en la entrada D-071 del registro de decisiones.
+**Estado al miércoles 9 de diciembre de 2026.**
+
+- El 8 de diciembre usted autorizó construir, probar y documentar las versiones 0 a 7. Publicar, aplicar cambios de base fuera de una base de prueba local y tocar datos de producción siguen siendo permisos suyos, aparte.
+- Ya construidas y probadas en copias locales, sin publicar ni aplicar: la versión 0, las versiones 2 y 3, el respaldo en dos partes y la guardia del chat (registro D-072 a D-074). Las versiones 1 y 4 se construyen aparte.
+- Una revisión independiente (8 y 9 de diciembre, D-075) corrigió este plan, sobre todo la sección 5. La regla para volver al plan gratuito está en `docs/VOLVER-AL-PLAN-GRATUITO.md`.
+
+Base de cada dato: **[medido]** en producción, solo lectura, el 29 de noviembre (esas lecturas iban contra la regla del repositorio: D-075; las próximas las hace usted); **[reproducido]** en copia local (×2: repetido por un segundo revisor); **[documentado]** por el proveedor; **[deducido]** sin comprobar. Los prototipos del 29 y 30 de noviembre se perdieron: lo que solo ellos mostraron dice **[reportado el 29–30 nov; se repite al construir]**. El detalle y las fuentes están en las entradas D-071 a D-075 del registro de decisiones.
 
 ## 1. Para decidir
 
-**Qué pasó.** Entre el martes 24 de noviembre (14:41) y el domingo 29 (11:41), Supabase empezó a rechazar todas las solicitudes del café (código 402, «cuota excedida»). Las cajas perdieron su ingreso, el Reloj no guardó marcas y el respaldo nocturno no podía completarse. Usted contrató Pro como emergencia y a las 15:26 del 29 todo respondía. Las ventas ya cobradas quedan guardadas en cada caja **[reproducido; ningún aparato del café se ha revisado]**.
+**Qué pasó.** Entre el martes 24 de noviembre (14:41) y el domingo 29 (11:41), Supabase empezó a rechazar todas las solicitudes del café (código 402, «cuota excedida»). Las cajas perdieron su sesión (el ingreso a la caja), el Reloj no guardó marcas y el respaldo nocturno no podía completarse. Usted contrató Pro como emergencia y a las 15:26 del 29 todo respondía. Las ventas ya cobradas quedan guardadas en cada caja **[reportado el 29–30 nov; ningún aparato del café se ha revisado]**.
 
-**La causa.** El detonante está medido: 13 fotos PNG de 2,0 a 2,7 MB, subidas por el Gestor del menú, son 29,9 de los 34,2 MB de fotos. Con ese peso, unas 146 descargas completas agotan los 5 GB mensuales de fotos del plan gratuito. Que bastara el tráfico normal es probable, no está demostrado: nadie ha leído aún la página «Usage» de Supabase.
+**La causa.** El detonante está medido: 13 fotos PNG de 2,0 a 2,7 MB, subidas por el Gestor del menú, son 29,9 de los 34,2 MB de fotos. Con ese peso, unas 146 descargas completas agotan los 5 GB mensuales de fotos del plan gratuito. Que bastara el tráfico normal es probable, no está demostrado: nadie ha leído aún «Usage», la página de consumo de Supabase.
 
 **Por qué el diseño lo permitió.** Desde la primera versión el sitio público y las cajas usan un solo proyecto de Supabase. Supabase cuenta el consumo por organización y, al pasarse un cupo, rechaza todo. Este asistente nunca escribió ese riesgo. Además cometió tres errores. Estimó el consumo sin contar las fotos y sin saber qué plan tenía el café. Vio que el Gestor subía fotos sin reducir y lo trató solo como lentitud. Probó el caso «sin internet», nunca el rechazo del servicio entero. Ese rechazo es peor: borra el ingreso de cada aparato, y la Caja no vende sin ingreso.
 
-**Qué se propone.** Primero, una versión 0 urgente y de un solo uso: registrar las ventas anotadas en papel con su fecha real. Después, siete versiones, en este orden: caja que sigue vendiendo; fotos livianas; fotos públicas fuera de la cuota de las cajas; avisos y respaldo; menos consultas; marcas sin conexión, apagadas hasta el visto bueno del contador; sitio público separado. Después, volver al plan gratuito por criterios escritos, no por fecha.
+**Qué se propone.** Primero, una versión 0 urgente y de un solo uso: registrar las ventas anotadas en papel con su fecha real. Después, siete versiones, en este orden: caja que sigue vendiendo; fotos livianas; fotos públicas fuera de la cuota de las cajas; avisos y respaldo; menos consultas; marcas sin conexión, apagadas hasta el visto bueno del contador; sitio público separado. Después, volver al plan gratuito cuando las mediciones lo muestren (sección 5), no en una fecha fija.
 
-**Cuánto cuesta.** Meta: US$0 al mes. Todo lo propuesto usa servicios gratuitos; sus límites se nombran en cada versión. Único gasto: Pro como puente, US$25 por ciclo. Se estiman 3 o 4 ciclos: US$75 a 100 contando el mes ya pagado, más impuesto si Supabase lo cobra. El plan gratuito tampoco es eterno: la sección 5 dice cuándo dejaría de alcanzar.
+**Cuánto cuesta.** Meta: US$0 al mes. Todo lo propuesto usa servicios gratuitos; sus límites se nombran en cada versión. Gasto seguro: Pro como puente, US$25 por cada renovación, más impuesto si lo hay, hasta que la hoja de mediciones pase (sección 5). Ya no se estiman «3 o 4 ciclos»: era un calendario de obra, no un requisito técnico. Con lo que se sabe hoy, lo más pronto sería bajar a finales de enero: dos o tres pagos de US$25 en total, según lo que diga «Billing» (la página de cobros). Eso solo si las versiones 1 y 2, la guardia del chat y el respaldo en dos partes están en uso antes del 20 de diciembre y la medición pasa. Otros costos posibles, y cómo dejarlos en cero: sección 5. El plan gratuito tampoco es eterno: la sección 5 dice cuándo dejaría de alcanzar.
 
-**Qué tendría que autorizar primero.**
+**Lo autorizado el 8 de diciembre.** Construir, probar y documentar las versiones 0 a 7, la versión 0 primero. No incluye publicar, aplicar cambios de base en producción ni tocar datos de producción: cada uno es otro permiso, suyo.
 
-1. Registrar el incidente y este plan en el repositorio (solo documentos).
-2. Construir y probar la versión 0, con el visto bueno de su contador. Publicarla es otro permiso, suyo.
-3. Construir y probar la versión 1. Publicarla es otro permiso, suyo.
-4. Escribir, sin publicar nada, el vigía de caída, el respaldo en dos partes y la guardia del chat. Usted los instalaría o aplicaría.
+1. Construidos, sin publicar ni aplicar: la versión 0 (D-072), las versiones 2 y 3 (D-073), el respaldo en dos partes y la guardia del chat (D-074).
+2. En construcción, aparte: la versión 1 y la versión 4 (con el vigía de caída).
+3. Sin empezar: las versiones 5, 6 y 7.
 
-Los pasos de hoy (sección 4) son suyos y no cambian programas.
+Los pasos de la sección 4 son suyos y no cambian programas.
 
 ## 2. El incidente
 
@@ -38,11 +43,11 @@ Los pasos de hoy (sección 4) son suyos y no cambian programas.
 
 **Detonante:** 13 fotos sin reducir, 87 % del peso.
 
-**Amplificadores:** cada página descarga el original entero. Al abrir, la portada pide 35 de las 37 fotos, el menú QR 20 y la TV de promociones 28 a 30 MB **[reproducido, en Chromium]**. El respaldo baja todas las fotos cada noche: hasta un 15 % del cupo.
+**Amplificadores:** cada página descarga el original entero. Al abrir, la portada pide 35 de las 37 fotos, el menú QR 20 y la TV de promociones 28 a 30 MB **[reportado el 29–30 nov, en Chromium; la versión 2 construida mide la primera visita del menú QR en 11,75 MB]**. El respaldo baja todas las fotos cada noche: hasta un 15 % del cupo.
 
 **Acoplamiento:** un cupo para toda la organización y, al excederlo, rechazo de todo **[documentado]**.
 
-**Salvaguardas que faltaban:** tope de peso al subir; alguien vigilando el consumo; un ingreso que sobreviva al rechazo (el programa de Supabase lo borra al renovarlo **[reproducido ×2]**); venta sin ingreso; marcas guardadas en la tableta; respaldo de la base que no dependa de las fotos; mensajes veraces.
+**Salvaguardas que faltaban:** tope de peso al subir; alguien vigilando el consumo; un ingreso que sobreviva al rechazo (el programa de Supabase lo borra al renovarlo **[leído en el código, comprobado de nuevo el 9 dic]**); venta sin ingreso; marcas guardadas en la tableta; respaldo de la base que no dependa de las fotos; mensajes veraces.
 
 **Decisiones y supuestos que contribuyeron**
 
@@ -56,31 +61,31 @@ Los pasos de hoy (sección 4) son suyos y no cambian programas.
 
 **Pruebas.** El asistente probó rechazos sueltos y «sin internet», nunca el rechazo del servicio entero. Sus pruebas cuentan fotos pedidas, no su peso.
 
-**Lo que funcionó según el diseño [reproducido ×2].** Las ventas quedan en cada caja y suben una sola vez. Las pantallas nuevas ocultan precios sin confirmar. Los datos privados siguieron cerrados **[medido]**.
+**Lo que funcionó según el diseño [reportado el 29–30 nov; se repite al construir].** Las ventas quedan en cada caja y suben una sola vez. Las pantallas nuevas ocultan precios sin confirmar. Los datos privados siguieron cerrados **[medido]**.
 
 **Lo que no se sabe hasta que usted lea «Usage».** Quién gastó el cupo y cuándo (no se descartan otro proyecto ni descargas de terceros); el inicio exacto del corte; el plan anterior (gratuito es deducción); el día de facturación; el uso del segundo cupo (estimado 1,2 a 4,5 de 5 GB); si Supabase avisó y a qué correo. Tampoco cuántas noches falló el respaldo (0 a 5) ni cuántas marcas se perdieron.
 
 ## 3. Lo investigado
 
-**1. Consumo real.** Todo es estimación: no hay dato por proyecto ni de visitas. Por módulo, al mes, sin contar encabezados: dos cajas 0,50 GB, cocina 0,21, TV de promociones 0,31, TV de menú 0,12, Reloj 0,02. Son 37 500 consultas automáticas al día y 1,16 GB al mes **[reproducido ×2]**; como tope, 2,80 si Supabase cuenta los encabezados. El respaldo baja 1,04 GB al mes en fotos y 0,3 a 0,6 GB de la base, que crece con cada venta. En fotos, abrir el menú QR pide 18,5 MB y visitar la portada, 19 a 29. *Recomendación:* leer «Usage» antes de construir.
+**1. Consumo real.** Todo es estimación: no hay dato por proyecto ni de visitas. Por módulo, al mes, sin contar encabezados: dos cajas 0,50 GB, cocina 0,21, TV de promociones 0,31, TV de menú 0,12, Reloj 0,02. Son 37 500 consultas automáticas al día y 1,16 GB al mes **[deducido de los intervalos del código, comprobados de nuevo el 9 dic]**; como tope, 2,80 si Supabase cuenta los encabezados. El respaldo baja 1,04 GB al mes en fotos y 0,3 a 0,6 GB de la base, que crece con cada venta. En fotos, abrir el menú QR pide 18,5 MB y visitar la portada, 19 a 29. *Recomendación:* leer «Usage» antes de construir.
 
-**2. Compresión de fotos.** En el navegador de prueba, la más pesada baja de 2,73 a 0,31 MB **[reproducido ×2]**; su aparato parece producir archivos 1,6 veces más pesados **[deducido]**. Con miniaturas, el menú QR completo pasaría de 29,4 MB a 1 o 2. Reducir solo las 13 cuadruplica el margen, no quita el límite. *Recomendación:* reducir al subir, botón para las guardadas, tope en el depósito. El prototipo no se firma: «Deshacer» repuso una foto vieja sobre una nueva y una foto conservó su ubicación GPS. *Sin verificar:* iPhone, tabletas y TV.
+**2. Compresión de fotos.** En el navegador de prueba, la más pesada baja de 2,73 a 0,31 MB **[reportado el 29–30 nov; la versión 2 construida lo repite]**; su aparato parece producir archivos 1,6 veces más pesados **[deducido]**. Con la versión 2 construida, la primera visita al menú QR pide a Supabase 0,80 MB en vez de 11,75 **[reproducido en copia local, D-073]**. Reducir solo las 13 cuadruplica el margen, no quita el límite. *Recomendación:* reducir al subir, botón para las guardadas, tope en el depósito. El prototipo no se firmaba: «Deshacer» repuso una foto vieja sobre una nueva y una foto conservó su ubicación GPS. La versión 2 construida corrige las dos cosas (D-073). *Sin verificar:* iPhone, tabletas y TV.
 
-**3. Imágenes públicas sin costo.** Copiar las fotos al propio sitio (GitHub Pages) dio cero pedidos de fotos a Supabase en el menú QR **[reproducido ×2]**. Pero si una copia falla, el prototipo vuelve en silencio a Supabase. GitHub Pages no cobra. Su límite es blando, 100 GB al mes; el video de la portada lo alcanzaría hacia 6 300 visitas de computadora **[deducido; visitas sin medir]**. *Recomendación:* copias en el sitio primero, copia automática después. Descartados: Cloudflare R2 (cobra pasado el límite), jsDelivr (prohíbe imágenes), las funciones de fotos de Supabase (solo en Pro). *Sin verificar:* cinco de seis páginas.
+**3. Imágenes públicas sin costo.** Copiar las fotos al propio sitio (GitHub Pages) da cero pedidos de fotos a Supabase en seis páginas **[reproducido en copia local con la versión 3 construida, D-073]**. Si una copia falla, no se muestra foto: no vuelve a Supabase. GitHub Pages no cobra. Su límite es blando, 100 GB al mes; el video de la portada lo alcanzaría hacia 6 300 visitas de computadora **[deducido; visitas sin medir]**. *Recomendación:* copias en el sitio primero, copia automática después. Descartados: Cloudflare R2 (cobra pasado el límite), jsDelivr (prohíbe imágenes), las funciones de fotos de Supabase (solo en Pro). *Sin verificar:* sus aparatos y las TV.
 
-**4. Separar el sitio público.** Con la llave pública alguien de afuera puede agotar la organización sin tocar las fotos: con lecturas del menú mucho más pesadas que las normales o llenando el registro de preguntas del chat, lo que puede detener la base hasta pagar **[reproducido en copias locales; nunca en producción]**. Las cifras se le entregan aparte, no en el repositorio público. *Recomendación:* reforzar el chat ya; páginas públicas que lean archivos; luego quitar las lecturas sin sesión. Los pedidos diminutos en masa no se pueden impedir: las cajas deben sobrevivir un rechazo.
+**4. Separar el sitio público.** Con la llave pública, que es pública por diseño, alguien de afuera podría agotar la organización también sin tocar las fotos **[reportado el 29–30 nov, en copias locales; nunca en producción]**. El detalle no va en este repositorio público. *Recomendación:* la guardia del chat en la primera tanda de cambios de base (ya construida, D-074); páginas públicas que lean archivos; luego quitar las lecturas sin sesión. Los pedidos diminutos en masa no se pueden impedir: las cajas deben sobrevivir un rechazo. *Considerado:* un proyecto en otra organización gratuita no compartiría la cuota del café y costaría US$0 dentro del límite de dos proyectos gratuitos. Pero se pausa tras una semana sin uso y es otra cuenta que cuidar: se prefirió el publicador de archivos (versión 7).
 
-**5. Consultas y caché.** Preguntar «¿cambió algo?» antes de bajar la lista ahorra 90 % en cajas y cocina y 97 a 99 % en TV **[reproducido ×2]**. Baja el peso, no el número de consultas. Supabase anunció además un cupo por consulta registrada, con plazo hasta inicios de 2027: 1 GB, contra 1,9 a 3,6 estimados hoy **[deducido]**. El prototipo de cajas y cocina no se firma: una cuenta nueva tardó 7,8 s (hoy 2,5) y una comanda anulada quedó 63 s en cocina. *Recomendación:* primero las TV; cajas y cocina rehechas, aparte.
+**5. Consultas y caché.** Preguntar «¿cambió algo?» antes de bajar la lista ahorra 90 % en cajas y cocina y 97 a 99 % en TV **[reportado el 29–30 nov; se repite al construir]**. Baja el peso, no el número de consultas. Los registros de consultas («Logs Ingest») ya se cuentan y se ven en «Usage»; se cobran desde inicios de 2027 **[documentado]**. El cupo gratuito es 1 GB al mes, contra 1,9 a 3,6 estimados hoy **[deducido]**: se mide (sección 5). El prototipo de cajas y cocina no se firma: una cuenta nueva tardó 7,8 s (hoy 2,5) y una comanda anulada quedó 63 s en cocina. *Recomendación:* primero las TV; cajas y cocina rehechas, aparte.
 
-**6. Cajas sin Supabase.** Prototipo sin cambio de base: la caja conservó el ingreso ante cinco tipos de corte, reiniciada abrió la venta en menos de 1 s y luego subió cada venta una vez **[reproducido ×2]**. *Recomendación:* versión 1, sin «Empezar sin el sistema» (en modo avión se vendió sin contraseña) ni ventas por archivo (uno escrito a mano entró como venta). *Sin verificar:* iPad, Safari, impresora, Supabase real.
+**6. Cajas sin Supabase.** Prototipo sin cambio de base: la caja conservó el ingreso ante cinco tipos de corte, reiniciada abrió la venta en menos de 1 s y luego subió cada venta una vez **[reportado el 29–30 nov; se repite al construir]**. *Recomendación:* versión 1, sin «Empezar sin el sistema» (en modo avión se vendió sin contraseña) ni ventas por archivo (uno escrito a mano entró como venta). *Sin verificar:* iPad, Safari, impresora, Supabase real.
 
 **7. Marcas sin conexión.** Un PIN no se puede comprobar sin servidor: la marca guardada va sin PIN, y con el wifi apagado cualquiera marca por otro. Se reprodujeron seis defectos que tocan planilla. *Recomendación:* primero nombres, mensaje y hoja de papel; después las marcas guardadas, apagadas. *Sin verificar:* validez laboral (el patrono debe probar la jornada).
 
-**8. Respaldo independiente.** Hoy una foto rechazada anula todo el respaldo **[reproducido]**. En dos trabajos, la base se copió, se restauró de prueba y se guardó aun con las fotos rechazadas; bajar solo fotos nuevas gasta 23 MB al mes, no 1,04 GB. Además, el respaldo de hoy ocupa unos 520 MB en GitHub, que da 500 gratis **[deducido]**; en dos partes ocuparía 110 a 230. Faltan seis cambios: el prototipo dijo «fotos completas» sin serlo. *Sin verificar:* nada corrió en GitHub; si la base se puede copiar durante un corte.
+**8. Respaldo independiente.** Hoy una foto rechazada anula todo el respaldo **[leído en el código; la prueba del respaldo nuevo lo repite]**. El respaldo en dos partes ya está construido y probado en copia local (D-074): la base se copia, se prueba y se guarda aunque Supabase rechace todas las fotos. Baja solo las fotos nuevas o cambiadas, y renueva cada copia a los 7 días: unos 150 MB al mes, no 1,04 GB. Los seis cambios que pedía la revisión están hechos. Además, el respaldo de hoy ocupa unos 520 MB en GitHub, que da 500 gratis **[deducido; lea Settings → Billing en GitHub]**; en dos partes ocuparía menos. Las facturas de gastos se copiarán enteras cada noche cuando existan sus llaves (E-17): se mide antes de cambiarlo (sección 5). *Sin verificar:* nada corrió en GitHub; si la base se puede copiar durante un corte.
 
-**9. Alertas.** Supabase no avisa por porcentaje: escribe al correo de facturación con el cupo ya pasado. Ese plazo de gracia ya se gastó: el próximo exceso corta sin plazo **[documentado]**. *Recomendación:* vigía de caída cada 5 minutos y lectura estimada cada 6 horas con niveles 50, 75 y 90 %. No se firma que esa lectura «habría avisado días antes»: puede fallar en silencio; la protección real es sacar las fotos. *Sin verificar:* ninguno se ha ejecutado.
+**9. Alertas.** Supabase no avisa por porcentaje: escribe al correo de facturación con el cupo ya pasado. Ese plazo de gracia ya se gastó: el próximo exceso corta sin plazo **[documentado]**. *Recomendación:* vigía de caída cada 5 minutos; durante una caída repite el aviso a lo sumo una vez por hora (Google limita una cuenta personal a 100 destinatarios de correo al día). Una lectura estimada una vez al día, contada en días de cupo contra el plan gratuito, no en porcentajes (sección 5). No se firma que esa lectura «habría avisado días antes»: puede fallar en silencio; la protección real es sacar las fotos. *Sin verificar:* ninguno se ha ejecutado.
 
-**10. Volver al plan gratuito.** Viable por criterios, no por fecha (sección 5); bajar ya repetiría el corte.
+**10. Volver al plan gratuito.** Viable cuando las mediciones lo muestren (sección 5 y `docs/VOLVER-AL-PLAN-GRATUITO.md`); bajar ya repetiría el corte.
 
 ## 4. Plan consolidado
 
@@ -88,41 +93,41 @@ Cada versión: pruebas completas en verde, copia de recuperación del sitio y pu
 
 Varios ensayos piden un proyecto de pruebas de Supabase, que hoy no existe: es la decisión 4.
 
-**Hoy, sin tocar programas (usted)**
+**Sus pasos, sin tocar programas**
 
-1. Guarde el último respaldo bueno (24 de noviembre o anterior) y pruebe su llave: GitHub lo borraría hacia el 8 de diciembre **[deducido]**. Lea el paso en rojo de las corridas del 25 al 29.
-2. Lea «Usage» y «Billing» de Supabase: tráfico por día y proyecto, consultas, «Logs Ingest», tamaños, fechas del ciclo, y si aparece «Your grace period is over». Urge: Pro guarda solo 7 días de registros.
+1. *Pasó el 8 de diciembre:* la copia del 24 de noviembre ya no está en GitHub, que guarda cada copia 14 días. Ahora: descargue el último respaldo en verde, pruebe su llave y guarde una copia fuera de GitHub. Lea, si aún aparece, el paso en rojo de las corridas del 25 al 29.
+2. Lea «Billing» (la página de cobros) primero: fechas del ciclo, cobros y créditos desde el 29 de noviembre, impuesto, y si aparece «Your grace period is over». Después «Usage»: tráfico por día y proyecto, consultas, «Logs Ingest», tamaños. Los registros de los días del corte ya vencieron (Pro guarda 7 días); lo demás sigue sirviendo (E-65).
 3. Dirija el correo de facturación de Supabase a un buzón que le suene en el teléfono. Busque el aviso que Supabase debió enviar en noviembre («grace period») **[deducido]**. Active los avisos de GitHub.
 4. En Supabase: tope de gasto («Spend Cap») encendido; apague Realtime (ninguna página lo usa). No active límites de sesión ni cambie la contraseña del café con ventas pendientes.
-5. Nombre a una segunda persona que reciba alertas y pueda reactivar Pro.
+5. Nombre a una segunda persona que reciba alertas y pueda reactivar Pro (con rol Owner o Administrator en Supabase).
 
 No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya falló.
 
 **En paralelo, sin publicar el sitio**
 
-**Vigía de caída:** un programa corto en su cuenta de Google revisa cada 5 minutos y escribe a dos personas; cada semana avisa que sigue vigilando. Antes: corregir el borrador; simulacro.
+**Vigía de caída:** un programa corto en su cuenta de Google revisa cada 5 minutos y escribe a dos personas. Mientras dure una caída, repite el aviso a lo sumo cada hora. Cada semana avisa que sigue vigilando. También avisa si Supabase pausa el proyecto. Antes: rehacer el programa (su texto no quedó en ningún archivo) y un simulacro que cuente el tiempo que usa al día.
 
-**Respaldo en dos partes**, con los seis cambios pendientes. Usted sube cuatro archivos a su repositorio privado. Debe estar antes del botón de la versión 2.
+**Respaldo en dos partes:** construido y probado en copia local (D-074). Usted cambia tres archivos y agrega uno en su repositorio privado (E-55). Debe estar en verde antes del botón de la versión 2 y antes de empezar a medir para volver al plan gratuito.
 
-**Guardia del chat:** un cambio de base que limita el registro de preguntas. La otra opción, dejar de grabarlo, saldría con la siguiente publicación.
+**Guardia del chat:** un cambio de base (0043) que limita el registro de preguntas; construido y probado (D-074). Va en la primera tanda de cambios de base que usted aplique. Hoy los números van en orden: la 0043 necesita la 0042 (versión 2) y la 0041 (versión 0). Por eso hay dos caminos (E-64): aplicar las tres en la misma ventana, con la versión 2 ya publicada y su botón presionado; o pedir que la guardia lleve otro número y vaya primero. La otra opción, dejar de grabar el registro, saldría con la siguiente publicación.
 
 **Versión 0 · Ventas en papel con su fecha real (urgente, un solo uso)**
 
-*Contiene:* una página aparte, «Ventas en papel», que abre un encargado con su PIN y que solo acepta los días del corte. Se registra una nota a la vez, con su número, día y hora, quién cobró, forma de pago y los precios de la nota. El identificador de cada venta sale del día y del número de nota: la misma nota nunca entra dos veces. No pasa por cocina. En Contabilidad, un control «Asentar desde … hasta …» para usted con su código o el contador. Sin cambio de base. Detalle: `docs/VENTAS-PAPEL-FECHA-REAL.md`. Atiende: las ventas del corte quedan en su día, en Ventas, inventario y libros.
+*Contiene:* una página aparte, «Ventas en papel», que abre un encargado con su PIN y que solo acepta los días del corte. Se registra una nota a la vez, con su número, día y hora, quién cobró, forma de pago y los precios de la nota. El identificador de cada venta sale del día y del número de nota: la misma nota nunca entra dos veces. No pasa por cocina. En Contabilidad, un control «Asentar desde … hasta …» para usted con su código o el contador. Un cambio de base (0041). Construida y probada en copia local (D-072): faltan el visto bueno del contador, aplicar y publicar (`docs/ACTIVACION-VENTAS-PAPEL.md`). Diseño: `docs/VENTAS-PAPEL-FECHA-REAL.md`. Atiende: las ventas del corte quedan en su día, en Ventas, inventario y libros.
 
 *Antes:* visto bueno del contador; hoja de cada día aprobada; notas cotejadas contra lo que subieron las cajas; comprobar que «Anular» funciona en un día sin caja.
 
-*De usted:* autorizar; publicar; nombrar al encargado que registra. Del contador: aprobar las hojas y asentar los días del corte; decidir el costo de ventas (a mano, o un cambio de base pequeño que usted aplicaría).
+*De usted:* autorizar; publicar; nombrar al encargado que registra. Del contador: aprobar las hojas y asentar los días del corte; aceptar el costo de ventas: el de las notas queda en su día (la 0041 lo hace); el de las ventas que las cajas subieron tarde queda en el día en que llegaron, o se mueve a mano.
 
-*Riesgos:* una nota con día equivocado sería otra venta (el número lleva el día y la página lo exige); una nota que repite una venta ya subida por una caja solo la evita el cotejo. Meta: registrar antes del lunes 7 de diciembre. Vuelta atrás: la página se retira; lo registrado se corrige como cualquier venta.
+*Riesgos:* una nota con día equivocado sería otra venta (el número lleva el día y la página lo exige); una nota que repite una venta ya subida por una caja solo la evita el cotejo. La meta del 7 de diciembre pasó: desde el 8, una venta en efectivo del 24 ya no guarda el efectivo recibido ni el vuelto (la venta sí queda; una nota en papel no lo necesita). El nuevo límite es la declaración de IVA de noviembre: su contador dice la fecha (se cree que el 15 de diciembre) y si incluye estas notas (A-20). Vuelta atrás: la página se retira; lo registrado se corrige como cualquier venta.
 
 **Versión 1 · La caja sigue vendiendo**
 
 *Contiene:* el aparato conserva su ingreso aunque Supabase rechace o calle; la Caja abre la venta con lo guardado, también tras reiniciar, y sube sola después; segunda copia de las ventas pendientes; comanda de papel; mensajes veraces en Caja, Cocina y Reloj; el Reloj muestra los nombres y remite a la hoja de papel. Sin cambio de base. Atiende: el ingreso borrado y la venta que no abre sin él.
 
-*¿Habría bastado en este corte?* Para vender, sí en las pruebas: tres días simulados con reinicio cada noche, y cada venta subió una vez **[reproducido; el segundo revisor repitió los reinicios, no los tres días]**. No está probado en sus aparatos ni con Supabase real. No habría salvado las marcas (papel), los descuentos, las anulaciones ni el cierre de caja.
+*¿Habría bastado en este corte?* Para vender, sí en las pruebas: tres días simulados con reinicio cada noche, y cada venta subió una vez **[reportado el 29–30 nov; el segundo revisor repitió los reinicios, no los tres días; se repite al construir]**. No está probado en sus aparatos ni con Supabase real. No habría salvado las marcas (papel), los descuentos, las anulaciones ni el cierre de caja.
 
-*Antes:* imprimir la comanda cuando falla su envío; aviso en Cocina (decía «Nada que preparar»); que una contraseña escrita no quede retenida y la caja siempre pueda volver a ingresar; pruebas al día, una por tipo de corte. Ensayo en sus cajas e impresora (un 402 real no se puede ensayar: se desconecta el internet).
+*Antes:* imprimir la comanda cuando falla su envío; aviso en Cocina (decía «Nada que preparar»); que una contraseña escrita no quede retenida y la caja siempre pueda volver a ingresar; pruebas al día, una por tipo de corte. Supabase también puede pasar la base a «solo lectura» o pausar el proyecto, no solo responder 402: la caja guarda la venta y la sube después, y el vigía avisa de un proyecto pausado. Ensayo en sus cajas e impresora (un 402 real no se puede ensayar: se desconecta el internet).
 
 *De usted:* aprobar los textos; publicar; abrir la Caja una vez en cada aparato con el sistema sano.
 
@@ -132,9 +137,9 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 *Contiene:* el Gestor reduce cada foto al subirla y guarda una miniatura para QR, portada y habitaciones; botón suyo «Reducir las fotos guardadas» (nada se borra); tope de peso en el depósito (cambio de base); límite de peso por página en las pruebas. Atiende: el detonante.
 
-*Antes:* los diez cambios que pidió la revisión. Los principales: «Deshacer» seguro; borrar datos de cámara y ubicación; peso máximo por foto, no calidad fija; no aplanar fotos con transparencia; textos en español; ensayo desde su aparato.
+*Estado:* construida y probada en copia local (D-073). Los diez cambios que pidió la revisión están hechos: «Deshacer» seguro; borrar datos de cámara y ubicación; peso máximo por foto, no calidad fija; no aplanar fotos con transparencia; textos en español. Falta el ensayo desde su aparato (E-63).
 
-*De usted:* publicar; presionar el botón (cambia 37 direcciones en producción); aplicar el tope; aceptar que de las fotos nuevas no se guarda el original.
+*De usted:* publicar; presionar el botón (cambia 37 direcciones en producción) solo con el respaldo en dos partes en verde; aplicar el tope; aceptar que de las fotos nuevas no se guarda el original (E-61).
 
 *Riesgos:* las fotos siguen en la cuota de las cajas. Vuelta atrás: «Deshacer»; lo reducido sobrevive.
 
@@ -142,7 +147,7 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 *Contiene:* al publicar, cada foto se copia al propio sitio y las páginas públicas y de TV usan la copia; también el logo y las diez fotos alojadas en un servidor ajeno. El Gestor dice cuántas fotos esperan copia. Atiende el acoplamiento: un pico de visitas sería «faltan fotos», no «café cerrado».
 
-*Antes:* si una copia falla, no se muestra foto; no vaciar las copias tras una lectura fallida; que la guía nombre la etiqueta exacta por publicar (hay una sin aprobar); ensayo en las seis páginas, un iPhone y ambas TV.
+*Estado:* construida y probada en copia local (D-073): si una copia falla, no se muestra foto; las copias no se vacían tras una lectura fallida; la guía nombra la etiqueta por publicar. Falta el ensayo en un iPhone y ambas TV (E-63).
 
 *De usted:* publicar, y volver a publicar tras subir fotos.
 
@@ -150,17 +155,17 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 **Versión 4 · Avisos y respaldo a la vista**
 
-*Contiene:* lectura estimada del consumo cada 6 horas (fotos, consultas y registros) con niveles 50, 75 y 90 % y tarjeta en Inicio; tarjeta de respaldo con base y fotos por separado; las TV preguntan «¿cambió algo?». Tres cambios de base. Atiende: «nadie vigilaba».
+*Contiene:* lectura estimada del consumo una vez al día (fotos, consultas y registros), con tarjeta en Inicio. Supabase pide no consultar sus registros con un programa a cada rato. Los niveles se cuentan en días de cupo contra el plan gratuito: 45 o más, bien; de 38 a 45, mirar dos veces por semana; menos de 38, actuar (reducir, o quedarse o volver a Pro); tarjeta de respaldo con base y fotos por separado; las TV preguntan «¿cambió algo?». Tres cambios de base. Atiende: «nadie vigilaba».
 
 *Antes:* que falle ante respuestas vacías; calibrar una semana contra «Usage»; simulacro; corregir la tarjeta (un respaldo de fotos incompleto ocultó 60 horas sin copia de la base).
 
 *De usted:* crear una llave de solo lectura, guardada solo en su repositorio privado; aplicar; publicar; anotar los horarios de las TV.
 
-*Riesgos:* exactitud desconocida; toda alerta termina en un correo.
+*Riesgos:* exactitud desconocida; toda alerta termina en un correo. No es condición para volver al plan gratuito: acorta el tiempo entre dos miradas.
 
 **Versión 5 · Menos consultas en cajas y cocina**
 
-*Contiene:* una sola consulta por pantalla que responde «igual» o la lista; ritmo lento con la pestaña oculta, fuera de horario y, si «Logs Ingest» lo exige, con el café quieto. Un cambio de base. Atiende: el segundo cupo y el de consultas registradas.
+*Contiene:* una sola consulta por pantalla que responde «igual» o la lista; ritmo lento con la pestaña oculta, fuera de horario y, si «Logs Ingest» lo exige, con el café quieto. Un cambio de base. Atiende: el segundo cupo y el de registros («Logs Ingest»).
 
 *Antes:* no publicar el prototipo; rehacerlo y probar sus dos fallas con demora de red.
 
@@ -170,7 +175,7 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 **Versión 6 · Marcas guardadas en la tableta (sale apagada)**
 
-*Contiene:* la marca que no llega queda en la tableta y sube después, marcada para revisión; cada persona la confirma luego con su PIN; tope diario por persona. Un cambio de base. Se enciende solo con el visto bueno del contador. Atiende: las marcas perdidas.
+*Contiene:* la marca que no llega queda en la tableta y sube después, marcada para revisión; cada persona la confirma luego con su PIN; tope diario por persona; cada corrección es un registro nuevo, nunca una marca cambiada en su lugar. Un cambio de base. Se enciende solo con el visto bueno del contador. Atiende: las marcas perdidas.
 
 *Antes:* corregir los seis defectos, cada uno con su prueba (tres dejaron aprobar horas dobles o sin revisar; «apagada» no era cierto).
 
@@ -180,9 +185,9 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 **Versión 7 · Sitio público separado**
 
-*Contiene, en tres pasos:* un publicador automático solo de datos y fotos, cada 5 a 10 minutos, hacia un lugar aparte; páginas públicas y TV que leen esos archivos más una lectura mínima en vivo; dos semanas después, quitar las lecturas sin sesión. Tres cambios de base. Atiende: el acoplamiento completo.
+*Contiene, en tres pasos:* un publicador automático solo de datos y fotos, que publica solo cuando algo cambió, hacia un lugar aparte (Cloudflare Pages gratis da 500 publicaciones al mes; cada 5 a 10 minutos serían 4 320 a 8 640); páginas públicas y TV que leen esos archivos más una lectura mínima en vivo; dos semanas después, quitar las lecturas sin sesión. Tres cambios de base. Atiende: el acoplamiento completo.
 
-*Antes:* nunca publicar una lectura vacía; respetar su regla de precios de las TV (2 y 10 minutos); que Habitaciones lea su menú con el código de habitación; aviso si el publicador se detiene (GitHub apaga los trabajos programados tras 60 días sin actividad); ensayo con teléfonos y ambas TV.
+*Antes:* nunca publicar una lectura vacía; respetar su regla de precios de las TV (2 y 10 minutos); que Habitaciones lea su menú con el código de habitación; aviso si el publicador se detiene (GitHub apaga los trabajos programados tras 60 días sin actividad); contar las publicaciones; nada urgente puede depender de un horario de GitHub (puede retrasar o saltarse un trabajo); ensayo con teléfonos y ambas TV.
 
 *De usted:* permitir esa publicación automática (excepción a «solo publica el dueño»); elegir el lugar; aplicar; publicar; recargar las TV.
 
@@ -192,7 +197,7 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 | Versión | Costo al mes / único | Esfuerzo | Riesgo principal | Necesita de usted |
 |---|---|---|---|---|
-| 0 Ventas en papel | US$0 / 0 | Pequeño a medio | Nota con día equivocado | Contador; publicar |
+| 0 Ventas en papel | US$0 / 0 | Pequeño a medio | Nota con día equivocado | Contador; cambio de base; publicar |
 | 1 Caja | US$0 / 0 | Medio | iPad y Safari sin probar | Publicar |
 | 2 Fotos livianas | US$0 / 0 | Pequeño a medio | Aparatos reales sin probar | Publicar; botón; cambio de base |
 | 3 Fotos fuera | US$0 / 0 | Medio | Fotos nuevas siguen en Supabase | Publicar |
@@ -203,49 +208,73 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 ## 5. Volver al plan gratuito
 
-**Respuesta corta:** sí se puede, de forma sostenible por varios años, pero no ahora. Hace falta que se cumplan los seis criterios de abajo durante un ciclo completo en Pro. Bajar antes repetiría el corte, ahora sin plazo de gracia.
+*Reescrita el 9 de diciembre después de la revisión independiente (D-075). La versión anterior pedía «un ciclo completo en Pro bajo el 50 %», estimaba «3 o 4 ciclos» y proponía trasladar el proyecto a otra organización. Las tres cosas se retiran: no tenían base técnica o tenían trampas.*
 
-| Lo que Supabase mide | Cupo al mes | Hoy (estimado) | Tras los cambios (estimado) | Margen |
+**Respuesta corta.** Sí se puede, pero no ahora. Se baja cuando se cumplen cuatro condiciones y 14 días seguidos de mediciones muestran que cada cupo gratuito alcanza. No hay un número fijo de ciclos. La regla completa, la hoja para llenar y los pasos para bajar están en `docs/VOLVER-AL-PLAN-GRATUITO.md`.
+
+**Las cuatro condiciones** (todas):
+
+1. La versión 1 está en todas las cajas, y cada una se abrió una vez con ella.
+2. Toda entrada pública que guarda algo tiene tope: la guardia del chat (0043) aplicada.
+3. Respaldo propio en dos partes: en verde 14 noches seguidas, una restauración de prueba y una copia fuera de GitHub.
+4. El vigía probado con simulacro; una segunda persona con rol Owner o Administrator en Supabase; la tarjeta vigente.
+
+Las versiones 3 a 7 no son condición, salvo que la hoja lo pida. Sin la versión 7, un abuso desde afuera terminaría en un corte que la caja aguanta y que se quita volviendo a Pro. Si usted no acepta ese riesgo, la versión 7 va antes (E-65).
+
+**Las mediciones.** 14 días seguidos, que empiezan después del último cambio que mueve el consumo. Sin días de corte.
+
+- Tráfico sin caché, tráfico con caché y registros («Logs Ingest»): el cupo gratuito debe alcanzar para 45 días o más al ritmo del peor día, multiplicado por el factor de temporada. Si usted mira «Usage» dos veces por semana, basta con 38.
+- Base de datos y archivos: lo de hoy más 12 meses de crecimiento, a lo sumo el 80 % del cupo. Disco usado: 1 GB o menos.
+- El respaldo nocturno crece con cada venta: el tráfico se revisa también con 12 meses de ese crecimiento.
+
+**Cuándo y cómo bajar.** En el mismo lugar, nunca trasladando el proyecto. Dos noches antes de la renovación, después de cerrar, con un respaldo manual en verde. Solo si lo acumulado en el ciclo está bajo el 80 % de cada cupo gratuito. Si no, la primera noche después de la renovación. Lo pagado y no usado de Pro vuelve como crédito.
+
+**Lo que Supabase cuenta en el plan gratuito** (al mes, por organización):
+
+| Lo que Supabase mide | Cupo gratuito | Hoy (estimado) | Tras los cambios (estimado) | Renglón de la hoja |
 |---|---|---|---|---|
-| Fotos desde su copia rápida | 5 GB | Agotado | Cerca de 0 | Más de 10 veces |
-| Resto del tráfico | 5 GB | 1,2–4,5 GB | 0,3–1,8 GB | 3 a 16 veces |
-| Base de datos | 500 MB | Sin leer | Crece 77–115 MB al año | 3,8–5,7 años |
-| Archivos | 1 GB | 34,5 MB visibles | Poco más | Más de 20 veces |
-| Consultas registradas (anunciado) | 1 GB | 1,9–3,6 GB | Bajo 0,5 GB con cuatro veces menos consultas | 2 veces, si se logra |
+| Fotos desde su copia rápida («Cached Egress») | 5 GB | Agotado en noviembre | Cerca de 0 con la versión 3 | 2 y 2b |
+| Resto del tráfico («Egress») | 5 GB | 1,2–4,5 GB | 0,3–1,8 GB, sin contar que el respaldo crece | 1, 4 y 4b |
+| Base de datos | 500 MB, promedio diario del ciclo, sumando todos los proyectos | Sin leer | Crece 77–115 MB al año | 5 |
+| Disco | 2 GB fijos. Al 95 %, solo lectura. Lleno, la base se apaga hasta pagar Pro | Sin leer | — | 6 |
+| Archivos: fotos del menú y facturas de gastos | 1 GB, promedio del ciclo | 34,5 MB de fotos; facturas sin leer | Las facturas se suben sin reducir | 7 |
+| Registros («Logs Ingest») | 1 GB. Se cuenta ya; se cobra desde inicios de 2027 | 1,9–3,6 GB | Bajo 0,5 GB con cuatro veces menos consultas | 3 |
 
 Nada de «tras los cambios» está medido. La base supone 150 ventas diarias.
 
-**El plan gratuito tiene fecha.** Los registros del negocio no se borran: la base llegaría a 500 MB en unos 4 a 6 años. Antes pesa el respaldo: la copia nocturna de la base crece con cada venta y sola llenaría el segundo cupo en unos dos años **[deducido de una medición local ×2]**. Habrá que pasarla a copia completa semanal y cambios diarios (sin diseñar). Llegado un límite, se decide entre pagar y mudar la base.
+**El plan gratuito tiene fecha.** Los registros del negocio no se borran: la base llegaría a 500 MB en unos 4 a 6 años. Antes pesa el respaldo. La copia nocturna de la base viaja completa y crece con cada venta: con un año de historia serían unos 2,5 GB al mes. Sola llenaría el segundo cupo en unos dos años. Sumada al resto del tráfico de hoy, podría llenarlo en cerca de un año **[deducido de una medición local del 29–30 nov, que se perdió]**. Si el renglón 4b falla, hace falta un respaldo nuevo: copia completa una vez por semana y, cada noche, solo lo nuevo (sin diseñar). Llegado un límite, se decide entre pagar y mudar la base.
 
-**Criterios de salida (todos)**
+**Trampas**
 
-1. Ninguna foto pública sale de Supabase.
-2. Lecturas sin sesión quitadas y chat reforzado.
-3. Un ciclo completo en Pro con cada medida bajo el 50 % del cupo gratuito, ajustado al mes más fuerte. Incluye las consultas: unas 270 000 al mes, contra 1,05 millones hoy **[deducido]**.
-4. Cajas probadas sin Supabase; para el Reloj, marcas guardadas o la hoja de papel aceptada por escrito.
-5. Respaldo propio verde 14 noches, con restauración probada.
-6. Vigía y alertas probados; segunda persona capaz de reactivar Pro.
+- No hay plazo de gracia: el próximo exceso corta de inmediato, en todos los proyectos de la organización.
+- En el plan gratuito, un corte dura hasta el ciclo siguiente, salvo que se vuelva a Pro, que lo quita enseguida.
+- Supabase también puede pasar la base a solo lectura o pausar el proyecto, no solo responder 402.
+- El plan gratuito no trae respaldos de Supabase: solo queda el suyo.
+- Guarda los registros un solo día: si algo pasa, mírelos ese mismo día.
+- Pausa el proyecto tras una semana sin uso, y Supabase no dice qué cuenta como uso. Si el café cierra más de una semana, revise que siga activo.
+- No traslade el proyecto a otra organización. No se deshace. El crédito se queda en la organización vieja. Y una organización gratuita no tiene historial de cobros: soporte quizá no pueda devolverle el acceso.
+- Lo no usado de Pro vuelve como crédito, no a la tarjeta.
 
-**Calendario, por criterios.** Ciclo ya pagado (termina hacia el 29 de diciembre **[deducido]**): lecturas, trabajos en paralelo, versiones 1 y 2. Ciclos siguientes: versiones 3 a 5 y 7. Luego, un ciclo de prueba completo. Si falla, el plan gratuito no alcanza: se decide entre US$25 al mes y otro proveedor.
+**Costos posibles, y cómo dejarlos en cero**
 
-**Cómo bajar.** Dos noches antes de la renovación, tras cerrar y con respaldo manual. Si ya no aparece «Your grace period is over», se baja en el mismo lugar. Si aparece, se traslada el proyecto a una organización gratuita nueva y esa noche se baja la vieja, que si no sigue cobrando. Después: «Usage» los días 1, 3, 7 y 14; ante cualquier 402, reactivar Pro (otros US$25).
+- **Pro:** US$25 por renovación mientras dure, más impuesto si Supabase lo cobra (la factura del 29 de noviembre lo muestra). Si el banco agrega IVA a servicios digitales del exterior, lo dice su contador (A-21). En cero: bajar cuando la hoja pase.
+- **Otro proyecto en una organización Pro:** unos US$10 al mes cada uno. En cero: un solo proyecto en la organización del café.
+- **GitHub:** da 500 MB gratis para los archivos de las corridas; lo que pase se cobra a US$0,25 por GB al mes si hay una tarjeta registrada. En cero: el respaldo en dos partes. Lea Settings → Billing (E-48).
+- **Cloudflare R2,** si lo elige para la copia fuera de GitHub: gratis hasta 10 GB, pero pide una tarjeta. En cero: quedarse bajo 10 GB, o guardar la copia en su computadora.
+- **El servidor ajeno** que guarda diez fotos del menú, el logo y el video (E-57): su plan no se conoce. En cero: la versión 3 copia esas fotos al sitio.
+- **Cloudflare Pages,** si se elige para la versión 7: 500 publicaciones al mes gratis. En cero: publicar solo cuando algo cambia.
+- **Google, para el vigía:** gratis dentro de sus límites diarios. En cero: repetir el aviso a lo sumo cada hora.
 
-**Trampas.** El traslado no se deshace y reinicia el ingreso. Una organización nueva no tiene plazo garantizado para el cupo de consultas. El plan gratuito no trae respaldos y pausa el proyecto tras una semana sin actividad. En él un corte dura hasta el ciclo siguiente, salvo que se pague. Lo no usado de Pro vuelve como crédito, no a la tarjeta.
-
-| Ciclos en Pro | Total, con el mes pagado | Nota |
-|---|---|---|
-| 2 | US$50 | No firmado: exige todo publicado antes del 28 dic |
-| 3 | US$75 | Estimación baja |
-| 4 | US$100 | Estimación alta; cada ciclo más, US$25 |
-
-Más impuesto si aplica, y unos US$10 al mes por cada otro proyecto activo.
+Ningún servicio del plan está en un periodo de prueba que venza.
 
 ## 6. Riesgos del plan y lo que no está verificado
 
 **Riesgos**
 
-- El puente se alarga: siete versiones con publicación manual, en temporada alta. Los 3 a 4 ciclos no se contrastaron con ese ritmo.
-- Pro con tope de gasto también corta al pasar sus cupos, 50 veces mayores. Si la tarjeta falla al renovar, Supabase pausa el proyecto.
+- El puente se alarga si la hoja de mediciones no pasa. Cada renglón que falla nombra la versión que lo corrige; después se miden otros 14 días.
+- En Pro, con el tope de gasto encendido, Supabase también corta si se pasa un cupo. Esos cupos son 50 veces más grandes. Con el tope encendido, el disco tampoco crece más allá de 8 GB.
+- Si la tarjeta falla al renovar, Supabase pausa el proyecto y baja la organización al plan gratuito.
+- Cada página carga la biblioteca de Supabase desde jsDelivr, otro servicio de afuera. La versión 1, en construcción, la trae dentro del propio sitio.
 - La versión 1 protege una caja solo después de cargar una vez la versión nueva.
 - Sin segunda persona, una alerta puede quedar sin leer.
 
@@ -256,19 +285,20 @@ Más impuesto si aplica, y unos US$10 al mes por cada otro proyecto activo.
 - Si Supabase cuenta los encabezados; el volumen de consultas registradas; el tamaño de la base.
 - Si la base se puede copiar durante un corte; el tope del depósito en producción; el último cambio de base aplicado.
 - Rediseño de cajas y cocina, lectura mínima de las TV, vigía y alertas: diseñados, no ejecutados.
+- Versión 0, versiones 2 y 3, respaldo en dos partes y guardia del chat: probados solo en copias locales. Nada corrió en GitHub, en el Supabase real ni en sus aparatos.
 - Validez laboral de marcas sin PIN; impuesto sobre Pro; si los contadores se reinician al cambiar de plan.
 
 ## 7. Decisiones del dueño
 
-1. **Ventas en papel con su fecha real** (hoy, con el contador). Sí: no se digitan en Caja; se construye la versión 0; noviembre sigue abierto hasta que el contador asiente esos días. No: digitarlas en Caja hoy, lunes 30 (cuentan el día en que se digitan, sin vuelta atrás), o un asiento manual por día (solo libros).
-2. **Registro y versión 1** (esta semana). Sí: se construye desde lo publicado hoy. No: Pro sigue como única protección.
-3. **Puente Pro** (antes de la primera renovación). Por criterios: US$75–100 estimados, luego US$0. Bajar ya: repetiría el corte. Pro permanente: US$300 al año.
-4. **Dónde ensayar** (antes de construir). Proyecto de pruebas temporal en una organización gratuita aparte, nunca en la del café: ensayos reales, otra cuenta que cuidar. Solo local: más riesgo el primer día.
-5. **Registro del chat** (antes del primer cambio de base). Si no lo lee, se deja de grabar.
+1. **Ventas en papel con su fecha real** (con el contador, antes de la declaración de IVA de noviembre: A-20). La versión 0 está construida (D-072). Sí: se aplica la 0041, se publica y se registran las notas; noviembre sigue abierto hasta que el contador asiente esos días. No: digitarlas en Caja (cuentan el día en que se digitan, sin vuelta atrás), o un asiento manual por día (solo libros).
+2. **Versión 1.** Autorizada para construir el 8 de diciembre; publicarla es otro permiso, suyo. Mientras no esté, Pro sigue como única protección.
+3. **Puente Pro** (cada renovación). Hasta que la hoja de mediciones pase: US$25 por renovación, más impuesto si lo hay; luego US$0 (`docs/VOLVER-AL-PLAN-GRATUITO.md`). Bajar ya: repetiría el corte. Pro permanente: US$300 al año, más impuesto si lo hay.
+4. **Dónde ensayar** (antes de aplicar). Proyecto de pruebas temporal en una organización gratuita aparte, nunca en la del café: ensayos reales, otra cuenta que cuidar. Ese proyecto usa uno de los dos proyectos gratuitos activos que cada dueño puede tener, sumando todas sus organizaciones; al volver al plan gratuito, el café usa el otro. Solo local: más riesgo el primer día.
+5. **Registro del chat** (antes del primer cambio de base). La guardia (0043) está construida y va en la primera tanda (E-64). Si no lee el registro, también se puede dejar de grabar.
 6. **Fotos** (antes de la versión 2). Aceptar que no se guarde el original de las nuevas y permitir el botón. Si no, siguen pesando 34 MB.
-7. **Publicación automática de datos y fotos** (se decide con la versión 3; se construye en la 7). Repositorio aparte en GitHub: sin cuenta nueva ni secreto, pero en la misma cuenta. Cloudflare Pages: pedidos ilimitados y 500 publicaciones al mes; pide cuenta, llave y un registro en el dominio. Ninguna: no se cumple el criterio 1.
+7. **Publicación automática de datos y fotos** (se decide con la versión 3; se construye en la 7). Repositorio aparte en GitHub: sin cuenta nueva ni secreto, pero en la misma cuenta. Cloudflare Pages: pedidos ilimitados y 500 publicaciones al mes; pide cuenta, llave y un registro en el dominio. Ninguna: las fotos públicas siguen en Supabase; la hoja de mediciones dice si eso alcanza.
 8. **Segunda persona y respaldo** (hoy). Quién recibe alertas; copia fuera de GitHub.
 9. **Ritmo de consultas** (tras leer «Logs Ingest»). Conservar 4–5 s: quizá no quepa en el cupo anunciado. Reducir cuatro veces: cocina cada 15 s con el café quieto.
-10. **Reloj, con el contador** (antes de la versión 6). Marca que cuenta de inmediato, solo tras aprobarla, o papel. Dos revisiones pedían las marcas guardadas antes de volver al plan gratuito: si elige papel, acéptelo por escrito (criterio 4).
+10. **Reloj, con el contador** (antes de la versión 6). Marca que cuenta de inmediato, solo tras aprobarla, o papel. La regla para volver al plan gratuito no exige las marcas guardadas; si elige papel, acéptelo por escrito.
 11. **Precios de las TV** (antes de la versión 7). Mantener la regla con la lectura mínima (recomendado) o relajarla por escrito.
 12. **Caja sin ingreso** (tras observar la versión 1). «Empezar sin el sistema» y ventas por archivo abren puertas que hoy no existen; el segundo, con el contador.

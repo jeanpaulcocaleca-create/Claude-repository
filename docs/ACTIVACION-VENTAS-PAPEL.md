@@ -5,7 +5,9 @@ independientes: lo que encontraron está corregido y anotado aquí).
 
 **Estado:** construida y probada en desarrollo, en una base de pruebas local. **No se aplicó nada en producción ni se
 publicó nada.** Cada paso que cambia producción lo hace usted. Usarla en producción necesita además el **visto bueno del
-contador**: sin él el interruptor no se enciende (la página pide su nombre y la fecha de su aprobación).
+contador**: sin él el interruptor no se enciende (la página pide su nombre y la fecha de su aprobación). El registro de
+esta versión es la decisión D-072. El límite de tiempo ya no es el 7 de diciembre (pasó): es la declaración de IVA de
+noviembre. Su contador dice la fecha y si esa declaración incluye estas notas (A-20).
 
 El diseño y sus razones: `docs/VENTAS-PAPEL-FECHA-REAL.md`. El contexto del corte: `docs/RECUPERACION-CORTE-2026-11.md`.
 
@@ -149,12 +151,14 @@ Después de registrar:
 
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
 2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`:
-   - `migrations_missing` = `[41]`: siga.
-   - `migrations_missing` = `[39, 40, 41]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
+   - `migrations_missing` = `[41, 42, 43]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras versiones del
+     plan; pueden ir en la misma ventana, después de la 0041 (E-64).
+   - `migrations_missing` = `[39, 40, 41, 42, 43]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
      antes.
-3. `supabase/tools/recuperacion-interrupcion.sql`: ¿se cerró la caja del día del corte? (si no, ciérrela con la forma 1
+3. `supabase/tools/recuperacion-interrupcion.sql` (desde el 9 de diciembre, cambie en su primera línea ▶ el `14` por
+   `45`: si no, ya no ve el 24 de noviembre; guía de recuperación, 6.2): ¿se cerró la caja del día del corte? (si no, ciérrela con la forma 1
    antes de registrar sus notas) ¿está cerrado noviembre? ¿se guardó un conteo de inventario después del 24?
 4. **Opción A:** pregunte a quien digitó notas en Caja el 29 o el 30 de noviembre (si alguien lo hizo) qué días, a qué
    hora y en qué aparato; ubique esas ventas en Ventas, con número o sin él, y páselas al contador (sección 2, punto 8).
@@ -167,7 +171,8 @@ Después de registrar:
 
 1. Supabase → SQL Editor → New query. Pegue **todo** `supabase/migrations/0041_ventas_papel.sql` → Run. Debe decir
    *Success*. Si dice «ya estaba aplicada», no pasó nada. Cualquier otro error: no se aplicó nada; copie el mensaje.
-2. `release-check.sql`: `migrations_missing` = `[]` (serie hasta la 41), `functions_missing` = `[]`, `anon_can_run` igual
+2. `release-check.sql`: `migrations_missing` = `[42, 43]` (o `[]` si en la misma ventana aplicó también la 0042 y la
+   0043), `functions_missing` = `[]`, `anon_can_run` igual
    que antes, `tables_without_rls` vacío.
 3. `production-snapshot.sql`: `0041` = 14 funciones; `functions_total` + 14; `functions_changed` y `functions_unknown`
    vacíos; tres tablas nuevas (`paper_sales_switch`, `paper_notes`, `paper_note_stock_skips`); `data_fingerprint` de las
@@ -247,8 +252,9 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
 3. Solo por una falla de una función, y después de 1 y 2: `supabase/tools/reversion-0041.sql` en el SQL Editor. Quita
    las 13 funciones y el disparador de la 0041 y deja el interruptor **apagado** (si seguía encendido, con una línea en la
    bitácora): si la 0041 se aplica otra vez, empieza apagada y hay que encenderla de nuevo con la aprobación del contador.
-   **No borra nada** (las notas, sus ventas, sus movimientos y sus ajustes quedan). Después `release-check.sql` dice
-   `migrations_missing` = `[41]`.
+   **No borra nada** (las notas, sus ventas, sus movimientos y sus ajustes quedan). Si la 0042 o la 0043 ya están
+   aplicadas, se niega sin cambiar nada: sus reversiones van antes (pregunte primero). Después `release-check.sql` dice
+   `migrations_missing` = `[41, 42, 43]`.
 4. Una nota mal registrada **no** se corrige con la reversión: se anula en la página mientras esté encendida, o con una
    devolución de hoy si ya se apagó (lo decide el contador).
 

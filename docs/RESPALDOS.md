@@ -3,7 +3,7 @@
 ## Cómo funciona
 
 1. **Todas las noches**, en un repositorio **privado** suyo de GitHub, corren **dos trabajos independientes**
-   (desde el respaldo en dos partes, D-071 y D-0XX: en el corte de noviembre una sola foto rechazada dejaba la noche
+   (desde el respaldo en dos partes, D-071 y D-074: en el corte de noviembre una sola foto rechazada dejaba la noche
    sin copia de la base):
    - **«Respaldo nocturno», a las 2:17 a. m.: la base de datos, sola.** Copia los datos del café (las cuentas de
      acceso no: vea "Qué no se respalda"), **la restaura en una base de prueba desechable** y verifica tabla por tabla
@@ -529,11 +529,11 @@ con su contador. Los respaldos anuales y la base misma cubren ese período.
 
 | Concepto | Costo |
 |---|---|
-| GitHub Actions en el repositorio privado: dos corridas por noche de 1–3 min cada una, unos 150 minutos al mes de los 2 000 gratis. Las copias de 14 días ocupan el espacio de artefactos (500 MB gratis): 14 copias de la base más las de fotos, que traen solo lo nuevo (todas las fotos una vez por semana, unos 34 MB hoy). Lea el uso en Settings → Billing (E-48). La caché de las fotos ocupa unos pocos KB de los 10 GB gratis. Sin tarjeta registrada GitHub no cobra: si se acabaran, detiene las corridas | $0 |
-| Cloudflare R2 (dentro de los 10 GB gratis) | $0 |
+| GitHub Actions en el repositorio privado: dos corridas por noche de 1–3 min cada una, unos 150 minutos al mes de los 2 000 gratis. Las copias de 14 días ocupan el espacio de artefactos (500 MB gratis): 14 copias de la base más las de fotos, que traen solo lo nuevo (todas las fotos una vez por semana, unos 34 MB hoy). Hoy, con el respaldo de antes (todas las fotos cada noche), probablemente ya se pasa de los 500 MB (D-075): lea el uso en Settings → Billing (E-48). La caché de las fotos ocupa unos pocos KB de los 10 GB gratis. Sin tarjeta registrada GitHub no cobra: si se acabaran, detiene las corridas | $0 |
+| Cloudflare R2 (dentro de los 10 GB gratis; pide una tarjeta, y lo que pase de 10 GB se cobra) | $0 |
 | age, rclone, PostgreSQL | $0 (gratuitos) |
-| Supabase Free: no da copias propias (por eso este respaldo); pausa solo proyectos sin uso por 7 días, no el del café | $0 |
-| Supabase Pro (opcional: agrega copias propias de Supabase por 7 días, sin las fotos) | US$25/mes |
+| Supabase Free: no da copias propias (por eso este respaldo); tiene cupos mensuales que, al pasarse, cortan todo (D-071); pausa un proyecto tras una semana sin uso (Supabase no dice qué cuenta como uso) | $0 |
+| Supabase Pro (hoy, como puente desde el 29 de noviembre: agrega copias propias de Supabase por 7 días, sin las fotos; volver al plan gratuito: `docs/VOLVER-AL-PLAN-GRATUITO.md`) | US$25 por renovación, más impuesto si lo hay |
 
 ## Seguridad
 

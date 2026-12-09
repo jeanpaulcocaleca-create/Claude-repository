@@ -37,7 +37,7 @@ No hace falta para seguir la guía (`docs/RECUPERACION-CORTE-2026-11.md`). Son d
 - Ventas › «Este mes» debe leerse a más tardar el 30: el 1 de diciembre ya muestra diciembre (deducido).
 - Comprobación del contador sin el informe nuevo: en el informe de IVA del período, el IVA de las ventas debe igualar el IVA por pagar asentado (pantalla no abierta en los ensayos).
 - El costo de una venta que subió tarde lleva la fecha del día en que llegó (visto).
-- Un modo de ventas en papel con fecha real no existe ni está autorizado. Estimación sin comprobar: 2 a 3 días de trabajo más la publicación del dueño; aun así no serviría para el día del corte si esa caja ya está cerrada (visto en el ensayo de ese modo).
+- Un modo de ventas en papel con fecha real no existe ni está autorizado. Estimación sin comprobar: 2 a 3 días de trabajo más la publicación del dueño; aun así no serviría para el día del corte si esa caja ya está cerrada (visto en el ensayo de ese modo). *Al 9 de diciembre: ya existe. La versión 0 (migración 0041, D-072) se construyó y probó en copia local; falta aplicarla y publicarla (`docs/ACTIVACION-VENTAS-PAPEL.md`). Acepta notas de un día cuya caja ya está cerrada; niega un día con la caja abierta.*
 
 ## Respaldo (sin segunda revisión)
 
@@ -46,7 +46,7 @@ No hace falta para seguir la guía (`docs/RECUPERACION-CORTE-2026-11.md`). Son d
 - En la primera corrida roja, «ERROR en el paso: conectar con la base: … No se copió nada» dice que la base rechazó la conexión; «restauración verificada: …» seguido de «ERROR en el paso: verificar los archivos de menu-photos», que la base se leyó, fallaron las fotos y no quedó archivo (ensayo local).
 - La tarjeta «Respaldos al día» de Inicio sigue verde 26 horas tras un respaldo: debe decir pocas horas (visto con el código de la página publicada).
 - Supabase, según su documentación (https://supabase.com/docs/guides/platform/backups): las copias diarias del plan Pro, 7 días, solo sirven para restaurar, no se descargan y no incluyen las fotos. La recuperación a un punto en el tiempo es un complemento pagado aparte; no hace falta activarla. No cambie los secretos de canopy-respaldos.
-- Cada respaldo descarga todas las fotos, unos 33 MB: en el plan gratuito eso cuenta en la cuota mensual (deducido).
+- Cada respaldo descarga todas las fotos, unos 33 MB: en el plan gratuito eso cuenta en la cuota mensual (deducido). *Al 9 de diciembre: el respaldo en dos partes (D-074, construido, sin instalar) copia la base aparte y baja solo las fotos nuevas o cambiadas (E-55).*
 - production-snapshot.sql y release-check.sql, de supabase/tools, también solo leen; sus celdas no traen montos, nombres ni PIN.
 
 ## Informe recuperacion-interrupcion.sql
@@ -55,6 +55,7 @@ No hace falta para seguir la guía (`docs/RECUPERACION-CORTE-2026-11.md`). Son d
 - Junta las cajas por nombre: dos cajas con el mismo nombre salen juntas.
 - En «falta», un número positivo es un débito y uno negativo un crédito (para el contador).
 - Lee toda la historia: con 30 000 pedidos tardó menos de medio segundo en el ensayo.
+- Mira 14 días hacia atrás. Desde el 9 de diciembre ya no ve el 24 de noviembre: cambie en la primera línea ▶ el `14` por `45` (guía, 6.2).
 
 ## Otros módulos
 
