@@ -8,7 +8,7 @@
 --   (JSON). Hasta hoy el repositorio no le ponía tope: el Gestor del menú subía cada foto tal como se elegía, hasta
 --   8 MB, y así entraron las 13 fotos PNG de 2,0 a 2,7 MB de noviembre que agotaron la cuota (D-071).
 -- Por qué 1 MB: con la versión 2 el Gestor reduce cada foto en el aparato antes de subirla (la grande, a lo sumo 350 KB
---   en JPEG o 700 KB en PNG con transparencia; su miniatura, a lo sumo 60 KB o 200 KB) y Pantallas sube a lo sumo
+--   en JPEG o 700 KB en PNG con transparencia; su miniatura, a lo sumo 60 KB o 120 KB) y Pantallas sube a lo sumo
 --   900 KB. Este tope es la defensa del servidor si una página vieja u otra herramienta intentara subir otra vez un
 --   archivo pesado; deja margen sobre lo que suben las páginas nuevas.
 -- Qué cambia para el personal: nada con las páginas de la versión 2. Una página VIEJA del Gestor (la publicada antes de
