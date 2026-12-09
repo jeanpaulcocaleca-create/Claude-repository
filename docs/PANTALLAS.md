@@ -186,6 +186,12 @@ El menú real puede ser distinto; por eso hace falta la revisión de 2.3.
 
 ### 4.4 Conexión, hora y datos viejos (condición 4)
 - Las dos TV leen cada **30 s**. Un precio cambiado o un agotado del Gestor del menú se ve en la lectura siguiente: en menos de 1 minuto.
+- **Desde la versión 4 (migración 0044, `docs/ACTIVACION-AVISOS.md`):** cada 30 s (45 s el tablero viejo `tv.html`) la
+  TV primero pregunta «¿cambió algo?» (`pantalla_sello`, con la llave pública: de 110 a 150 bytes) y baja el menú o sus datos
+  **solo si cambiaron** (y una vez por hora de todos modos). Una respuesta «no cambió» confirma los precios igual que una
+  lectura (la regla de 2 y 10 minutos no cambia). Si la pregunta falla, lee todo como antes; si la función no existe
+  (antes de la 0044 o después de revertirla), lee como antes y vuelve a preguntar cada hora. Una foto que no cargó se
+  vuelve a pedir como antes (pasado su tiempo de reintento), aunque no se baje nada. Prueba 455.
 - **Edad de los precios:** tiempo desde que **empezó** la última petición correcta, con dos relojes (el del aparato y uno que no se mueve aunque cambien la hora) y cuenta el mayor; después de dormir, de volver a mostrarse o de un salto de reloj, los precios cuentan como no verificados hasta la lectura siguiente, que se hace de inmediato.
 
 | Edad de la última lectura correcta | Pantalla A | Pantalla B |
@@ -211,7 +217,7 @@ El menú real puede ser distinto; por eso hace falta la revisión de 2.3.
 - App de quiosco: solo si la prueba en la TV real la pide (P-09).
 
 ### 4.7 Consumo
-- Cada lectura pesa unos 4 KB (menos de 1 KB comprimida); dos lecturas cada 30 s por TV. Las dos TV, 13 horas al día: unos 150 MB al mes. Dentro del plan de Supabase del café. Ningún servicio nuevo.
+- Cada lectura pesa unos 4 KB (menos de 1 KB comprimida); dos lecturas cada 30 s por TV. Las dos TV, 13 horas al día: unos 150 MB al mes. Dentro del plan de Supabase del café. Ningún servicio nuevo. Desde la versión 4, cuando nada cambia, una pregunta de 110 a 150 bytes cada 30 s en lugar de las dos lecturas (prueba 455).
 
 ## 5. Pruebas
 `tests/run.sh` corre todo; en cada envío lo corre también la integración continua («Tests»). Nunca toca Supabase.

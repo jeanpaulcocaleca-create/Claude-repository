@@ -258,9 +258,9 @@ function applyTheme(){
 async function loadSettings(){
   try{
     var res = await fetch(SUPA_URL + '/rest/v1/board_settings?id=eq.1', {headers: hdrs()});
-    if (!res.ok) return; /* table not created yet: keep defaults */
+    if (!res.ok) return false; /* table not created yet: keep defaults */
     var rows = await res.json();
-    if (!rows.length) return;
+    if (!rows.length) return true;
     var s = rows[0];
     if (s.mode) settings.mode = s.mode;
     if (s.rotation) settings.rotation = s.rotation;
@@ -270,17 +270,19 @@ async function loadSettings(){
     if (s.theme) settings.theme = s.theme;
     document.getElementById('tagline').textContent = settings.tagline;
     applyOrientation(); applyTheme();
-  } catch(e){}
+    return true;
+  } catch(e){ return false; }
 }
 
 /* ---------- combined slides ---------- */
 async function loadGroups(){
   try{
     var res = await fetch(SUPA_URL + '/rest/v1/board_group_slides?active=eq.true&order=sort', {headers: hdrs()});
-    if (!res.ok) return; /* table not created yet: no combined slides */
+    if (!res.ok) return false; /* table not created yet: no combined slides */
     var rows = await res.json();
     if (Array.isArray(rows)) groupSlides = rows;
-  } catch(e){}
+    return Array.isArray(rows);
+  } catch(e){ return false; }
 }
 
 /* ---------- menu data ---------- */
@@ -299,9 +301,11 @@ async function loadMenu(){
     renderBoard(cats);
     buildSlides(cats, raw);
     document.getElementById('err').style.display = 'none';
+    return true;
   } catch(e){
     if (!document.getElementById('board').children.length)
       document.getElementById('err').style.display = 'flex';
+    return false;
   }
 }
 
@@ -323,7 +327,7 @@ function renderBoard(cats){
           var row = document.createElement('div'); row.className = 'it';
           if (it.photo_url){
             var im = document.createElement('img'); im.className='ph'; im.alt='';
-            im.onerror = function(){ var sp = document.createElement('span'); sp.className = 'noph'; if (this.parentNode) this.parentNode.replaceChild(sp, this); };
+            im.onerror = function(){ fotoMal = true; var sp = document.createElement('span'); sp.className = 'noph'; if (this.parentNode) this.parentNode.replaceChild(sp, this); };
             im.src = guardada(it.photo_url);
             row.appendChild(im);
           } else {
@@ -551,11 +555,51 @@ function fsHint(){
   document.addEventListener(ev, function(){ document.getElementById('fsHint').classList.remove('on'); setTimeout(applyOrientation, 300); });
 });
 
-async function refresh(){
-  await loadSettings();
-  await loadGroups();
-  await loadMenu();
+/* ---------- version 4 (migration 0044, docs/PANTALLAS.md): «¿cambió algo?» ---------- */
+/* before downloading the settings, the combined slides and the menu, ask the stamp of exactly those three
+   (rpc/pantalla_sello, a few bytes) and download only when it changed (and at least once an hour). The stamp is held
+   only when the question asked before and after the download agree (nothing changed while it was read). Without the
+   function (404: 0044 not applied; asked again after an hour) or when the question fails: everything is read as before.
+   Only the tests shorten the times (window.PANTALLA_TEST). */
+var TVT = (function(){
+  var o = {cada: 45000, completo: 3600000, selloPausa: 3600000};
+  try { var t = window.PANTALLA_TEST || {}; Object.keys(o).forEach(function(k){ if (Number(t[k]) > 0) o[k] = Number(t[k]); }); } catch(e){}
+  return o;
+})();
+/* a menu photo that failed on the board: before version 4 every read drew the board again and so asked for it again;
+   with nothing changed, the board is drawn again from what it holds (no download) while one has failed */
+var fotoMal = false;
+var sello = null, bajado = -1e12, selloNo = -1e12, selloInfo = {ultimo: 'sin-preguntar', preguntas: 0, iguales: 0, bajadas: 0};
+async function leerSello(){
+  if (performance.now() - selloNo < TVT.selloPausa) return null;
+  selloInfo.preguntas++;
+  try{
+    var res = await fetch(SUPA_URL + '/rest/v1/rpc/pantalla_sello?p_pagina=tablero', {headers: hdrs(), cache: 'no-store'});
+    if (res.status === 404){ selloNo = performance.now(); selloInfo.ultimo = 'sin-funcion'; return null; }
+    if (!res.ok){ selloInfo.ultimo = 'fallo'; return null; }
+    var b = await res.json();
+    if (!b || b.v !== 1 || typeof b.menu !== 'string' || typeof b.datos !== 'string'){ selloInfo.ultimo = 'fallo'; return null; }
+    return b.menu + '|' + b.datos;
+  } catch(e){ selloInfo.ultimo = 'fallo'; return null; }
 }
+async function refresh(){
+  var p0 = performance.now();
+  var s0 = await leerSello();
+  if (s0 !== null && s0 === sello && lastCats && p0 - bajado < TVT.completo){
+    selloInfo.ultimo = 'igual'; selloInfo.iguales++;
+    if (fotoMal){ fotoMal = false; renderBoard(lastCats); }
+    return;
+  }
+  if (s0 !== null) selloInfo.ultimo = 'cambio';
+  var a = await loadSettings();
+  var b = await loadGroups();
+  var c = await loadMenu();
+  var ok = a && b && c;
+  var s1 = s0 !== null && ok ? await leerSello() : null;
+  if (ok){ bajado = p0; selloInfo.bajadas++; }
+  sello = ok && s0 !== null && s1 === s0 ? s0 : null;
+}
+window.TABLERO = { sello: function(){ return JSON.parse(JSON.stringify(selloInfo)); } };
 applyOrientation(); applyTheme();
 tickClock(); setInterval(tickClock, 15000);
 refresh().then(function(){
@@ -563,7 +607,7 @@ refresh().then(function(){
   fsHint();
 });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ if (lastCats) layoutBoard(); });
-setInterval(refresh, 45000);
+setInterval(refresh, TVT.cada);
 keepAwake();
 document.addEventListener('visibilitychange', function(){ if (!document.hidden){ refresh(); keepAwake(); } });
 </script>

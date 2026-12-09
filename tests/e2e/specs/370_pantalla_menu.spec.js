@@ -20,7 +20,8 @@ const LARGO_CM = (pulgadas) => pulgadas * 2.54 * 16 / Math.sqrt(337);   /* long 
 const clave = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const digits = (s) => Number(String(s || '').replace(/\D/g, '')) || 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const READS = ['GET /rest/v1/menu_categories', 'GET /rest/v1/rpc/pantalla_datos'];
+/* the reads, and since version 4 (migration 0044) the question «¿cambió algo?» before them (455_pantallas_sello.spec.js) */
+const READS = ['GET /rest/v1/menu_categories', 'GET /rest/v1/rpc/pantalla_datos', 'GET /rest/v1/rpc/pantalla_sello'];
 /* Costa Rica is UTC-6 all year */
 const crMin = (ms) => (((Math.floor(ms / 60000) - 360) % 1440) + 1440) % 1440;
 const hhmm = (m) => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
@@ -70,8 +71,8 @@ const capitales = (pg) => pg.evaluate(() => {
   const n = [...document.querySelectorAll('#main .page .it .es')].map(cap);
   return { min: Math.min(...n), max: Math.max(...n) };
 });
-/* the server's clock as the screen sees it: every answer of pantalla_datos carries now = reloj() */
-const relojServidor = (reloj) => (pg) => pg.route(/\/rest\/v1\/rpc\/pantalla_datos/, async (route) => {
+/* the server's clock as the screen sees it: every answer of pantalla_datos (and of pantalla_sello, version 4) carries now = reloj() */
+const relojServidor = (reloj) => (pg) => pg.route(/\/rest\/v1\/rpc\/pantalla_(datos|sello)/, async (route) => {
   let r; try { r = await route.fetch(); } catch (e) { return route.abort(); }
   let j = null; try { j = await r.json(); } catch (e) {}
   if (j && typeof j === 'object') j.now = new Date(reloj()).toISOString();
@@ -684,17 +685,19 @@ module.exports.tests = [
       sql(`update menu_items set price_crc = 1650 where name = 'Americano'`);
       await until(async () => digits((await find(pg, 'Americano')).pr) === 1650, 10000, 'a new price read with the clock a day back');
       await until(async () => (await info(pg)).estado === 'al-dia', 5000, 'verified with the clock a day back');
-      let n = reads(pg, 0);
+      /* the screen keeps asking: the menu, or since version 4 the question «¿cambió algo?» before it */
+      const asks = () => reads(pg, 0) + reads(pg, 2);
+      let n = asks();
       await sleep(3000);
-      assert.ok(reads(pg, 0) >= n + 2, `the reads go on (${reads(pg, 0) - n} in 3 s)`);
+      assert.ok(asks() >= n + 2, `the reads go on (${asks() - n} in 3 s)`);
       assert.strictEqual((await info(pg)).estado, 'al-dia');
       /* a wall clock that stopped (no jump to notice): the reads go on by the monotonic clock */
       await pg.evaluate(() => { const t = Date.now(); Date.now = () => t; });
       sql(`update menu_items set price_crc = 1660 where name = 'Americano'`);
       await until(async () => digits((await find(pg, 'Americano')).pr) === 1660, 10000, 'a new price read with the wall clock stopped');
-      n = reads(pg, 0);
+      n = asks();
       await sleep(3000);
-      assert.ok(reads(pg, 0) >= n + 2, `the reads go on with the clock stopped (${reads(pg, 0) - n} in 3 s)`);
+      assert.ok(asks() >= n + 2, `the reads go on with the clock stopped (${asks() - n} in 3 s)`);
       assert.strictEqual((await info(pg)).estado, 'al-dia');
       assert.deepStrictEqual(pg.errors, []);
       await pg.context().close();
@@ -817,8 +820,9 @@ module.exports.tests = [
   {
     name: 'B11: review fixes: a read counts from the moment its request started (a slow answer is never fresher than its request); the time limit covers the answer\'s body, so a stalled body never stops the reads',
     run: async ({ browser }) => {
-      /* answers that take 1.5 s, with 1 s of «fresh»: the prices never show as current, only to be confirmed */
-      const slow = (pg) => pg.route(/\/rest\/v1\/menu_categories/, async (route) => {
+      /* answers that take 1.5 s, with 1 s of «fresh»: the prices never show as current, only to be confirmed (the menu,
+         and since version 4 the question «¿cambió algo?» that confirms it) */
+      const slow = (pg) => pg.route(/\/rest\/v1\/(menu_categories|rpc\/pantalla_sello)/, async (route) => {
         let r; try { r = await route.fetch(); } catch (e) { return route.abort(); }
         await sleep(1500);
         return route.fulfill({ response: r });
@@ -1418,9 +1422,10 @@ module.exports.tests = [
       const latte = diapo({ kind: 'producto', item: 'Latte', sort: 1 });
       const T = { cada: 400, revisar: 100, fresco: 1800, vencido: 3400, promoCada: 600, promoSeg: 30000 };
       /* the RPC answers as the stand-in does until the test cuts it: then 503 (what the stand-in answers when PostgREST
-         is down) while the menu read goes on untouched */
+         is down) while the menu read goes on untouched; since version 4 the question «¿cambió algo?» is an RPC too and
+         is cut with it (the screen then reads as before) */
       const caida = { on: false, n: 0 };   /* n: answers refused */
-      const setup = (pg) => pg.route(/\/rest\/v1\/rpc\/pantalla_datos/, (route) => {
+      const setup = (pg) => pg.route(/\/rest\/v1\/rpc\/pantalla_(datos|sello)/, (route) => {
         if (!caida.on) return route.continue();
         caida.n++; return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'PostgREST unavailable' }) });
       });
