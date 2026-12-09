@@ -156,5 +156,17 @@ bash "$(dirname "$0")/tools/test-release-contains-live.sh" >/dev/null || bad "te
 regla() { awk '/^<!-- regla-volver:/ { f = 1 } f { print } /^<!-- fin regla-volver -->$/ { exit }' "$1"; }
 [ -n "$(regla docs/VOLVER-AL-PLAN-GRATUITO.md)" ] && [ "$(regla docs/VOLVER-AL-PLAN-GRATUITO.md)" = "$(regla docs/ACTIVACION-AVISOS.md)" ] \
   || bad "the return-to-Free block differs between docs/VOLVER-AL-PLAN-GRATUITO.md and docs/ACTIVACION-AVISOS.md (tests/lint.sh 19)"
+# 20) no committed symbolic link under the tested code, and none to an absolute path anywhere: a worktree links
+#     tests/e2e/node_modules and tests/e2e/.bin from the main clone, and a «git add -A» once committed both (integration
+#     review 2026-12-09): on GitHub they point nowhere, run.js cannot make .bin and the rehearsal and browser steps fail
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  while IFS=$'\t' read -r meta path; do
+    obj="$(echo "$meta" | awk '{print $2}')"; tgt="$(git cat-file -p "$obj" 2>/dev/null || true)"
+    case "$path" in tests/*|website/*|supabase/*|ops/*|docs/*|.github/*)
+      bad "$path is a committed symbolic link (to $tgt): untrack it with git rm --cached (tests/lint.sh 20)";;
+      *) case "$tgt" in /*) bad "$path is a committed link to an absolute path ($tgt) (tests/lint.sh 20)";; esac;;
+    esac
+  done < <(git ls-files -s | awk '$1 == "120000"')
+fi
 [ "$fail" -eq 0 ] && echo "  ok    lint"
 exit "$fail"
