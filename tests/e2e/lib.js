@@ -57,6 +57,50 @@ async function page(browser, opts) {
   return pg;
 }
 
+/* a page with NO routing at all, in a browser of its own (version 1, D-071). Playwright answers every CORS preflight itself
+   on a page that has any route, so a refusal the stand-in gives (a 402 and its preflight) never reaches a routed page as
+   it reaches the café's tablets. Here nothing is routed: every outside host resolves to nowhere instead (the real
+   Supabase and the live site can never be reached). bareBrowser() / bareProfile(): close them in the test (finally). */
+const NOWHERE = '--host-resolver-rules=' + ['fonts.googleapis.com', 'fonts.gstatic.com', '*.supabase.co', 'supabase.co', 'hanginggardencafe.com',
+  '*.hanginggardencafe.com', 'cdn.jsdelivr.net', '*.cloudfront.net', 'images.unsplash.com', '*.higgsfield.ai'].map((h) => 'MAP ' + h + ' ~NOTFOUND').join(', ');
+function chromium() { try { return require('playwright').chromium; } catch (e) { return require('/opt/node22/lib/node_modules/playwright').chromium; } }
+const BARE_CTX = { viewport: { width: 1280, height: 860 }, locale: 'es-CR', timezoneId: 'America/Costa_Rica' };
+function bareLaunch() { return Object.assign({ args: [NOWHERE] }, process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}); }
+async function bareBrowser() {
+  const b = await chromium().launch(bareLaunch());
+  return { browser: b, context: (o) => b.newContext(Object.assign({}, BARE_CTX, o || {})), close: () => b.close().catch(() => {}) };
+}
+/* a browser that keeps its profile on disk (a till's browser closed and started again), also without routing */
+function bareProfile() {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'canopy-bare-'));
+  return { dir, open: (o) => chromium().launchPersistentContext(dir, Object.assign(bareLaunch(), BARE_CTX, o || {})),
+           remove: () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} } };
+}
+/* like page(), without any route: opts.login signs in (once per tab: a reload keeps what the page made of it), opts.sess
+   a session object (null: none), opts.lang, opts.station, opts.storage */
+async function barePage(ctx, opts) {
+  opts = opts || {};
+  const pg = await ctx.newPage();
+  pg.errors = []; pg.alerts = [];
+  pg.on('pageerror', (e) => pg.errors.push(e.message));
+  pg.on('dialog', async (d) => { pg.alerts.push(d.message()); if (pg.onDialog) await pg.onDialog(d); else await d.accept(); });
+  const sess = opts.sess !== undefined ? opts.sess : opts.login ? gw.sessionFor(LOGINS[opts.login] || opts.login, opts.aal) : null;
+  await pg.addInitScript(([key, s, station, lang, extra, tag]) => {
+    try {
+      if (s && !sessionStorage.getItem(tag)) { localStorage.setItem(key, JSON.stringify(s)); sessionStorage.setItem(tag, '1'); }
+      if (station && !localStorage.getItem('hg-pos-station')) localStorage.setItem('hg-pos-station', JSON.stringify(station));
+      if (lang) localStorage.setItem('hg_lang', lang);
+      Object.keys(extra || {}).forEach((k) => localStorage.setItem(k, extra[k]));
+    } catch (e) {}
+    window.print = function () {
+      window.__printed = (window.__printed || 0) + 1;
+      const r = document.getElementById('receipt'); window.__printedHTML = r ? r.innerHTML : document.body.innerHTML;
+    };
+  }, [STORAGE_KEY, sess, opts.station === undefined ? { name: 'Caja', main: true } : opts.station, opts.lang === undefined ? 'es' : opts.lang,
+      opts.storage || {}, '__bare' + Math.random().toString(36).slice(2)]);
+  return pg;
+}
+
 async function goto(pg, p) {
   await pg.goto(SITE + p, { waitUntil: 'domcontentloaded' });
 }
@@ -141,4 +185,4 @@ async function cashExact(pg) {
   await pg.click('#cashExact');
 }
 
-module.exports = { page, goto, until, settle, sql, sqlJson, openRegister, pos, cashExact, registerTill, guiaOn, SITE, STAFF, PINS, LOGINS, ROOT };
+module.exports = { page, barePage, bareBrowser, bareProfile, goto, until, settle, sql, sqlJson, openRegister, pos, cashExact, registerTill, guiaOn, SITE, STAFF, PINS, LOGINS, ROOT };

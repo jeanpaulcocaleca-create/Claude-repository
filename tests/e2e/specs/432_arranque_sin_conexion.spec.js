@@ -253,5 +253,62 @@ module.exports.tests = [
       await until(() => sql(`select count(*) from orders`) === '1', 30000, 'uploaded once');
       noErrors(pg);
     }
+  },
+  {
+    name: 'right after a publish, a page of the new build never runs a script of the old one: with the site slow on one script (6 s), the page waits for its own (the old copy is kept under the old build\'s address)',
+    run: async ({ setRelease }) => {
+      setRelease({ served: 'b1', published: 'b1', tag: ['/login.js'] });
+      openRegister();
+      const prof = profile();
+      let ctx = null;
+      try {
+        ctx = await prof.open();
+        const pg = await page(null, { context: ctx, login: 'cafe', lang: 'es' });
+        await goto(pg, '/pos');
+        await pg.waitForSelector('.pbtn', { timeout: 20000 });
+        await settle(pg);
+        await installed(pg, 'b1');
+        assert.strictEqual(await pg.evaluate(() => window.__jsBuild && window.__jsBuild['/login.js']), 'b1', 'the site serves login.js of b1');
+        const keys = await pg.evaluate(() => caches.open('hg-shell-b1').then((c) => c.keys()).then((k) => k.map((r) => { const u = new URL(r.url); return u.pathname + u.search; })));
+        // b2 is published; the site is slow to answer login.js
+        setRelease({ served: 'b2', published: 'b2', tag: ['/login.js'], slow: { '/login.js': 6000 } });
+        await pg.goto(SITE + '/pos?v=b2', { waitUntil: 'domcontentloaded' });
+        await pg.waitForSelector('.pbtn', { timeout: 25000 });
+        await until(() => pg.evaluate(() => !!(window.__jsBuild && window.__jsBuild['/login.js'])), 15000, 'login.js ran');
+        const got = await pg.evaluate(() => ({ page: document.querySelector('meta[name=hg-build]').content, login: window.__jsBuild['/login.js'],
+                                                 src: [...document.scripts].map((x) => x.getAttribute('src')).filter((x) => /login\.js/.test(x || '')).join(' ') }));
+        assert.strictEqual(got.src, 'login.js?v=b2', 'the page asks for its own build');
+        assert.deepStrictEqual([got.page, got.login], ['b2', 'b2'], 'one build: the page and its script');
+        assert.ok(keys.indexOf('/login.js?v=b1') > -1, 'a script is kept under its build\'s address: ' + keys.join(' '));
+        noErrors(pg);
+      } finally { if (ctx) await ctx.close().catch(() => {}); prof.remove(); }
+    }
+  },
+  {
+    name: 'the site answers 5xx for the POS (a GitHub Pages incident) while a copy is kept: the till opens from the kept copy and sells',
+    run: async ({ setRelease }) => {
+      setRelease({ served: 'b1', published: 'b1' });
+      openRegister();
+      const prof = profile();
+      let ctx = null;
+      try {
+        ctx = await prof.open();
+        const pg = await page(null, { context: ctx, login: 'cafe', lang: 'es' });
+        await goto(pg, '/pos');
+        await pg.waitForSelector('.pbtn', { timeout: 20000 });
+        await settle(pg);
+        await installed(pg, 'b1');
+        setRelease({ served: 'b1', published: 'b1', status: { '/pos': 503, '/pos.html': 503 } });
+        assert.strictEqual((await fetch(SITE + '/pos')).status, 503, 'the site answers 503');
+        const t0 = Date.now();
+        await pg.reload({ waitUntil: 'domcontentloaded' });
+        await pg.waitForSelector('#appView:not([hidden]) .pbtn', { timeout: 15000 });
+        assert.ok(Date.now() - t0 < 8000, 'opened from the kept copy in ' + (Date.now() - t0) + ' ms');
+        assert.strictEqual(await pg.evaluate(() => document.querySelector('meta[name=hg-build]').content), 'b1', 'the kept page');
+        await ring(pg, 'Latte', 'card');
+        await until(() => sql(`select count(*) from orders`) === '1', 30000, 'sold and saved');
+        noErrors(pg);
+      } finally { if (ctx) await ctx.close().catch(() => {}); prof.remove(); }
+    }
   }
 ];

@@ -1,8 +1,9 @@
 /* Version 1, «La Caja sigue vendiendo» (D-071): the tills, the kitchen screen and the time clock when Supabase refuses or
    does not answer, as from 24 to 29 November 2026 (402 to every request), and without connection.
    The failures come from the local stand-in itself (gateway.js, setFault: a readable 402 with its CORS headers, 429,
-   503, a request that never answers) or the network (no connection). Playwright answers a CORS preflight itself on a
-   routed page, so the 402 is tested without page routing (the stand-in answers it), and once with routing too.
+   503, a request that never answers) or the network (no connection). Playwright answers a CORS preflight itself on any
+   page that has a route, so the 402 cases run in a browser of their own with no routing at all (lib.barePage: outside
+   hosts resolve to nowhere), where the browser's own preflight reaches the stand-in; the same 402 runs once routed too.
    What must hold: the sign-in stays on the device; the sale screen opens from what the device holds (also after a reload
    or a browser restart with an expired token); every sale goes up exactly once with its own time when the system is
    back; nothing is lost (a second copy in IndexedDB); the messages say what is true, in Spanish; a wrong password is
@@ -10,9 +11,7 @@
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { page, goto, until, settle, sql, openRegister, cashExact, SITE, ROOT } = require('../lib');
+const { page, barePage, bareBrowser, bareProfile, goto, until, settle, sql, openRegister, cashExact, SITE, ROOT } = require('../lib');
 const gw = require('../gateway');
 
 const KEY = 'sb-127-auth-token';
@@ -56,11 +55,13 @@ async function seed(pg, sess) {
     try { if (!sessionStorage.getItem('__seed430')) { localStorage.setItem(k, v); sessionStorage.setItem('__seed430', '1'); } } catch (e) {}
   }, [KEY, JSON.stringify(sess)]);
 }
-/* a till: the café login signed in, the register open, the menu on screen, every first read answered */
+/* a till: the café login signed in, the register open, the menu on screen, every first read answered. opts.bare: a
+   browser context with no routing at all (lib.barePage) */
 async function till(browser, opts) {
   opts = opts || {};
   openRegister();
-  const pg = await page(browser, Object.assign({ login: opts.sess ? undefined : 'cafe', lang: 'es', viewport: { width: 1280, height: 860 } }, opts.page || {}));
+  const pg = opts.bare ? await barePage(opts.bare, Object.assign({ login: opts.sess ? undefined : 'cafe', lang: 'es' }, opts.page || {}))
+                       : await page(browser, Object.assign({ login: opts.sess ? undefined : 'cafe', lang: 'es', viewport: { width: 1280, height: 860 } }, opts.page || {}));
   if (opts.sess) await seed(pg, opts.sess);
   pg.alerts = [];
   pg.onDialog = async (d) => { pg.alerts.push(d.message()); await d.accept(); };
@@ -101,24 +102,16 @@ function assertUploaded(q) {
   }
 }
 const noErrors = (...pgs) => assert.deepStrictEqual([].concat(...pgs.map((p) => p.errors)), [], 'no page errors');
-/* a browser that keeps its profile on disk, so it can be closed and started again like a till's browser */
-function chromium() { try { return require('playwright').chromium; } catch (e) { return require('/opt/node22/lib/node_modules/playwright').chromium; } }
-function profile() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-430-'));
-  return {
-    dir,
-    open: () => chromium().launchPersistentContext(dir, Object.assign(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
-      { viewport: { width: 1280, height: 860 }, locale: 'es-CR', timezoneId: 'America/Costa_Rica' })),
-    remove: () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
-  };
-}
 const refreshes = (faulted) => faulted().filter((x) => /grant_type=refresh_token/.test(x)).length;
 
 module.exports.tests = [
   {
-    name: 'a readable 402 from the stand-in itself (no page routing): the sign-in survives a forced renewal and a reload, the till sells with a true notice, and every sale goes up once with its own time',
-    run: async ({ browser, setFault, faulted }) => {
-      const pg = await till(browser);
+    name: 'a readable 402 from the stand-in itself, in a browser with no page routing (its own CORS preflight reaches the stand-in): the sign-in survives a forced renewal and a reload, the till sells with a true notice, and every sale goes up once with its own time',
+    run: async ({ setFault, faulted }) => {
+      const bb = await bareBrowser();
+      try {
+      const pg = await till(null, { bare: await bb.context() });
+      assert.strictEqual(await pg.evaluate(() => fetch(HG_CONFIG.url + '/rest/v1/', { method: 'OPTIONS' }).then((r) => r.status)), 204, 'the stand-in answers preflights itself');
       const s0 = await stored(pg);
       setFault(FAULT[402]);
       // the stored token expires and the library is made to renew it: Supabase answers 402 (as on 2026-11-29)
@@ -161,6 +154,7 @@ module.exports.tests = [
       await until(async () => { const s = await stored(pg); return s && s.expires_at * 1000 > Date.now() + 600000; }, 30000, 'the sign-in renewed once the system answered');
       assert.ok(await pg.isHidden('#loginView'));
       noErrors(pg);
+      } finally { await bb.close(); }
     }
   },
   {
@@ -224,35 +218,39 @@ module.exports.tests = [
     }
   },
   {
-    name: 'only an explicit revocation ends the sign-in: refresh_token_not_found signs the till out (the sales stay, the box counts them)',
+    name: 'only an explicit revocation ends the sign-in: refresh_token_not_found (as auth-js reads it, or as the legacy invalid_grant) signs the till out; the sale kept stays and the box counts it',
     run: async ({ browser, setFault, faulted }) => {
       const pg = await till(browser);
-      setFault(FAULT[402]);
+      /* the sale stays on the device for certain: its upload is held without an answer until the sign-out is over */
+      const held = [];
+      await pg.route(/\/rpc\/pos_record_sale/, (r) => { held.push(r); });
       await ring(pg, 'Latte', 'card');
-      setFault({ status: 400, body: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token: Refresh Token Not Found' }, only: 'refresh' });
+      await until(() => held.length > 0, 10000, 'the upload started');
+      setFault({ status: 400, body: { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }, only: 'refresh' });
       await pg.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
-      /* the renewal may already have been asked by the page's own next request (the system answers again): either way the
-         sign-in service's «not valid» ended it */
-      const r = await pg.evaluate(() => db.auth.refreshSession().then((x) => (x.error && (x.error.code || x.error.name)) || 'ok'));
-      assert.ok(r === 'refresh_token_not_found' || r === 'AuthSessionMissingError', 'the sign-in service said the sign-in is over: ' + r);
+      /* whichever renewal comes first (this one, or one the page asks for itself) gets «not valid»: the outcome is checked */
+      await pg.evaluate(() => db.auth.refreshSession().then(() => 0, () => 0));
       assert.ok(faulted().some((x) => /grant_type=refresh_token/.test(x)), 'a renewal was refused as not valid');
       await pg.waitForSelector('#loginView:not([hidden])', { timeout: 10000 });
       assert.strictEqual(await stored(pg), null, 'the sign-in is gone');
       await until(async () => (await text(pg, '#unsentText')) === ES.unsent(1), 8000, 'the sign-in box counts the sale kept');
       assert.strictEqual((await queued(pg)).length, 1, 'the sale is still on the device');
+      assert.strictEqual(orders(), 0, 'and not in the system');
+      for (const r of held) await r.abort().catch(() => {});
+      await pg.unroute(/\/rpc\/pos_record_sale/);
       noErrors(pg);
     }
   },
   {
-    name: 'a browser restart with an expired token while the system refuses (402): the sale screen opens from the device at once, sells, and uploads once when the system is back; started again with the outage known, it asks for no renewal at all',
+    name: 'a browser restart with an expired token while the system refuses (402; a browser with no page routing): the sale screen opens from the device at once, sells, and uploads once when the system is back; started again with the outage known, it asks for no renewal at all',
     run: async ({ setFault, faulted }) => {
       openRegister();
-      const prof = profile();
+      const prof = bareProfile();
       let ctx = null;
       try {
         // the till worked yesterday: menu, numbers and mode kept on the device; its token has since expired
         ctx = await prof.open();
-        let pg = await page(null, { context: ctx, login: 'cafe', lang: 'es' });
+        let pg = await barePage(ctx, { login: 'cafe', lang: 'es' });
         await goto(pg, '/pos');
         await pg.waitForSelector('.pbtn', { timeout: 20000 });
         await settle(pg);
@@ -261,7 +259,7 @@ module.exports.tests = [
         // the browser starts again while Supabase answers 402 to everything
         setFault(FAULT[402]);
         ctx = await prof.open();
-        pg = await page(null, { context: ctx, lang: 'es' });
+        pg = await barePage(ctx, { lang: 'es' });
         let t0 = Date.now();
         await goto(pg, '/pos');
         await pg.waitForSelector('#appView:not([hidden]) .pbtn', { timeout: 10000 });
@@ -276,7 +274,7 @@ module.exports.tests = [
         // started again: the outage is known on the device, so no renewal is asked for (the library takes the sign-in as valid)
         const before = refreshes(faulted);
         ctx = await prof.open();
-        pg = await page(null, { context: ctx, lang: 'es' });
+        pg = await barePage(ctx, { lang: 'es' });
         t0 = Date.now();
         await goto(pg, '/pos');
         await pg.waitForSelector('#appView:not([hidden]) .pbtn', { timeout: 10000 });
@@ -496,6 +494,198 @@ module.exports.tests = [
       const npm = fs.readFileSync(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'), 'utf8');
       assert.ok(served === npm, 'the served file is the npm package\'s UMD file, byte for byte');
       noErrors(pg);
+    }
+  },
+  {
+    name: 'another staff page (Home, the owner login) while the system refuses (402, no page routing) or does not answer: its «Cerrar sesión» and the 30-minute idle sign-out (both db.auth.signOut) end the sign-in on the device, and it is not renewed when the system is back',
+    run: async ({ setFault, faulted }) => {
+      const bb = await bareBrowser();
+      try {
+        for (const m of ['402', 'hang']) {
+          const pg = await barePage(await bb.context(), { login: 'owner', lang: 'es' });
+          await goto(pg, '/home.html');
+          await pg.waitForLoadState('networkidle');
+          assert.ok(await stored(pg), m + ': signed in');
+          setFault(FAULT[m]);
+          const t0 = Date.now();
+          const r = await pg.evaluate(() => db.auth.signOut({ scope: 'local' }).then((x) => (x.error && (x.error.status + ' ' + x.error.name)) || 'ok'));
+          assert.ok(faulted().some((x) => /\/auth\/v1\/logout/.test(x)), m + ': the sign-out reached the stand-in: ' + faulted().join(', '));
+          assert.strictEqual(r, 'ok', m + ': the sign-out is completed on the device');
+          assert.ok(Date.now() - t0 < 25000, m + ': in ' + (Date.now() - t0) + ' ms');
+          assert.strictEqual(await stored(pg), null, m + ': signed out on this device');
+          setFault(null);
+          await pg.reload({ waitUntil: 'domcontentloaded' });
+          await pg.waitForLoadState('networkidle');
+          assert.strictEqual(await stored(pg), null, m + ': still signed out once the system answers (never renewed)');
+          assert.ok(await pg.isVisible('#loginView'), m + ': the sign-in box');
+          await pg.context().close();
+        }
+      } finally { await bb.close(); }
+    }
+  },
+  {
+    name: '«Cerrar sesión» with the system answering and the stored token expired (a device that slept): the sign-in is renewed first, so the system ends it with a valid token',
+    run: async ({ browser }) => {
+      const pg = await till(browser);
+      const seen = [];
+      pg.on('request', (r) => { if (/\/auth\/v1\/(logout|token)/.test(r.url())) seen.push({ url: r.url(), auth: (r.headers()['authorization'] || '').replace(/^Bearer\s+/i, '') }); });
+      const ex = expiredSession();
+      await pg.evaluate(([k, at]) => { const s = JSON.parse(localStorage.getItem(k)); s.access_token = at; s.expires_at = Math.floor(Date.now() / 1000) - 60; localStorage.setItem(k, JSON.stringify(s)); }, [KEY, ex.access_token]);
+      await pg.click('#outBtn');
+      await pg.waitForSelector('#loginView:not([hidden])', { timeout: 15000 });
+      const out = seen.filter((x) => /\/auth\/v1\/logout/.test(x.url));
+      assert.strictEqual(out.length, 1, 'one sign-out request');
+      assert.ok(seen.some((x) => /grant_type=refresh_token/.test(x.url)), 'the sign-in was renewed first');
+      assert.ok(gw.decode(out[0].auth).exp > Date.now() / 1000, 'the sign-out carries a valid token');
+      assert.strictEqual(await stored(pg), null, 'signed out');
+      assert.deepStrictEqual(pg.alerts, [], 'no question: the system answers');
+      noErrors(pg);
+    }
+  },
+  {
+    name: '«Cerrar sesión» while the library is renewing into an outage (402) and while every request hangs: signed out within a few seconds, the button saying «Cerrando sesión…» meanwhile',
+    run: async ({ browser, setFault }) => {
+      for (const m of ['402', 'hang']) {
+        const pg = await till(browser);
+        setFault(FAULT[m]);
+        await pg.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+        if (m === '402') { pg.evaluate(() => { db.auth.refreshSession(); }).catch(() => {}); await pg.waitForTimeout(500); }   // the library's own renewal, as its 30-s tick
+        else await ring(pg, 'Latte', 'card');
+        await until(async () => await pg.isVisible('#sysLine'), 45000, m + ': the notice');
+        const t0 = Date.now();
+        await pg.click('#outBtn');
+        let said = false;
+        while (Date.now() - t0 < 15000 && !(await pg.isVisible('#loginView').catch(() => false))) {
+          if ((await pg.textContent('#outBtn').catch(() => '')) === 'Cerrando sesión…') said = true;
+          await pg.waitForTimeout(100);
+        }
+        await pg.waitForSelector('#loginView:not([hidden])', { timeout: 10000 });
+        const ms = Date.now() - t0;
+        assert.ok(ms < 8000, m + ': signed out in ' + ms + ' ms');
+        assert.ok(said, m + ': the button said «Cerrando sesión…»');
+        assert.ok(pg.alerts.some((x) => /El sistema no responde: si cierra la sesión/.test(x)), m + ': it asked first');
+        assert.strictEqual(await stored(pg), null, m + ': signed out');
+        setFault(null);
+        await pg.context().close();
+      }
+    }
+  },
+  {
+    name: 'a refusal the browser cannot read (the preflight refused too; no page routing): the bar, the chip and the list of unsent sales all say the system is not answering, never «no internet»; the sale goes up once afterwards',
+    run: async ({ setFault }) => {
+      const bb = await bareBrowser();
+      try {
+        const pg = await till(null, { bare: await bb.context() });
+        setFault(Object.assign({ preflight: 402 }, FAULT[402]));
+        await ring(pg, 'Latte', 'card');
+        await pg.evaluate(() => syncQueue());
+        await until(async () => (await text(pg, '#sysMsg')) === ES.banner && await pg.isVisible('#sysLine'), 30000, 'the bar: ' + await text(pg, '#sysMsg'));
+        await until(async () => (await text(pg, '#netChip')) === ES.chip(1), 10000, 'the chip: ' + await text(pg, '#netChip'));
+        await pg.click('#netChip');
+        await until(async () => /El sistema no responde en este momento/.test(await text(pg, '#queueList')), 10000, 'the list: ' + await text(pg, '#queueList'));
+        assert.ok(!/no tiene internet/.test(await text(pg, '#queueList')), 'never «no internet» while the bar says the system');
+        await pg.click('#queueClose');
+        const q = await queued(pg);
+        setFault(null);
+        await pg.evaluate(() => syncQueue());
+        await until(() => orders() === 1, 45000, 'uploaded');
+        assertUploaded(q);
+        noErrors(pg);
+      } finally { await bb.close(); }
+    }
+  },
+  {
+    name: 'the sign-in box also counts, prints and downloads the sales kept only in the IndexedDB copy (this browser lost the list in localStorage); signed in, each goes up once',
+    run: async ({ browser, setFault }) => {
+      const pg = await till(browser);
+      setFault(FAULT[402]);
+      await ring(pg, 'Latte', 'card');
+      await until(() => pg.evaluate(() => qdbGet().then((c) => !!c && Array.isArray(c.queue) && c.queue.length === 1)), 8000, 'the copy in IndexedDB');
+      const q = await queued(pg);
+      // the page closed; the browser lost the list and the sign-in (worked on from a plain file of the same site)
+      await goto(pg, '/robots.txt');
+      await pg.evaluate((k) => { localStorage.removeItem('hg-pos-queue'); localStorage.removeItem(k); }, KEY);
+      await goto(pg, '/pos');
+      await pg.waitForSelector('#loginView:not([hidden])', { timeout: 15000 });
+      await until(async () => (await text(pg, '#unsentText')) === ES.unsent(1), 8000, 'the box counts the copy: ' + await text(pg, '#unsentText'));
+      await pg.click('#unsentPrint');
+      await until(() => pg.evaluate(() => window.__printed > 0), 5000, 'printed');
+      assert.ok(/Latte/.test(await pg.evaluate(() => window.__printedHTML)), 'the printed list names the sale');
+      const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 10000 }), pg.click('#unsentCsv')]);
+      assert.ok(fs.readFileSync(await dl.path(), 'utf8').indexOf(q[0].id) > -1, 'the file has it');
+      setFault(null);
+      await pg.fill('#em', 'cafe@test.local'); await pg.fill('#pw', 'test');
+      await pg.click('#loginBtn');
+      await pg.waitForSelector('#appView:not([hidden])', { timeout: 15000 });
+      await until(() => orders() === 1, 45000, 'uploaded after signing in');
+      assertUploaded(q);
+      await pg.evaluate(() => syncQueue());
+      assert.strictEqual(orders(), 1, 'once');
+      noErrors(pg);
+    }
+  },
+  {
+    name: 'only the sign-in service refuses (402, then 503, on /auth/v1) while the database answers and the token has expired: the POS shows the bar and never tells staff to sign out, the time clock shows the paper sheet within seconds of a reload, the kitchen its notice; when the sign-in service answers, the sign-in is renewed and each sale goes up once',
+    run: async ({ browser, setFault, faulted }) => {
+      for (const f of [FAULT[402], FAULT[503]]) {
+        sql(`delete from order_items; delete from orders;`);
+        const pg = await till(browser);
+        const k = await page(null, { context: pg.context(), lang: 'es' });
+        await goto(k, '/kitchen');
+        await k.waitForSelector('#appView:not([hidden])', { timeout: 15000 });
+        const tc = await page(null, { context: pg.context(), lang: 'es' });
+        await goto(tc, '/time');
+        await until(async () => (await tc.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
+        await settle(k); await settle(tc);
+        setFault(Object.assign({ only: 'auth' }, f));
+        // the token really expires (as an hour later): same sign-in, its access token out of date
+        const cur = await stored(pg), ex = expiredSession();
+        ex.refresh_token = cur.refresh_token; ex.user = cur.user;
+        await pg.evaluate(([key, v]) => localStorage.setItem(key, v), [KEY, JSON.stringify(ex)]);
+        await ring(pg, 'Latte', 'card');
+        await until(async () => (await text(pg, '#sysMsg')) === ES.banner && await pg.isVisible('#sysLine'), 45000, f.status + ': the POS bar');
+        await until(async () => (await text(pg, '#netChip')) === ES.chip(1), 45000, f.status + ': the chip: ' + await text(pg, '#netChip'));
+        await until(async () => await k.isVisible('#kNote'), 45000, f.status + ': the kitchen notice');
+        await until(async () => (await queued(pg)).some((o) => o.err), 45000, f.status + ': the upload was tried');
+        await pg.click('#netChip');
+        await until(async () => /no cierre la sesión|El sistema no responde/.test(await text(pg, '#queueList')), 5000, f.status + ': it says to wait: ' + await text(pg, '#queueList'));
+        const list = await text(pg, '#queueList');
+        assert.ok(!/Cerrar sesión y vuelva a ingresar|Sign out and sign in again/.test(list), f.status + ': never «sign out and in again» while the sign-in cannot be renewed: ' + list);
+        await pg.click('#queueClose');
+        await tc.reload({ waitUntil: 'domcontentloaded' });
+        await until(async () => await tc.isVisible('#downCard'), 10000, f.status + ': the clock\'s paper sheet within seconds of a reload');
+        assert.strictEqual(await tc.locator('#staffGrid .scard.paper').count(), 4, f.status + ': the names');
+        assert.ok(await stored(pg), f.status + ': the sign-in is kept');
+        assert.strictEqual(orders(), 0, f.status + ': nothing went up with an expired sign-in');
+        const q = await queued(pg);
+        // the sign-in service answers again: the light question finds it, the sign-in is renewed, the sale goes up once
+        setFault(null);
+        await until(() => orders() === 1, 90000, f.status + ': uploaded (' + orders() + ')');
+        assertUploaded(q);
+        await until(async () => { const s = await stored(pg); return s && s.expires_at * 1000 > Date.now() + 600000; }, 30000, f.status + ': renewed');
+        await until(async () => await pg.isHidden('#sysBar') && await k.isHidden('#kNote') && await tc.isHidden('#downCard'), 45000, f.status + ': every page back');
+        assert.ok(faulted().some((x) => /\/auth\/v1\/health/.test(x)), f.status + ': the light question was asked while it refused');
+        await pg.evaluate(() => syncQueue());
+        assert.strictEqual(orders(), 1, f.status + ': once');
+        noErrors(pg, k, tc);
+        await pg.context().close();
+      }
+    }
+  },
+  {
+    name: '«Un día sin el sistema» opens in Spanish on a staff device whose browser is in English with no language chosen, and warns to check the date and time of a till started without internet',
+    run: async () => {
+      const bb = await bareBrowser();
+      try {
+        const cp = await barePage(await bb.context({ locale: 'en-US' }), { lang: '' });
+        await goto(cp, '/contingencia.html');
+        await until(async () => (await text(cp, 'h1')) === 'Un día sin el sistema', 8000, 'Spanish first: ' + await text(cp, 'h1'));
+        const body = await text(cp, 'body');
+        assert.ok(/fecha cada venta con su propio reloj: antes de cobrar, revise que su fecha y su hora estén bien/.test(body), 'the clock warning');
+        assert.ok(/anótela en la hoja con un «\?»/.test(body), 'the punch whose outcome is unknown');
+        assert.strictEqual(await cp.evaluate(() => localStorage.getItem('hg_lang')), null, 'no language was chosen');
+        noErrors(cp);
+      } finally { await bb.close(); }
     }
   }
 ];

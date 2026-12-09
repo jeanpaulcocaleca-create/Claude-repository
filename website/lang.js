@@ -139,6 +139,20 @@
       'Abra la Caja en cada aparato que cobró, con el navegador de siempre, hasta que diga «en línea». Si un aparato dice que hay ventas de este aparato que todavía no están en el sistema, no lo limpie: ingrese y espere.',
     'The owner follows the recovery guide with the accountant before the register of those days is closed.':
       'El dueño sigue la guía de recuperación con el contador antes de cerrar la caja de esos días.',
+    'A till started without internet dates each sale with its own clock: before charging, check that its date and time are right. If they are not, sell on paper and tell the manager.':
+      'Una caja que arrancó sin internet fecha cada venta con su propio reloj: antes de cobrar, revise que su fecha y su hora estén bien. Si no lo están, venda en papel y avise al encargado.',
+    'If the clock says it is not known whether a punch was saved, write it on the sheet with a «?»: the manager checks Hours before entering it.':
+      'Si el reloj dice que no se sabe si una marca se guardó, anótela en la hoja con un «?»: el encargado revisa Horas antes de pasarla.',
+    /* version 1, fix round: sign-out, a sign-in the system cannot renew, an answer that never came */
+    'Signing out…': 'Cerrando sesión…',
+    'The system cannot renew the sign-in right now. It saves by itself when it answers: do not sign out, and do not ring the sale again.':
+      'El sistema no puede renovar el ingreso ahora. Se guarda solo cuando responda: no cierre la sesión ni marque la venta otra vez.',
+    'It is not known whether this was saved: the system did not answer. Tell the counter the order is ready; this screen shows it when the system answers.':
+      'No se sabe si se guardó: el sistema no contestó. Avise en la caja que el pedido está listo; esta pantalla lo muestra cuando el sistema responda.',
+    'It is not known whether this was saved: the system did not answer. Check it here when the system answers, before trying again.':
+      'No se sabe si se guardó: el sistema no contestó. Revíselo aquí cuando el sistema responda, antes de intentarlo otra vez.',
+    'It is not known whether this punch was saved: the system did not answer. Write your time on the paper sheet with a «?» (a manager checks Hours before entering it); when the system answers, look at your name here (green = on the clock) before punching again.':
+      'No se sabe si la marca se guardó: el sistema no contestó. Anote su hora en la hoja de papel con un «?» (un encargado revisa Horas antes de pasarla); cuando el sistema responda, mire su nombre aquí (verde = en turno) antes de marcar otra vez.',
 
     /* Canopy OS · Phase 0: updates, refunds, inventory history */
     'A new version is ready. It updates by itself when you finish what you are doing.': 'Hay una versión nueva. Se actualiza sola cuando termine lo que está haciendo.',

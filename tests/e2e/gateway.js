@@ -8,7 +8,10 @@
    config.js maps 127.0.0.1 to the "local" environment, so the pages talk to this and never to Supabase.
    A test can make it refuse like Supabase did from 24 to 29 November 2026 (version 1, D-071): opts.fault() returns
    {status, body, type, only} (a readable refusal, e.g. 402 with its CORS headers: the preflight still answers) or
-   {hang: true, only} (the request never gets an answer); only = 'auth' | 'rest' | 'refresh' | undefined (everything). */
+   {hang: true, only} (the request never gets an answer); only = 'auth' | 'rest' | 'refresh' | undefined (everything).
+   Also: {preflight: <status>} refuses the CORS preflight too (no CORS headers: an unreadable refusal, seen by a page that
+   is not routed); {lost: true, match: /regex/, method} lets a database request reach PostgREST (it is committed) and
+   never delivers the answer (a reply lost on the way), other requests answering normally. */
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -73,16 +76,25 @@ function faultFor(f, u) {
 function supabaseHandler(opts) {
   return async (req, res) => {
     const u = new URL(req.url, 'http://x');
+    const pf = req.method === 'OPTIONS' && faultFor(opts.fault && opts.fault(), u);
+    if (pf && pf.preflight) { res.writeHead(pf.preflight, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(pf.body || {})); }
     if (req.method === 'OPTIONS') return send(res, 204);
     if (opts.offline && opts.offline()) { req.socket.destroy(); return; }       // simulate "no internet"
-    const f = faultFor(opts.fault && opts.fault(), u);
+    let f = faultFor(opts.fault && opts.fault(), u);
+    if (f && f.lost && !(u.pathname.startsWith('/rest/v1/') && (!f.match || f.match.test(u.pathname)) && (!f.method || f.method === req.method))) f = null;
     if (f && opts.faultSeen) opts.faultSeen(req.method + ' ' + u.pathname + u.search);
     if (f && f.hang) { HUNG.add(res); res.on('close', () => HUNG.delete(res)); return; }   // never answers
-    if (f) {
+    if (f && !f.lost) {
       res.writeHead(f.status, Object.assign({ 'Content-Type': f.type || 'application/json' }, CORS));
       return res.end(typeof f.body === 'string' ? f.body : JSON.stringify(f.body || {}));
     }
     const body = await readBody(req);
+    if (f && f.lost) {   // the database does it; the answer never comes back
+      const target = 'http://127.0.0.1:' + opts.postgrestPort + u.pathname.slice('/rest/v1'.length) + u.search;
+      const headers = Object.assign({}, req.headers); delete headers.host; delete headers['content-length'];
+      try { const r = await fetch(target, { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : body }); await r.arrayBuffer(); } catch (e) {}
+      HUNG.add(res); res.on('close', () => HUNG.delete(res)); return;
+    }
     if (u.pathname.startsWith('/rest/v1/')) {
       const target = 'http://127.0.0.1:' + opts.postgrestPort + u.pathname.slice('/rest/v1'.length) + u.search;
       const headers = Object.assign({}, req.headers); delete headers.host; delete headers['content-length'];
@@ -167,6 +179,8 @@ function staticHandler(root, opts) {
     // a simulated release: pages are served as build `served`, the site says `published` is out
     // (a page asked for with ?v=<published> is the new one), like pages.yml stamps a real release
     const rel = opts && opts.release && opts.release();
+    // a site slow to answer one file (rel.slow: {'/login.js': 6000})
+    if (rel && rel.slow && rel.slow[p] && !req.hgSlowed) { req.hgSlowed = true; const h = staticHandler(root, opts); return setTimeout(() => h(req, res), rel.slow[p]); }
     // a site that never answers (rel.hang: the Wi-Fi connected, no internet behind it); setFault(null) lets the requests go
     if (rel && rel.hang) { if (opts.faultSeen) opts.faultSeen('SITE ' + p); HUNG.add(res); res.on('close', () => HUNG.delete(res)); return; }
     if (rel && p === '/version.json') return send(res, 200, JSON.stringify({ build: rel.published }), { 'Content-Type': 'application/json' });
@@ -179,8 +193,13 @@ function staticHandler(root, opts) {
     if (!fs.existsSync(f) && fs.existsSync(f + '.html')) f += '.html';
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-    if (rel && f.endsWith('.html')) {
-      return res.end(fs.readFileSync(f, 'utf8').replace(/__BUILD__/g, u.searchParams.get('v') === rel.published ? rel.published : rel.served));
+    // rel.tag: these scripts say which build the site served them as (window.__jsBuild[path]), to catch a mix of builds
+    if (rel && rel.tag && rel.tag.indexOf(p) > -1 && f.endsWith('.js')) {
+      return res.end(fs.readFileSync(f, 'utf8') + '\n;(window.__jsBuild = window.__jsBuild || {})[' + JSON.stringify(p) + '] = ' + JSON.stringify(rel.served) + ';\n');
+    }
+    if (rel && f.endsWith('.html')) {   // the build, and ?v=<build> on the site's own scripts, as pages.yml stamps them
+      const b = u.searchParams.get('v') === rel.published ? rel.published : rel.served;
+      return res.end(fs.readFileSync(f, 'utf8').replace(/__BUILD__/g, b).replace(/(<script src="[a-z0-9_-]+\.js)"/g, '$1?v=' + b + '"'));
     }
     fs.createReadStream(f).pipe(res);
   };

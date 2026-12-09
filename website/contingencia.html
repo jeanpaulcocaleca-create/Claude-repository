@@ -58,6 +58,7 @@ header.top h1{font-size:1.4rem;margin-right:auto}
       <li>Never clear the browser's data, never use a private window and never change the date or time of a tablet: the sales are kept there.</li>
       <li>Tell the owner or the manager: when it started and what the screen says (a photo, without passwords or PINs).</li>
       <li>Do not tap Sign out while the system does not answer: the device could not sign in again.</li>
+      <li>A till started without internet dates each sale with its own clock: before charging, check that its date and time are right. If they are not, sell on paper and tell the manager.</li>
     </ul>
   </section>
 
@@ -94,6 +95,7 @@ header.top h1{font-size:1.4rem;margin-right:auto}
     <h2>Time clock</h2>
     <ul>
       <li>Without the system no punch is saved. Each person writes on the paper sheet: name, date, time in and time out.</li>
+      <li>If the clock says it is not known whether a punch was saved, write it on the sheet with a «?»: the manager checks Hours before entering it.</li>
       <li>A manager enters them later in Hours and team, with the reason «system outage».</li>
     </ul>
   </section>
@@ -108,6 +110,8 @@ header.top h1{font-size:1.4rem;margin-right:auto}
 
   <p class="foot">Canopy OS · Hanging Garden Café · <a href="pos.html">Back to the POS</a></p>
 </div>
+<!-- a staff page for lang.js: Spanish first, whatever the browser's language (it loads no config.js: no database) -->
+<script>window.HG_CONFIG = window.HG_CONFIG || {staffPage: true};</script>
 <script src="lang.js"></script>
 </body>
 </html>

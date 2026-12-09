@@ -476,7 +476,8 @@ function toast(msg, big){
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){t.classList.remove('show')}, big ? 4000 : 2600);
 }
 function isMissingTables(err){
-  return err && /relation .* does not exist|schema cache|could not find the function/i.test(err.message || '');
+  /* never PostgREST's own «cannot reach the database» (PGRST000-003, a 503 that names its schema cache): that is an outage */
+  return err && !/^PGRST00/.test(err.code || '') && /relation .* does not exist|schema cache|could not find the function/i.test(err.message || '');
 }
 function showSetup(){
   document.getElementById('appView').hidden = true;
@@ -517,8 +518,11 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
 });
 document.getElementById('outBtn').addEventListener('click', async function(){
   if (clockDown && !confirm('The system is not answering: once signed out, this device cannot sign in again until it answers. Sign out anyway?')) return;
-  if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
-  else await db.auth.signOut({scope: 'local'});
+  var b = this; b.disabled = true; b.textContent = 'Signing out…';
+  try {
+    if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
+    else await db.auth.signOut({scope: 'local'});
+  } finally { b.disabled = false; b.textContent = 'Sign out'; }
   refreshAuth();
 });
 db.auth.onAuthStateChange(function(){ refreshAuth(); });
@@ -575,8 +579,13 @@ function approvalNeeded(r){
 function toggleApprove(box, show){ box.hidden = !show; }
 function csvSafe(s){ return /^[=+\-@\t\r]/.test(s) && !/^-?\d+([.,]\d+)?$/.test(s) ? "'" + s : s; }   /* a cell never starts a spreadsheet formula */
 /* no answer from the system: no connection, a timeout, a refusal of the whole service (402, 429, 5xx) */
-function noAnswer(r){ return !!(r && r.error) && (!r.status || r.status === 402 || r.status === 408 || r.status === 429 || r.status >= 500); }
-function errMsg(r){
+function noAnswer(r){ return !!(r && r.error) && (!r.status || r.status === 402 || r.status === 408 || r.status === 429 || r.status >= 500 || /^PGRST00/.test(r.error.code || '')); }
+/* sent while this device had a connection and never answered (a timeout, a reply lost on the way): it may be saved.
+   Only a readable refusal (402, 429, 5xx) or no connection at the time says surely «not saved» */
+function unknownOutcome(r, wasOnline){ return !!(r && r.error) && !r.status && wasOnline; }
+var UNKNOWN_MSG = 'It is not known whether this was saved: the system did not answer. Check it here when the system answers, before trying again.';
+function errMsg(r, wasOnline){
+  if (unknownOutcome(r, wasOnline === undefined ? navigator.onLine !== false : wasOnline)) return UNKNOWN_MSG;
   if (noAnswer(r)) return 'The system is not answering, so this was not saved. Try again when it answers.';
   if (r.error){
     if (/period_locked/.test(r.error.message || '')) return 'That pay period is approved: its hours can no longer change. Ask the owner to reopen it.';
@@ -611,8 +620,8 @@ async function loadStaff(){
   var r = await db.from('staff').select('id,name,active,role,can_see_sales').order('name');
   if (r.error && /can_see_sales/.test(r.error.message || '')) r = await db.from('staff').select('id,name,active,role').order('name');
   if (r.error){
-    if (isMissingTables(r.error)) showSetup();
-    else if (noAnswer(r) || r.status === 401) clockOnPaper();
+    if (noAnswer(r) || r.status === 401) clockOnPaper();            /* an outage first: never the setup screen for it */
+    else if (isMissingTables(r.error)) showSetup();
     else toast('Could not load the team. Check the connection.');
     return false;
   }
@@ -762,13 +771,17 @@ document.getElementById('pinForm').addEventListener('submit', async function(e){
   var val = document.getElementById('pinInput').value.trim();
   var btn = document.getElementById('pinGo');
   btn.disabled = true;
+  var wasOnline = navigator.onLine !== false;
   /* the PIN is checked inside the database; the page never sees anyone's PIN */
   var r = await db.rpc('clock_punch', {p_staff_id: pinTarget.id, p_pin: val});
   btn.disabled = false;
   if (noAnswer(r)){
-    /* not kept on this device: the paper sheet (version 1) */
+    /* not kept on this device: the paper sheet (version 1). A punch sent and never answered may be in the system
+       (clock_punch toggles in and out: punching again would undo it), so the paper line gets a «?» for the manager */
     document.getElementById('pinInput').value = '';
-    document.getElementById('pinErr').textContent = 'Not saved: the system is not answering. Write your time on the paper sheet; a manager enters it later.';
+    document.getElementById('pinErr').textContent = unknownOutcome(r, wasOnline)
+      ? 'It is not known whether this punch was saved: the system did not answer. Write your time on the paper sheet with a «?» (a manager checks Hours before entering it); when the system answers, look at your name here (green = on the clock) before punching again.'
+      : 'Not saved: the system is not answering. Write your time on the paper sheet; a manager enters it later.';
     clockOnPaper();
     return;
   }

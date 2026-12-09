@@ -158,10 +158,11 @@
     clockNote();
   }
   var storage = {
-    /* while the system refuses or does not answer (or the person is signing out), the stored sign-in is handed to the
-       library as still valid for a while: it asks for no renewal it cannot get. The stored copy keeps its real expiry,
-       and «the same token saved again» below never writes this one back. */
-    getItem: function (k) { recheck(); var v = rawGet(k); return v && /-auth-token$/.test(k) && (outgoing || holding()) ? heldCopy(v) : v; },
+    /* while the system refuses or does not answer (also while the person signs out then), the stored sign-in is handed to
+       the library as still valid for a while: it asks for no renewal it cannot get. With the system answering, a sign-out
+       lets the library renew an expired token first, so the system ends the sign-in with a valid one. The stored copy
+       keeps its real expiry, and «the same token saved again» below never writes this one back. */
+    getItem: function (k) { recheck(); var v = rawGet(k); return v && /-auth-token$/.test(k) && ((outgoing && !health().ok) || holding()) ? heldCopy(v) : v; },
     removeItem: rawDel,
     setItem: function (k, v) {
       try {
@@ -228,6 +229,9 @@
   }
 
   var expiredOnce = {};
+  function apikey(input, init) {
+    try { return new Headers((init && init.headers) || (input && input.headers) || {}).get('apikey') || ''; } catch (e) { return ''; }
+  }
   function bearer(input, init) {
     try {
       var h = new Headers((init && init.headers) || (input && input.headers) || {});
@@ -257,11 +261,16 @@
      - while the system refuses or does not answer, the device remembers it (hg-svc: which kind and since when, never a
        secret) and the library gets the stored sign-in as still valid (storage.getItem), so it does not ask for a renewal
        at every request; the first answer of the system ends that, and an expired sign-in is then renewed;
+     - when only the sign-in service refuses (the database answers 401 «JWT expired» to the held token), the system is
+       still «not answering» for the pages; a light question to the sign-in service (/auth/v1/health, at once and then
+       every 30 s) says when it answers again, and only then is the library let to renew;
      - every request to the database waits at most 30 s, to the sign-in service 15 s;
-     - «Cerrar sesión» through HG_LOGIN.signOut always ends the sign-in on this device, even when the system cannot be
-       told (then it is only forgotten here).
+     - a sign-out the system refuses (402, 429, 5xx) or does not answer within 15 s is completed on this device, on every
+       page (their «Cerrar sesión» and the owner's 30-minute idle sign-out); with no connection at all the library keeps
+       the sign-in, as before (D-053), except through HG_LOGIN.signOut («Cerrar sesión» of the POS, kitchen and time
+       clock), which always ends it here (then it is only forgotten here, quickly when the system is known down).
      The pages say it with HG_LOGIN.health() and the 'hg-health' event, and open from HG_LOGIN.held(). */
-  var SVC = 'hg-svc', HOLD_MS = 18 * 3600000, REST_MS = 30000, AUTH_MS = 15000;
+  var SVC = 'hg-svc', HOLD_MS = 18 * 3600000, REST_MS = 30000, AUTH_MS = 15000, PROBE_MS = 30000;
   var REVOKED = /^(refresh_token_not_found|refresh_token_already_used|session_not_found|session_expired|user_not_found|user_banned)$/;
   var outgoing = 0, here = null, svcMem = null;   /* here: what this page saw itself (null until the first answer) */
   function svcGet() {
@@ -303,14 +312,18 @@
   /* a refusal (402, 429, 5xx) or 30 s of silence says it at once; one reply merely lost on the way (a weak connection)
      changes nothing, the second in a row does */
   var strikes = 0;
-  function down(kind, code) {
+  /* renew: this failure was a renewal of the sign-in (kept as v.renew until one succeeds) */
+  function down(kind, code, renew) {
     strikes++;
-    if (strikes < 2 && kind === 'network' && !(here && !here.ok)) return;
+    if (strikes < 2 && kind === 'network' && !renew && !(here && !here.ok)) return;
     var was = here, v = svcGet(), now = Date.now();
     here = { kind: kind, code: code || null, since: was && !was.ok ? was.since : now };
-    svcPut({ kind: kind, code: code || null, since: v ? v.since : now, at: now });
+    svcPut({ kind: kind, code: code || null, since: v ? v.since : now, at: now,
+             renew: renew ? now : (v && v.renew) || 0, probe: (v && v.probe) || 0 });
     if (!was || was.ok || was.kind !== kind) emit();
   }
+  /* a renewal of the sign-in was refused and none has worked since (also after a reload) */
+  function renewRefused() { var v = svcGet(); return !!(v && v.renew); }
   function up() {
     var was = here;
     strikes = 0;
@@ -359,17 +372,27 @@
       var url = typeof input === 'string' ? input : (input && input.url) || '';
       var rest = /\/rest\/v1\//.test(url), auth = /\/auth\/v1\//.test(url);
       if (!rest && !auth) return inner(input, init);                       /* Storage and others: as before */
-      var used = bearer(input, init), own = init && init.signal;
+      var used = bearer(input, init), own = init && init.signal, key = apikey(input, init);
       var renew = /\/auth\/v1\/token\?grant_type=refresh_token/.test(url), out = /\/auth\/v1\/logout(\?|$)/.test(url);
+      var anon = !!used && used === key;                                   /* no sign-in on this request: it proves nothing about it */
       /* the library tries a failed renewal again for 25 s: within 15 s of a refusal it goes nowhere, the sign-in is kept */
       if (renew && here && !here.ok && Date.now() - ((svcGet() || {}).at || 0) < 15000) {
         return Promise.reject(new TypeError('The system is not answering: the sign-in is kept and renewed later'));
       }
       var p = timed(inner, input, init, auth ? AUTH_MS : REST_MS).then(function (res) {
-        if (!(renew && !res.ok)) { var k = kindOf(res.status); if (k) down(k, res.status); else up(); }
+        if (!(renew && !res.ok)) {
+          var k = kindOf(res.status);
+          if (k) down(k, res.status);
+          else if (renewRefused() && rest && res.status === 401) {
+            /* the database answers, but the sign-in it gets could not be renewed: still «not answering» for the pages
+               (never «sign out»); the sign-in service is asked whether it answers again */
+            var v = svcGet(); down(v.kind || 'refused', v.code || 401); probe(url, key);
+          }
+          else if (!(anon && renewRefused())) up();
+        }
         return res;
       }, function (e) {
-        if (!(own && own.aborted)) down(navigator.onLine === false ? 'offline' : e && e.hgTimeout ? 'timeout' : 'network');
+        if (!(own && own.aborted)) down(navigator.onLine === false ? 'offline' : e && e.hgTimeout ? 'timeout' : 'network', null, renew);
         throw e;
       });
       /* the database says the token expired (the clock was changed since it was stored): renew it on the next request */
@@ -388,18 +411,31 @@
           if (res.ok) return res;
           return revoked(res).then(function (why) {
             if (why) { up(); noteEnded(why + ' · ' + res.status); return res; }
-            down(kindOf(res.status) || 'refused', res.status);
+            down(kindOf(res.status) || 'refused', res.status, true);
             throw new TypeError('The sign-in could not be renewed now (' + res.status + '): this device keeps it');
           });
         });
       }
-      /* «Cerrar sesión» (HG_LOGIN.signOut): when the system cannot be told, the sign-in still ends on this device */
-      if (out && outgoing) {
+      /* a sign-out the system refuses or does not answer (any page: «Cerrar sesión», the idle sign-out) still ends the
+         sign-in on this device; with no connection at all only HG_LOGIN.signOut ends it (D-053: the others keep it) */
+      if (out) {
         p = p.then(function (res) { return kindOf(res.status) ? new Response(null, { status: 204 }) : res; },
-                   function () { return new Response(null, { status: 204 }); });
+                   function (e) { if (outgoing || (e && e.hgTimeout)) return new Response(null, { status: 204 }); throw e; });
       }
       return p;
     };
+    /* is the sign-in service answering again? A light question (never a renewal: the library's own retries of a refused
+       renewal hold every request for about 25 s). Any answer of its own (not 402, 429 or 5xx) lets the library renew. */
+    var probing = false;
+    function probe(url, key) {
+      var v = svcGet();
+      if (probing || !v || !key || Date.now() - (v.probe || 0) < PROBE_MS) return;
+      probing = true; v.probe = Date.now(); svcPut(v);
+      var base = url.slice(0, url.search(/\/(rest|auth)\/v1\//));
+      timed(inner, base + '/auth/v1/health', { method: 'GET', headers: { apikey: key } }, AUTH_MS).then(function (r) {
+        if (!kindOf(r.status) && renewRefused()) svcPut(null);          /* the hold ends: the next request renews */
+      }, function () {}).then(function () { probing = false; });
+    }
     o.global = g;
     return o;
   }
@@ -421,14 +457,25 @@
       return r && r.error ? held() : null;
     } catch (e) { return held(); }
   }
-  function later(ms, v) { return new Promise(function (ok) { setTimeout(function () { ok(v); }, ms); }); }
+  /* the library's sign-out, given up after max ms, or 2.5 s after this page knows the system does not answer */
+  function bounded(p, max) {
+    return new Promise(function (ok) {
+      var t0 = Date.now(), seen = 0, iv = setInterval(function () {
+        var now = Date.now();
+        if (!health().ok && !seen) seen = now;
+        if ((seen && now - seen > 2500) || now - t0 > max) { clearInterval(iv); ok({ error: { message: 'timeout' } }); }
+      }, 250);
+      Promise.resolve(p).then(function (r) { clearInterval(iv); ok(r); }, function (e) { clearInterval(iv); ok({ error: e }); });
+    });
+  }
   /* «Cerrar sesión»: always ends the sign-in on this device. The system is told when it answers; when it does not, the
-     sign-in is only forgotten here (no renewal is asked for just to sign out). Returns false when the page restarts. */
+     sign-in is only forgotten here (no renewal is asked for just to sign out), within about 3 s when the system is known
+     down. Returns false when the page restarts. */
   async function signOut(db, scope) {
     outgoing++;
     try {
-      var r = await Promise.race([db.auth.signOut({ scope: scope || 'local' }), later(20000, { error: { message: 'timeout' } })]);
-      if (r && r.error && held()) await Promise.race([db.auth.signOut({ scope: scope || 'local' }), later(8000)]);
+      var r = await bounded(db.auth.signOut({ scope: scope || 'local' }), 20000);
+      if (r && r.error && held() && health().ok) await bounded(db.auth.signOut({ scope: scope || 'local' }), 8000);
     } catch (e) {} finally { outgoing--; }
     if (held()) { rawDel(storeKey()); location.reload(); return false; }
     return true;

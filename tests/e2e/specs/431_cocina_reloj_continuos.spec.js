@@ -3,10 +3,16 @@
    Kitchen: it says it is not receiving orders, never the false «Nada que preparar por ahora.», keeps its tickets with
    their colours moving by elapsed time, also after a reload, and comes back by itself.
    Time clock: the team's names from the last good read and the paper sheet, in Spanish; no punch kept on the device
-   (that is version 6); back by itself. */
+   (that is version 6); back by itself.
+   Both: the 402 cases run in a browser with no page routing (lib.barePage), so the browser's own CORS preflight reaches
+   the stand-in; the sign-in survives a forced renewal and a browser restart with an expired token; «Cerrar sesión» still
+   signs out; a wrong password is refused when the system answers; PostgREST's own outage answer (503 PGRST002) or an
+   outage body that mentions «status» is an outage, never «the database needs setting up»; an answer that never came
+   back is «not known whether it was saved», never «not saved». */
 'use strict';
 const assert = require('assert');
-const { page, goto, until, settle, sql, STAFF, PINS } = require('../lib');
+const { page, barePage, bareBrowser, bareProfile, goto, until, settle, sql, openRegister, STAFF, PINS } = require('../lib');
+const gw = require('../gateway');
 
 const KEY = 'sb-127-auth-token';
 const FAULT = {
@@ -24,8 +30,18 @@ const ES = {
   clockPaper: 'Ahora no se pueden guardar marcas. Anote en la hoja de papel su nombre, la fecha y la hora de entrada o de salida; un encargado la pasa después a Horas.',
   punchDown: 'No se guardó: el sistema no responde. Anote su hora en la hoja de papel; un encargado la pasa después.',
   paperCard: 'Anótelo en la hoja de papel',
-  tap: (n) => n + ': anote su hora en la hoja de papel. Ahora no se puede guardar.'
+  tap: (n) => n + ': anote su hora en la hoja de papel. Ahora no se puede guardar.',
+  punchUnknown: 'No se sabe si la marca se guardó: el sistema no contestó. Anote su hora en la hoja de papel con un «?» (un encargado revisa Horas antes de pasarla); cuando el sistema responda, mire su nombre aquí (verde = en turno) antes de marcar otra vez.',
+  readyUnknown: 'No se sabe si se guardó: el sistema no contestó. Avise en la caja que el pedido está listo; esta pantalla lo muestra cuando el sistema responda.',
+  wrong: 'El correo o la contraseña no son correctos.'
 };
+/* a session whose access token expired an hour ago (its refresh token still valid) */
+function expiredSession() {
+  const s = gw.sessionFor('cafe@test.local'), c = gw.decode(s.access_token), now = Math.floor(Date.now() / 1000);
+  c.iat = now - 7200; c.exp = now - 3600; s.access_token = gw.sign(c); s.expires_at = c.exp;
+  return s;
+}
+const stored = (pg) => pg.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, KEY);
 const SANDWICH = 'b0000000-0000-4000-8000-0000000000a1';
 const OID = 'd0000000-0000-4000-8000-0000000431c1';
 /* a kitchen ticket that has waited 19 min 52 s: amber now, red within seconds */
@@ -53,10 +69,12 @@ async function heal(m, pg, setFault, setOffline) {
 
 module.exports.tests = [
   {
-    name: 'kitchen: under a 402 it says it is not receiving orders (never «Nada que preparar»), its ticket turns red by elapsed time with no read, a reload keeps the notice, and it comes back by itself',
-    run: async ({ browser, setFault, faulted }) => {
+    name: 'kitchen (no page routing): under a 402 it says it is not receiving orders (never «Nada que preparar»), its ticket turns red by elapsed time with no read, a reload keeps the notice AND the ticket, and it comes back by itself',
+    run: async ({ setFault, faulted }) => {
       oldTicket();
-      const k = await page(browser, { login: 'cafe', lang: 'es' });
+      const bb = await bareBrowser();
+      try {
+      const k = await barePage(await bb.context(), { login: 'cafe', lang: 'es' });
       await goto(k, '/kitchen');
       const tk = k.locator(`.tk[data-id="${OID}"]`);
       await tk.waitFor({ timeout: 15000 });
@@ -78,6 +96,9 @@ module.exports.tests = [
       }
       await until(async () => await k.isVisible('#kNote'), 15000, 'the notice after the reload');
       assert.ok((await text(k, '#board')).indexOf(ES.nothing) < 0, 'not after the reload either');
+      assert.ok(await tk.isVisible(), 'the ticket in progress is still on the screen after the reload (kept on the device)');
+      assert.ok(/\blate\b/.test(await tk.getAttribute('class')), 'and still red by its own time');
+      assert.ok(/Última lectura a las \d\d:\d\d\./.test(await text(k, '#kLast')), 'when it was last read');
       assert.ok(await k.isHidden('#loginView'), 'still signed in');
       // the system answers again: the ticket is back, the notice goes
       setFault(null);
@@ -86,6 +107,7 @@ module.exports.tests = [
       sql(`update orders set status = 'ready', ready_at = now() where id = '${OID}'`);
       await until(async () => (await text(k, '#board')) === ES.nothing, 15000, 'nothing to prepare, when true');
       noErrors(k);
+      } finally { await bb.close(); }
     }
   },
   {
@@ -112,9 +134,11 @@ module.exports.tests = [
     }
   },
   {
-    name: 'time clock: a punch under a 402 says, in Spanish, to write it on paper and keeps nothing; a reload shows the names of the last read with the paper sheet; tapping a name punches nothing; back by itself',
-    run: async ({ browser, setFault, faulted }) => {
-      const tc = await page(browser, { login: 'cafe', lang: 'es' });
+    name: 'time clock (no page routing): a punch under a 402 says, in Spanish, to write it on paper and keeps nothing; a reload shows the names of the last read with the paper sheet; tapping a name punches nothing; back by itself',
+    run: async ({ setFault, faulted }) => {
+      const bb = await bareBrowser();
+      try {
+      const tc = await barePage(await bb.context(), { login: 'cafe', lang: 'es' });
       await goto(tc, '/time');
       await until(async () => (await tc.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
       await settle(tc);
@@ -136,7 +160,9 @@ module.exports.tests = [
       assert.strictEqual(await text(tc, '#downCard p:not(.hint)'), ES.clockPaper);
       const names = await tc.evaluate(() => [...document.querySelectorAll('#staffGrid .scard .nm')].map((x) => x.textContent));
       assert.deepStrictEqual(names.sort(), ['Ana', 'Dueño', 'Luis', 'Marta'], 'the team from the last read');
-      assert.deepStrictEqual(await tc.evaluate(() => [...new Set([...document.querySelectorAll('#staffGrid .scard .st')].map((x) => x.textContent))]), [ES.paperCard]);
+      /* lang.js translates what a page draws on the next animation frame: the cards may have just been drawn again */
+      const st = () => tc.evaluate(() => [...new Set([...document.querySelectorAll('#staffGrid .scard .st')].map((x) => x.textContent))]);
+      await until(async () => JSON.stringify(await st()) === JSON.stringify([ES.paperCard]), 5000, 'each name says the paper sheet: ' + JSON.stringify(await st()));
       const punches = faulted().filter((x) => /clock_punch/.test(x)).length;
       await tc.locator('#staffGrid .scard', { hasText: 'Luis' }).click();
       await until(async () => (await text(tc, '#toast')) === ES.tap('Luis'), 5000, 'the paper sheet, again');
@@ -149,6 +175,7 @@ module.exports.tests = [
       await until(async () => (await tc.isHidden('#downCard')) && (await tc.locator('#staffGrid .scard.paper').count()) === 0, 45000, 'back by itself');
       assert.ok(await tc.isHidden('#loginView'));
       noErrors(tc);
+      } finally { await bb.close(); }
     }
   },
   {
@@ -176,6 +203,180 @@ module.exports.tests = [
       await tc.click('#pinGo');
       await until(async () => /^No se pudo guardar: something the server said$/.test(await text(tc, '#pinErr')), 10000, 'in Spanish: ' + await text(tc, '#pinErr'));
       noErrors(tc);
+    }
+  },
+  {
+    name: 'kitchen and time clock (no page routing) under a 402: a forced renewal keeps the sign-in; «Cerrar sesión» asks first and signs out within seconds; with the system answering again a wrong password is refused and the right one signs in',
+    run: async ({ setFault, faulted }) => {
+      const bb = await bareBrowser();
+      try {
+        for (const where of ['/kitchen', '/time']) {
+          setFault(null);
+          const pg = await barePage(await bb.context(), { login: 'cafe', lang: 'es' });
+          await goto(pg, where);
+          await pg.waitForSelector('#appView:not([hidden])', { timeout: 15000 });
+          if (where === '/time') await until(async () => (await pg.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
+          await settle(pg);
+          const s0 = await stored(pg);
+          setFault(FAULT[402]);
+          await pg.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+          const r = await pg.evaluate(() => db.auth.refreshSession().then((x) => (x.error && x.error.name) || 'ok'));
+          assert.ok(faulted().some((x) => /grant_type=refresh_token/.test(x)), where + ': the renewal reached the stand-in');
+          assert.strictEqual(r, 'AuthRetryableFetchError', where + ': «not now», not «signed out»');
+          assert.strictEqual((await stored(pg)).refresh_token, s0.refresh_token, where + ': the sign-in is kept');
+          if (where === '/kitchen') await until(async () => await pg.isVisible('#kNote'), 20000, 'the kitchen notice');
+          else { await pg.evaluate(() => loadClock()); await until(async () => await pg.isVisible('#downCard'), 20000, 'the paper sheet'); }
+          const t0 = Date.now();
+          await pg.click('#outBtn');
+          await pg.waitForSelector('#loginView:not([hidden])', { timeout: 15000 });
+          assert.ok(Date.now() - t0 < 8000, where + ': signed out in ' + (Date.now() - t0) + ' ms');
+          assert.ok(pg.alerts.some((m) => /El sistema no responde: si cierra la sesión/.test(m)), where + ': it asked first: ' + pg.alerts.join(' | '));
+          assert.strictEqual(await stored(pg), null, where + ': signed out on this device');
+          setFault(null);
+          await pg.fill('#em', 'cafe@test.local'); await pg.fill('#pw', 'nope');
+          await pg.click('#loginForm button[type=submit]');
+          await until(async () => (await text(pg, '#loginErr')).indexOf(ES.wrong) === 0, 15000, where + ': a wrong password refused: ' + await text(pg, '#loginErr'));
+          assert.ok(await pg.isVisible('#loginView'), where + ': still the sign-in box');
+          await pg.fill('#pw', 'test');
+          await pg.click('#loginForm button[type=submit]');
+          await pg.waitForSelector('#appView:not([hidden])', { timeout: 15000 });
+          noErrors(pg);
+          await pg.context().close();
+        }
+      } finally { await bb.close(); }
+    }
+  },
+  {
+    name: 'kitchen and time clock: a browser restart with an expired token while the system refuses (402, no page routing): each opens from the device at once, the kitchen with the tickets it last read and its notice, the time clock with the names and the paper sheet; the sign-in is kept',
+    run: async ({ setFault }) => {
+      oldTicket();
+      for (const where of ['/kitchen', '/time']) {
+        setFault(null);
+        const prof = bareProfile();
+        let ctx = null;
+        try {
+          ctx = await prof.open();
+          let pg = await barePage(ctx, { login: 'cafe', lang: 'es' });
+          await goto(pg, where);
+          await pg.waitForSelector('#appView:not([hidden])', { timeout: 15000 });
+          if (where === '/kitchen') await pg.locator(`.tk[data-id="${OID}"]`).waitFor({ timeout: 15000 });
+          else await until(async () => (await pg.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
+          await settle(pg);
+          const cur = await stored(pg), ex = expiredSession();
+          ex.refresh_token = cur.refresh_token; ex.user = cur.user;
+          await pg.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(ex)]);
+          await ctx.close(); ctx = null;
+          setFault(FAULT[402]);
+          ctx = await prof.open();
+          pg = await barePage(ctx, { lang: 'es' });
+          const t0 = Date.now();
+          await goto(pg, where);
+          await pg.waitForSelector('#appView:not([hidden])', { timeout: 10000 });
+          const app = Date.now() - t0;
+          assert.ok(app < 5000, where + ': opened from the device in ' + app + ' ms');
+          if (where === '/kitchen') {
+            assert.ok(await pg.locator(`.tk[data-id="${OID}"]`).isVisible(), 'the ticket it last read, at once');
+            await until(async () => await pg.isVisible('#kNote'), 30000, 'the notice');
+            assert.ok((await text(pg, '#board')).indexOf(ES.nothing) < 0, 'never «nothing to prepare»');
+          } else {
+            await until(async () => await pg.isVisible('#downCard'), 30000, 'the paper sheet');
+            assert.strictEqual(await pg.locator('#staffGrid .scard.paper').count(), 4, 'the names');
+          }
+          assert.ok(await stored(pg), where + ': the sign-in is kept');
+          assert.ok(await pg.isHidden('#loginView'), where + ': no sign-in box');
+          noErrors(pg);
+        } finally { if (ctx) await ctx.close().catch(() => {}); prof.remove(); }
+      }
+      setFault(null);
+    }
+  },
+  {
+    name: 'PostgREST\'s own outage answer (503 PGRST002) and outage bodies that mention «status» (a 522 gateway page, a 402): the kitchen says it is not receiving orders and the time clock shows the paper sheet, never «the database needs setting up»; the POS keeps its sale function and its stations column, and the sale goes up once',
+    run: async ({ browser, setFault }) => {
+      oldTicket();
+      openRegister();
+      const F = [
+        { status: 503, body: { code: 'PGRST002', details: null, hint: null, message: 'Could not query the database for the schema cache. Retrying.' }, only: 'rest' },
+        { status: 522, type: 'text/html', body: '<html><head><title>522: Connection timed out</title></head><body>Error 522 · Connection timed out · Check the status page</body></html>' },
+        { status: 402, body: { code: 'exceed_cached_egress_quota', message: 'Service for this project is restricted: project status is restricted due to exceed_cached_egress_quota.' } }
+      ];
+      const k = await page(browser, { login: 'cafe', lang: 'es' });
+      await goto(k, '/kitchen');
+      await k.locator(`.tk[data-id="${OID}"]`).waitFor({ timeout: 15000 });
+      await settle(k);
+      const tc = await page(browser, { login: 'cafe', lang: 'es' });
+      await goto(tc, '/time');
+      await until(async () => (await tc.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
+      await settle(tc);
+      const pos = await page(browser, { login: 'cafe', lang: 'es' });
+      await goto(pos, '/pos');
+      await pos.waitForSelector('.pbtn', { timeout: 20000 });
+      await settle(pos);
+      if (await pos.isVisible('#dayModal')) await pos.click('#dayClose');
+      for (const f of F) {
+        setFault(f);
+        await k.evaluate(() => { kTried = 0; return poll(); });
+        await until(async () => await k.isVisible('#kNote'), 20000, f.status + ': the kitchen notice');
+        assert.ok(await k.isHidden('#setupView') && await k.isVisible('#appView'), f.status + ': the board, never the setup screen');
+        assert.ok(await k.locator(`.tk[data-id="${OID}"]`).isVisible(), f.status + ': the ticket stays');
+        await tc.evaluate(() => loadClock());
+        await until(async () => await tc.isVisible('#downCard'), 20000, f.status + ': the paper sheet');
+        assert.ok(await tc.isHidden('#setupView') && await tc.isVisible('#appView'), f.status + ': the clock, never the setup screen');
+        if (f.status === 503) {
+          await pos.evaluate(() => { const b = [...document.querySelectorAll('.pbtn')].find((x) => /Latte/.test(x.textContent)); b.click(); });
+          await pos.click('[data-pay="card"]');
+          await until(async () => (await pos.isVisible('#numModal')) || (await pos.evaluate(() => !pendingPay)), 8000, 'the sale');
+          if (await pos.isVisible('#numModal')) await pos.click('#numNone');
+          await until(() => pos.evaluate(() => JSON.parse(localStorage.getItem('hg-pos-queue') || '[]').some((o) => o.err)), 20000, 'the upload was tried');
+          await pos.evaluate(() => checkStations());
+          assert.strictEqual(await pos.evaluate(() => SALE_RPC), true, 'the sale function is not taken for missing');
+          assert.strictEqual(await pos.evaluate(() => localStorage.getItem('hg-pos-stations')), '1', 'the stations column is not forgotten');
+        }
+        setFault(null);
+        await k.evaluate(() => { kTried = 0; return poll(); });
+        await until(async () => await k.isHidden('#kNote'), 30000, f.status + ': the kitchen back');
+        await tc.evaluate(() => loadClock());
+        await until(async () => await tc.isHidden('#downCard'), 30000, f.status + ': the clock back');
+      }
+      await pos.evaluate(() => syncQueue());
+      await until(() => sql(`select count(*) from orders where id <> '${OID}'`) === '1', 45000, 'the sale uploaded once');
+      noErrors(k, tc, pos);
+    }
+  },
+  {
+    name: 'an answer lost on the way (the database did it, the reply never came back; the 30-s give-up): the time clock says it is not known whether the punch was saved, never «No se guardó», and shows it once the system answers; the kitchen\'s «Listo» says the same',
+    run: async ({ browser, setFault }) => {
+      oldTicket();
+      const tc = await page(browser, { login: 'cafe', lang: 'es' });
+      await goto(tc, '/time');
+      await until(async () => (await tc.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
+      await settle(tc);
+      await tc.locator('#staffGrid .scard', { hasText: 'Marta' }).click();
+      await tc.waitForSelector('#pinModal:not([hidden])');
+      for (const d of PINS.marta) await tc.click(`#pinPad button[data-k="${d}"]`);
+      setFault({ lost: true, match: /clock_punch/ });
+      await tc.click('#pinGo');
+      await until(async () => (await text(tc, '#pinErr')).length > 0, 45000, 'the punch message');
+      assert.strictEqual(await text(tc, '#pinErr'), ES.punchUnknown, 'not known, never «not saved»');
+      assert.strictEqual(sql(`select count(*) from time_entries where staff_id = '${STAFF.marta}' and clock_out is null`), '1', 'the punch is in the system');
+      setFault(null);
+      await tc.click('#pinCancel');
+      await tc.evaluate(() => loadClock());
+      await until(async () => /\bin\b/.test(await tc.locator('#staffGrid .scard', { hasText: 'Marta' }).getAttribute('class')), 40000, 'Marta green once the system answers');
+      const k = await page(browser, { login: 'cafe', lang: 'es' });
+      k.alerts = []; k.onDialog = async (d) => { k.alerts.push(d.message()); await d.accept(); };
+      await goto(k, '/kitchen');
+      const tk = k.locator(`.tk[data-id="${OID}"]`);
+      await tk.waitFor({ timeout: 15000 });
+      await settle(k);
+      setFault({ lost: true, match: /\/orders/, method: 'PATCH' });
+      await tk.locator('button').click();
+      await until(() => k.alerts.length > 0, 45000, 'the «Listo» message');
+      assert.strictEqual(k.alerts[0], ES.readyUnknown, 'not known, never «not saved»');
+      assert.strictEqual(sql(`select status from orders where id = '${OID}'`), 'ready', 'it was saved');
+      setFault(null);
+      await until(async () => await tk.isHidden(), 30000, 'the screen shows it ready once the system answers');
+      noErrors(tc, k);
     }
   }
 ];

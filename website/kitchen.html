@@ -140,8 +140,12 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
 });
 document.getElementById('outBtn').addEventListener('click', async function(){
   if (kDown && !confirm('The system is not answering: once signed out, this screen cannot sign in again until it answers. Sign out anyway?')) return;
-  if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
-  else await db.auth.signOut({scope: 'local'});
+  var b = this; b.disabled = true; b.textContent = 'Signing out…';
+  try {
+    if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
+    else await db.auth.signOut({scope: 'local'});
+  } finally { b.disabled = false; b.textContent = 'Sign out'; }
+  try { localStorage.removeItem(KEPT); } catch (e) {}
   refreshAuth();
 });
 db.auth.onAuthStateChange(function(){ refreshAuth(); });
@@ -183,6 +187,22 @@ var roundsRetry = 0;
 /* version 1: when the orders cannot be read the screen says so (it never shows «nothing to prepare» it does not know),
    keeps the last tickets with their timers and colours, and while the system refuses or is silent looks every 15 s */
 var kDown = false, kRead = false, kLastOk = 0, kRun = null, kAgain = false, kTried = 0;
+/* no answer: no connection, a timeout, the whole service refusing (402, 429, 5xx) or PostgREST unable to reach the
+   database (PGRST000-003, a 503 that names its «schema cache»). Checked BEFORE any reading of the message, so an outage
+   is never taken for a database that needs setting up */
+function kLost(r){ return !!(r && r.error) && (!r.status || r.status === 401 || r.status === 402 || r.status === 408 || r.status === 429 || r.status >= 500 || /^PGRST00/.test(r.error.code || '')); }
+/* the last tickets read, kept on this device (today only): a reload or a restart during an outage still shows the orders
+   in progress, with their timers, under the notice (version 1) */
+var KEPT = 'hg-kitchen-last';
+function kDay(d){ d = d || new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function kKeep(rows){ try { localStorage.setItem(KEPT, JSON.stringify({day: kDay(), at: kLastOk, rows: rows})); } catch (e) {} }
+function kRestore(){
+  if (kRead || lastRows.length) return;
+  var k = null; try { k = JSON.parse(localStorage.getItem(KEPT) || 'null'); } catch (e) {}
+  if (!k || k.day !== kDay() || !Array.isArray(k.rows)) return;
+  lastRows = k.rows; kLastOk = k.at || 0;
+  render(true);
+}
 function kRefusing(){ var h = window.HG_LOGIN && HG_LOGIN.health ? HG_LOGIN.health() : {ok: true}; return !h.ok && h.kind !== 'offline' && h.kind !== 'network'; }
 function kNotice(){
   var n = document.getElementById('kNote');
@@ -214,10 +234,10 @@ async function poll1(){
   var cols = function(){ return base + (withRounds ? ',kitchen_round,kitchen_rev,order_items(item_name,qty,round,added_at)' : ',order_items(item_name,qty)') + (withStation ? ',station' : ''); };
   var c = cols(), r = await q(c);
   /* decide from the columns this request asked for: another poll running at the same time may have changed the flags */
-  if (r.error && /kitchen_round/.test(c) && /round|kitchen_rev|added_at/.test(r.error.message || '')){ withRounds = false; roundsRetry = Date.now() + 60000; r = await q(c = cols()); }
-  if (r.error && /station/.test(c) && /station/.test(r.error.message || '')){ withStation = false; r = await q(c = cols()); }
+  if (r.error && !kLost(r) && /kitchen_round/.test(c) && /round|kitchen_rev|added_at/.test(r.error.message || '')){ withRounds = false; roundsRetry = Date.now() + 60000; r = await q(c = cols()); }
+  if (r.error && !kLost(r) && /station/.test(c) && /station/.test(r.error.message || '')){ withStation = false; r = await q(c = cols()); }
   if (r.error){
-    if (/needs_kitchen|status|schema cache|does not exist/i.test(r.error.message || '')){
+    if (!kLost(r) && /needs_kitchen|schema cache|does not exist/i.test(r.error.message || '')){
       document.getElementById('appView').hidden = true;
       document.getElementById('setupView').hidden = false;
       return;
@@ -230,6 +250,7 @@ async function poll1(){
   document.getElementById('setupView').hidden = true;
   document.getElementById('appView').hidden = !document.getElementById('loginView').hidden;
   lastRows = r.data || [];
+  kKeep(lastRows);
   render();
 }
 
@@ -245,16 +266,18 @@ function mmss(ms){
   return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
 }
 
-function render(){
+function render(restored){
   var board = document.getElementById('board');
   var prep = lastRows.filter(function(o){ return o.status === 'preparing'; });
   var ready = lastRows.filter(function(o){ return o.status === 'ready'; });
   var ids = prep.map(function(o){ return o.id; });
-  /* a new ticket, or something added to a ticket already on the screen */
-  var more = prep.some(function(o){ return o.kitchen_rev != null && revs[o.id] != null && o.kitchen_rev > revs[o.id]; });
-  if (known !== null && (more || ids.some(function(id){ return known.indexOf(id) < 0; }))) chime('new');
-  known = ids;
-  revs = {}; prep.forEach(function(o){ if (o.kitchen_rev != null) revs[o.id] = o.kitchen_rev; });
+  /* a new ticket, or something added to a ticket already on the screen (never for the tickets kept on this device) */
+  if (!restored){
+    var more = prep.some(function(o){ return o.kitchen_rev != null && revs[o.id] != null && o.kitchen_rev > revs[o.id]; });
+    if (known !== null && (more || ids.some(function(id){ return known.indexOf(id) < 0; }))) chime('new');
+    known = ids;
+    revs = {}; prep.forEach(function(o){ if (o.kitchen_rev != null) revs[o.id] = o.kitchen_rev; });
+  }
 
   board.textContent = '';
   if (!prep.length && !kDown){
@@ -309,6 +332,7 @@ function render(){
 
 async function markReady(o, btn){
   btn.disabled = true; btn.textContent = 'Saving…';
+  var wasOnline = navigator.onLine !== false;
   var u = db.from('orders').update({status: 'ready', ready_at: new Date().toISOString()}).eq('id', o.id);
   /* if something was added to the order since this screen last looked, it is not ready yet */
   if (withRounds && o.kitchen_round) u = u.eq('kitchen_round', o.kitchen_round).select('id');
@@ -317,7 +341,10 @@ async function markReady(o, btn){
   if (r.error){
     btn.disabled = false; btn.textContent = 'Ready';
     var hr = window.HG_LOGIN && HG_LOGIN.health ? HG_LOGIN.health() : {ok: true};
-    alert(!hr.ok ? 'Not saved: the system is not answering. Tell the counter the order is ready.' : 'Could not save. Check the connection and try again.');
+    /* sent but never answered (a timeout, a connection lost on the way): it may have been saved */
+    if (!r.status && wasOnline) alert('It is not known whether this was saved: the system did not answer. Tell the counter the order is ready; this screen shows it when the system answers.');
+    else alert(!hr.ok || kLost(r) ? 'Not saved: the system is not answering. Tell the counter the order is ready.' : 'Could not save. Check the connection and try again.');
+    poll();
     return;
   }
   if (withRounds && o.kitchen_round && !(r.data || []).length){ alert('Something was just added to this order. Check the ticket.'); poll(); return; }
@@ -347,6 +374,7 @@ addEventListener('hg-health', function(e){
    does not answer, and the kitchen must see at least that it is not receiving */
 if (window.HG_LOGIN && HG_LOGIN.held && HG_LOGIN.held()){
   document.getElementById('loginView').hidden = true; document.getElementById('appView').hidden = false;
+  kRestore();
   poll(); clearInterval(pollTimer); pollTimer = setInterval(poll, 4000);
 }
 refreshAuth();

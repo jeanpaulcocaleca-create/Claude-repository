@@ -943,8 +943,11 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
 document.getElementById('outBtn').addEventListener('click', async function(){
   /* while the system does not answer, a device signed out cannot sign in again (nor sell) until it does */
   if (sysDown() && !confirm('The system is not answering: once signed out, this device cannot sign in again or sell until it answers. Sign out anyway?')) return;
-  if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
-  else await db.auth.signOut({scope: 'local'});
+  var b = this; b.disabled = true; b.textContent = 'Signing out…';   /* a few seconds when the system does not answer */
+  try {
+    if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
+    else await db.auth.signOut({scope: 'local'});
+  } finally { b.disabled = false; b.textContent = 'Sign out'; }
   refreshAuth();
 });
 db.auth.onAuthStateChange(function(){ refreshAuth(); });
@@ -1798,7 +1801,8 @@ function showStation(){
 async function checkStations(){
   var r = await db.from('orders').select('station').limit(1);
   if (!r.error){ STATIONS_READY = true; try { localStorage.setItem('hg-pos-stations', '1'); } catch (e) {} }
-  else if (/station|schema cache|does not exist/i.test(r.error.message || '')){ STATIONS_READY = false; try { localStorage.removeItem('hg-pos-stations'); } catch (e) {} }
+  /* a column the database lacks (a 4xx); never the system not answering (PostgREST's own 503 PGRST002 names the schema cache) */
+  else if (!noAnswer(r) && !/^PGRST00/.test(r.error.code || '') && /station|schema cache|does not exist/i.test(r.error.message || '')){ STATIONS_READY = false; try { localStorage.removeItem('hg-pos-stations'); } catch (e) {} }
 }
 var ST_DEFAULTS = ['Front register', 'Caja del frente', 'iPad', ''];
 function stDefault(main){
@@ -2442,15 +2446,16 @@ async function qSteps(o){
 var SALE_RPC = true, saleRpcRetry = 0;
 /* the function is not in the database: the API says so (PGRST202), or its cache is older than a rollback and the
    database answers 42883 naming this very function */
-function rpcMissing(err){ return !!err && (err.code === 'PGRST202' || /could not find the function|schema cache/i.test(err.message || '') ||
-                                           (err.code === '42883' && /pos_record_sale/.test(err.message || ''))); }
+function rpcMissing(err){ return !!err && !/^PGRST00/.test(err.code || '') &&   /* PGRST000-003: the database not reachable (503), not a missing function */
+                                  (err.code === 'PGRST202' || /could not find the function|schema cache/i.test(err.message || '') ||
+                                   (err.code === '42883' && /pos_record_sale/.test(err.message || ''))); }
 async function qSaveRpc(o, row, extra, items){
   if (!SALE_RPC && Date.now() < saleRpcRetry) return null;
   var lines = items.map(function(it){ var c = Object.assign({}, it); delete c.order_id; return c; });
   var op = 'operator' in o ? {operator: o.operator} : {};
   if (o.tender) op.tender = o.tender;
   var r = await db.rpc('pos_record_sale', {p_order: Object.assign({}, row, extra, op, {items: lines})});
-  if (r.error && rpcMissing(r.error)){ SALE_RPC = false; saleRpcRetry = Date.now() + 60000; return null; }
+  if (r.error && !noAnswer(r) && rpcMissing(r.error)){ SALE_RPC = false; saleRpcRetry = Date.now() + 60000; return null; }
   SALE_RPC = true;
   if (r.error && o.discount_crc > 0 && /discount_(not_approved|too_big|total|no_subtotal|used|expired)|orders_discount_once/.test(r.error.message || '')){
     /* the approval is no longer accepted (late upload, clock off): keep the money as charged, marked on the order */
@@ -2622,7 +2627,7 @@ function updateChip(){
   var stuck = queue.some(function(o){ return o.err; });
   if (qStoreFail){ c.textContent = 'not kept on this device'; c.className = 'chip off'; }
   else if (!navigator.onLine){ c.textContent = queue.length ? 'offline · ' + queue.length + ' on this device' : 'offline'; c.className = 'chip off'; }
-  else if (sysRefusing()){ c.textContent = queue.length ? 'no system · ' + queue.length + ' on this device' : 'no system'; c.className = 'chip off'; }
+  else if (sysDown()){ c.textContent = queue.length ? 'no system · ' + queue.length + ' on this device' : 'no system'; c.className = 'chip off'; }
   else if (queue.length && stuck){ c.textContent = queue.length + ' not saved yet'; c.className = 'chip off'; }
   else if (queue.length){ c.textContent = 'saving ' + queue.length + '…'; c.className = 'chip pend'; }
   else if (updateReady){ c.textContent = 'update ready'; c.className = 'chip pend'; c.title = 'A new version is ready. It updates by itself between sales.'; }
@@ -2636,11 +2641,17 @@ var QMSG = {offline: 'No internet on this device. It saves by itself when the in
   auth: 'The sign-in must be renewed. If it does not save within a minute, tap Sign out and sign in again.',
   account: 'This login is not connected to the café in the system. The owner must connect it in Supabase.',
   server: 'The system is not answering right now. It saves by itself when it is back: do not ring the sale again.',
+  /* the sign-in service refuses to renew the sign-in while the system is down: signing out would lock the till out */
+  authHeld: 'The system cannot renew the sign-in right now. It saves by itself when it answers: do not sign out, and do not ring the sale again.',
   refused: 'The system refused this sale.',
   negative_total: 'This sale has a negative total and was not accepted.'};
 /* why a sale is not in the system, in the cashier's words; the server's own reason when it is one the till knows (migration 0028) */
 function qWhy(err){
   if (err.kind === 'refused' && /negative_total/.test(err.msg || '')) return QMSG.negative_total;
+  /* what the bar says is what the list says: the system not answering (a request with no readable answer while this
+     device has a connection is the system, as far as the till can tell) */
+  if (err.kind === 'auth' && sysDown()) return QMSG.authHeld;
+  if (err.kind === 'offline' && navigator.onLine !== false) return QMSG.server;
   return QMSG[err.kind] || QMSG.refused;
 }
 var qTried = null;   /* the last "Try again now": when, and how it went */
@@ -2732,7 +2743,23 @@ addEventListener('offline', updateChip);
 
 /* ---------- the sales not in the system yet, on paper or as a file (version 1) ----------
    For a manager: what this device still keeps, from the queue window or the sign-in box (also when signed out). */
-function unsentAll(){ var l = queue.slice(); qStored().forEach(function(o){ if (o && o.id && !qGone[o.id] && !l.some(function(x){ return x.id === o.id; })) l.push(o); }); return l; }
+function unsentAll(){
+  var l = queue.slice();
+  qStored().concat(unsentIdb).forEach(function(o){ if (o && o.id && !qGone[o.id] && !l.some(function(x){ return x.id === o.id; })) l.push(o); });
+  return l;
+}
+/* on the sign-in box, the copy in IndexedDB too: a list this browser lost from localStorage still counts (and prints)
+   before anyone signs in (signed in, qdbMerge brings it back into the queue) */
+var unsentIdb = [], unsentIdbRead = false;
+function unsentIdbLoad(){
+  if (unsentIdbRead) return; unsentIdbRead = true;
+  qdbGet().then(function(c){
+    if (!c || !Array.isArray(c.queue) || !c.queue.length) return;
+    var known = {}; goneList().concat(Array.isArray(c.gone) ? c.gone : []).forEach(function(x){ if (x) known[x[0]] = 1; });
+    unsentIdb = c.queue.filter(function(o){ return o && o.id && !known[o.id]; });
+    if (unsentIdb.length) unsentShow();
+  }, function(){});
+}
 function unsentWho(o){ return o.pickup_number ? '#' + o.pickup_number : (o.guest_name || 'Sin número · No number'); }
 function unsentPay(o){ return o.charge ? (PAY_RECEIPT[o.charge.method] || o.charge.method) : o.paid === false ? 'Por pagar · Pay later' : (PAY_RECEIPT[o.payment_method] || o.payment_method); }
 function unsentPrint(){
@@ -2768,6 +2795,7 @@ function unsentCsv(){
 /* the sign-in box: how many sales this device still keeps */
 function unsentShow(){
   var box = document.getElementById('unsentBox'); if (!box) return;
+  if (!document.getElementById('loginView').hidden) unsentIdbLoad(); else { unsentIdb = []; unsentIdbRead = false; }
   var n = unsentAll().length;
   box.hidden = !n || document.getElementById('loginView').hidden;
   document.getElementById('unsentText').textContent = n === 1 ? '1 sale from this device is not in the system yet.' : n + ' sales from this device are not in the system yet.';
@@ -4408,7 +4436,7 @@ function renderLocal(){
   p.textContent = 'Items added and the payment taken here go to the system by themselves, right after the order. Do not ring it again.';
   why.appendChild(p);
   if (o.err){
-    var e = document.createElement('div'); e.className = 'qe'; e.textContent = QMSG[o.err.kind] || QMSG.refused;
+    var e = document.createElement('div'); e.className = 'qe'; e.textContent = qWhy(o.err);
     var sm = document.createElement('small'); sm.setAttribute('data-no-translate', '');
     sm.textContent = '(' + [o.err.code, o.err.msg].filter(Boolean).join(' · ') + ')';
     e.appendChild(sm); why.appendChild(e);

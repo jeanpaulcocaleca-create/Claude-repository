@@ -14,13 +14,13 @@ mostró «Nada que preparar» y el reloj no guardó marcas. Con esta versión:
 
 | Antes | Ahora |
 |---|---|
-| Un rechazo del sistema borraba el ingreso del aparato | El aparato **conserva su ingreso**. Solo lo termina un «este ingreso ya no vale» del propio servicio de ingreso, o «Cerrar sesión» |
+| Un rechazo del sistema borraba el ingreso del aparato | El aparato **conserva su ingreso**. Solo lo termina un «este ingreso ya no vale» del propio servicio de ingreso, «Cerrar sesión» o el cierre automático del dueño tras 30 minutos sin uso (en cualquier página, también durante un corte: ver sección 7) |
 | Sin ingreso, la Caja mostraba el formulario de correo y contraseña | La Caja **abre la pantalla de venta con lo que tiene el aparato** (su ingreso, aunque esté vencido; el menú, los números y el modo guardados), también tras recargar o reiniciar el navegador |
 | «El sistema rechazó esta venta» (invitaba a marcarla otra vez) | «El sistema no responde. Las ventas se guardan en este aparato y se envían solas cuando vuelva.» |
 | Las ventas pendientes vivían en un solo lugar del navegador | **Segunda copia** en otro almacenamiento del navegador (IndexedDB); si la primera se pierde, la copia las devuelve. Ninguna sube dos veces |
 | Nada avisaba en la pantalla de ingreso | La pantalla de ingreso dice «N ventas de este aparato todavía no están en el sistema» y deja **imprimir o descargar la lista** |
 | Un pedido de cocina que no llegaba se perdía de vista | La Caja ofrece **«Imprimir comanda»** para cada pedido que no llegó a la pantalla de cocina |
-| Cocina: «Nada que preparar por ahora» aunque no leía nada; colores congelados | Cocina: «Esta pantalla no está recibiendo pedidos.» Las comandas que tenía siguen, y su color cambia con el tiempo de espera |
+| Cocina: «Nada que preparar por ahora» aunque no leía nada; colores congelados | Cocina: «Esta pantalla no está recibiendo pedidos.» Las comandas que tenía siguen (también tras recargar o reiniciar: quedan guardadas en la tableta, solo las del día), y su color cambia con el tiempo de espera |
 | Reloj: la frase de Supabase en inglés; sin nombres tras recargar | Reloj: los nombres de la última lectura y «Ahora no se pueden guardar marcas. Anote en la hoja de papel…». Todo en español |
 | Las páginas dependían de un servidor externo (jsDelivr) para abrir | La biblioteca de Supabase se sirve desde el propio sitio, idéntica byte por byte |
 | — | Página nueva **«Un día sin el sistema»** (`contingencia.html`), el procedimiento en papel, enlazada desde los avisos |
@@ -50,6 +50,14 @@ Lo que **no** hace (a propósito):
 | Cocina | «Esta pantalla no está recibiendo pedidos.» + «El sistema no responde. Los pedidos nuevos llegan desde la caja en una comanda de papel.» y «Última lectura a las HH:MM.» | Trabajar con las comandas de papel. Al volver el sistema, quitar con «Listo» lo ya entregado |
 | Reloj | «El sistema no responde» · «Ahora no se pueden guardar marcas. Anote en la hoja de papel…» | Anotar nombre, fecha y hora en la hoja; un encargado lo pasa después a «Horas y equipo» |
 | Reloj, al marcar | «No se guardó: el sistema no responde. Anote su hora en la hoja de papel; un encargado la pasa después.» | Igual |
+| Reloj, al marcar | «No se sabe si la marca se guardó: el sistema no contestó. Anote su hora en la hoja de papel con un «?»…» | La marca salió pero la respuesta no volvió (30 segundos sin contestar): **puede estar guardada**. Anotarla con «?»; el encargado revisa Horas antes de pasarla. Cuando el sistema responda, mirar el nombre (verde = en turno) antes de marcar otra vez |
+| Cocina, al tocar «Listo» | «No se guardó: el sistema no responde. Avise en la caja…» o «No se sabe si se guardó: el sistema no contestó…» | Avisar en la caja que el pedido está listo. La pantalla muestra el estado real cuando el sistema responda |
+| Caja, lista de ventas pendientes | «El sistema no puede renovar el ingreso ahora. Se guarda solo cuando responda: no cierre la sesión ni marque la venta otra vez.» | Solo el servicio de ingreso rechaza (la base de datos responde): seguir cobrando, **no** cerrar sesión |
+| Caja, Cocina, Reloj, al tocar «Cerrar sesión» | «Cerrando sesión…» en el botón | Esperar: con el sistema caído tarda unos 3 segundos |
+
+Cuando solo falla el servicio de ingreso (la base de datos contesta, pero el ingreso vencido no se puede renovar), la
+Caja, la Cocina y el Reloj muestran los mismos avisos de «El sistema no responde»: el aparato pregunta cada 30 segundos al
+servicio de ingreso si ya contesta, y en cuanto contesta renueva el ingreso y sube lo guardado.
 
 Cuando el sistema vuelve, los avisos se van solos: la Caja sube lo guardado (cada venta una vez, con su hora y su día
 reales), la cocina vuelve a leer, el reloj vuelve a la vista normal. No hay que recargar.
@@ -97,6 +105,8 @@ Con el café cerrado o en un momento tranquilo, en cada caja, después de la sec
 3. Ponga un producto en el pedido y toque «Descuento»: debe decir que necesita internet. Quite el producto con «Limpiar
    pedido». **No cobre**: una venta de prueba sería una venta real.
 4. Encienda el wifi: en menos de un minuto el aviso se va y dice «en línea».
+5. Revise la fecha y la hora del aparato (deben ser automáticas): cada venta guardada sin sistema toma la fecha y la hora
+   del aparato.
 
 En la tableta del reloj, con el wifi apagado: tocar «Reloj de marcas» otra vez (o esperar un minuto) muestra los nombres y
 «Anote en la hoja de papel». En cocina, con el wifi apagado: «Esta pantalla no está recibiendo pedidos.»
@@ -105,7 +115,9 @@ Después, la prueba del arranque sin conexión (con «Enforce HTTPS» activo y l
 
 1. Con la Caja abierta y el wifi encendido, espere un minuto.
 2. Apague el wifi. **Recargue** la página de la Caja (o cierre el navegador del todo y vuelva a abrir la Caja).
-3. Debe abrir la pantalla de venta con el menú y el aviso «Este aparato no tiene internet…». Si en cambio el navegador
+3. Debe abrir la pantalla de venta con el menú y el aviso «Este aparato no tiene internet…». Antes de cobrar en una caja
+   que arrancó así, revise que su fecha y su hora estén bien: sin internet nada las corrige, y cada venta queda con la
+   fecha que muestra el aparato. Si en cambio el navegador
    muestra su propia página de «sin conexión»: encienda el wifi, abra la Caja una vez más, espere un minuto y repita;
    si sigue igual, anótelo (ese aparato no admite el arranque sin conexión: Safari muy viejo, o la dirección no es https).
 4. Encienda el wifi.
@@ -120,9 +132,19 @@ Un rechazo como el de noviembre (402) no se puede provocar desde el café: se pr
 - **iPads, iPhones, Safari y la impresora no se probaron.** Las pruebas son en Chromium de computadora. La comanda y la
   lista se imprimen con la misma impresión que el recibo; el papel y el corte dependen del controlador de la impresora.
 - **Solo protege a los aparatos que cargaron la versión nueva** (sección 5).
-- **Un aparato que cierra sesión durante un corte no puede volver a ingresar** hasta que el sistema responda. La Caja lo
-  pregunta antes. Si se cierra sesión sin sistema, el ingreso se olvida solo en ese aparato; en el servidor queda válido
-  hasta que vence (no lo puede usar nadie: no queda guardado en ningún lado).
+- **Un aparato que cierra sesión durante un corte no puede volver a ingresar** hasta que el sistema responda. La Caja, la
+  Cocina y el Reloj lo preguntan antes, y el botón dice «Cerrando sesión…» unos 3 segundos. Si se cierra sesión sin
+  sistema, el ingreso se olvida solo en ese aparato; **en el servidor sigue válido hasta que alguien lo revoque** (los
+  ingresos de Supabase no vencen solos), pero nadie lo puede usar: no queda guardado en ningún lado. Con el sistema sano,
+  «Cerrar sesión» primero renueva un ingreso vencido y así el sistema sí lo termina.
+- **Las demás páginas (Inicio, Ventas, Inventario, Contabilidad, Administración…)**: su «Cerrar sesión» y el cierre
+  automático del dueño tras 30 minutos sin uso **terminan el ingreso en el aparato aunque el sistema rechace o no
+  conteste** (402, 429, 5xx o 15 segundos sin respuesta), y ese ingreso no se renueva cuando el sistema vuelve. **Sin
+  ninguna conexión**, esas páginas siguen como antes (D-053): el ingreso queda hasta que haya internet y se cierre otra
+  vez. Si el dueño prefiere que también se cierre sin conexión, es un cambio pequeño: dígalo.
+- **Fecha y hora del aparato.** Sin sistema, cada venta toma la fecha y la hora del aparato. Una caja que arranca sin
+  internet con el reloj mal puesto (por ejemplo tras quedarse sin batería) guardaría sus ventas en otro día. Revísela
+  antes de cobrar (sección 6 y «Un día sin el sistema»).
 - **Ventas con su fecha real después de un corte largo.** Cada venta sube con su hora y cuenta en su día. Si la caja de
   ese día ya se cerró, la venta queda marcada «después del cierre» y el contador la revisa (guía de recuperación,
   sección 5). El costo de ventas de una venta que llega tarde queda en el día en que sube (igual que antes; ver
@@ -135,10 +157,17 @@ Un rechazo como el de noviembre (402) no se puede provocar desde el café: se pr
 - **El primer arranque durante un corte puede tardar unos 25 segundos en mostrar el aviso de las cajas en segundo plano**
   (la biblioteca de Supabase reintenta la renovación): la pantalla de venta abre de inmediato y se puede cobrar; lo que
   necesita el sistema espera.
+- **Cuando solo falla el servicio de ingreso**, la pregunta «¿ya contesta?» va a `/auth/v1/health` de Supabase (no se
+  probó contra el Supabase real). Si esa dirección no existiera, cualquier respuesta propia del servicio cuenta como «ya
+  contesta», así que el aparato no queda trabado.
+- **Una marca o un «Listo» cuya respuesta se pierde** (la red se corta después de enviar, o 30 segundos sin respuesta)
+  puede haberse guardado: el aviso dice «No se sabe si se guardó». Con la marca anotada con «?», el encargado revisa
+  Horas antes de pasarla, para no duplicar el turno.
 - **Mientras el sistema rechaza, cada aparato pregunta cada 15 a 20 segundos** si ya volvió (antes, cada 4 a 5). Supabase
   puede contar esas preguntas.
 - **Arranque sin conexión:** un aparato que no abrió la Caja desde la última publicación abre, sin internet, la versión
-  que guardó la última vez (que puede ser la anterior). Con internet siempre carga la del sitio. Si una versión guardada
+  que guardó la última vez (que puede ser la anterior). Con internet siempre carga la del sitio, y una página de la
+  versión nueva **nunca** usa un archivo guardado de la vieja: si el sitio tarda, espera el suyo. Si una versión guardada
   diera problemas, el interruptor de apagado la quita (sección 8).
 - La lista de ventas pendientes se imprime o descarga sin PIN: muestra horas, productos, totales y el nombre que se
   escribió en el pedido, lo mismo que ya muestra la Caja.
@@ -147,8 +176,9 @@ Un rechazo como el de noviembre (402) no se puede provocar desde el café: se pr
 
 **Qué es.** Un pequeño programa del navegador (`sw.js`) que guarda una copia de los archivos del propio sitio que la Caja,
 la Cocina, el Reloj y «Un día sin el sistema» necesitan para abrir. Con internet, todo sigue llegando del sitio como hoy
-(la copia solo se usa si la red falla o tarda más de 4 segundos: con el wifi conectado pero sin internet, la Caja abre
-desde la copia después de esa espera). **Nunca guarda respuestas del sistema** (ventas, menú, equipo: eso lo guarda la
+(la copia solo se usa si la red falla, tarda más de 4 segundos o el sitio contesta con un error del servidor, como en una
+caída de GitHub Pages: con el wifi conectado pero sin internet, la Caja abre desde la copia después de esa espera). Cada
+archivo se guarda con su número de versión, así que una página nueva nunca toma un archivo guardado de una versión vieja. **Nunca guarda respuestas del sistema** (ventas, menú, equipo: eso lo guarda la
 página como se explica arriba), ni fotos, ni otras páginas.
 
 **Se renueva solo.** Cada publicación tiene su número de versión; al abrir la página nueva, el navegador cambia la copia
