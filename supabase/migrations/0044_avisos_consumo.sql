@@ -398,11 +398,14 @@ begin
         ritmo := case k when 'egreso_cache' then fotos_dia * cal.bytes_cache_por_lectura_foto
                         when 'egreso' then api_dia * cal.bytes_por_consulta + cal.factor_respaldo * coalesce(datos_bytes, 0)
                         else api_dia * cal.bytes_registro_por_consulta end;
-        -- the worst whole day of the last 14 (Costa Rica's days; at least 18 hours of readings that day)
+        -- the worst whole day of the last 14 (Costa Rica's days; at least 18 hours of readings that day). Today is never one:
+        -- it is not over, and the readings that end in it also carry hours of yesterday (a 6-hour share, or a long gap after
+        -- the job stopped), so from noon on it reached 18 «hours» and counted as whole (integration review 2026-12-09)
         select max(x.s * 24 / nullif(x.h, 0)) into peor from (
           select sum((l.datos -> 'delta' ->> k)::numeric) as s, sum((l.datos -> 'delta' ->> 'horas')::numeric) as h
-            from (select medido_en, datos from canopy.consumo_lecturas union all select ahora, jsonb_build_object('delta', d)) l
+            from canopy.consumo_lecturas l
            where l.medido_en > ahora - interval '14 days' and (l.datos -> 'delta' ->> k) is not null
+             and ((l.medido_en - interval '6 hours') at time zone 'UTC')::date < ((ahora - interval '6 hours') at time zone 'UTC')::date
            group by ((l.medido_en - interval '6 hours') at time zone 'UTC')::date) x
          where x.h >= 18;
         -- the projection uses the worse of today's rate and the worst day: one busy day keeps the warning for 14 days

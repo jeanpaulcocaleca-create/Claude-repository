@@ -382,5 +382,27 @@ select test.eq((select (r -> 'avisar' ? 'registros')::text || ' ' || (r -> 'aler
 select test.ok((select r ->> 'mensaje' like 'Posible AVISO 75 % (ventana corta de 6 h: se confirma con un día de lecturas): Consultas registradas%'
                        and r ->> 'mensaje' not like '%Bien:%' from r25b), '25 the message says «Posible AVISO», never «Bien»');
 
+-- 26) today is never a «whole day» for the worst day (integration review 2026-12-09: from noon in Costa Rica, readings ending
+--     today carried 18 «hours», partly yesterday's, and today counted as a whole day; the suite failed in the UTC evening).
+--     Readings: one at -26 h, one at -18 h with no traffic, then the job stopped and the next reading, now, brings 18 hours of
+--     traffic in one share. At every hour of the day that share ends today: before the fix it alone made today «whole»
+delete from canopy.consumo_lecturas;
+select canopy.consumo_tomar() is not null as primera;
+select test.pasar580(8);
+select test.paso580(0, 0, 0) is not null as quieta;                  -- at -8 h → moved to -18 h below
+select test.pasar580(18);
+update extensions.pg_stat_statements set calls = calls + 26000 where query like '%"menu_categories"%' and dbid <> 1;
+create temp table r26 as select canopy.consumo_tomar() as r;
+select test.eq((select (test.item580(r, 'registros') ->> 'ventana_horas') || ' ' || (test.item580(r, 'registros') ->> 'ritmo_dia') || ' '
+                       || coalesce(test.item580(r, 'registros') ->> 'peor_dia', 'null') || ' ' || (test.item580(r, 'registros') ->> 'base_ritmo') || ' '
+                       || (test.item580(r, 'registros') ->> 'dias_cupo_base') from r26),
+               '26.0 24000000 null hoy hoy', '26 a reading that ends today is not a whole day: no worst day yet, the rate over the window (24 MB a day)');
+select test.ok((select test.motivos580(r) like '%la lectura anterior tiene 18 horas%' from r26), '26 the gap itself still fails the reading');
+-- the next day the same 18 hours are a day of the past: they count (one day later the share lies in yesterday)
+select test.pasar580(24);
+create temp table r26b as select test.paso580(1000) as r;
+select test.ok((select coalesce((test.item580(r, 'registros') ->> 'peor_dia')::numeric, 0) >= 26000000 * 24 / 26 from r26b),
+               '26 a past day with the long share counts as its day once today is over');
+
 select test.done();
 rollback;

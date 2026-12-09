@@ -45,7 +45,7 @@ known_fn(fn, h, ver) as (values
   ('canopy._consumo_texto(p text)', '94a27a2e57ff', '0044'),
   ('canopy.backfill_order_times()', 'b8d75bc0804c', '0003'),
   ('canopy.backup_report(p_source text, p_status text, p_started_at timestamp with time zone, p_size_bytes bigint, p_file_name text, p_restore_test text, p_row_counts jsonb, p_detail text)', '38acfb1517b4', '0002'),
-  ('canopy.consumo_tomar(p_falla text)', 'a2a2048596d7', '0044'),
+  ('canopy.consumo_tomar(p_falla text)', 'e3b2be0fa7c2', '0044'),
   ('canopy.einvoice_mark(p_id uuid, p_status text, p_provider text, p_provider_ref text, p_clave text, p_consecutive text, p_response jsonb, p_error text)', '5c23c82e7179', '0018'),
   ('canopy.fx_record_hacienda(p_body jsonb)', '84b0786a9061', '0010'),
   ('canopy.migration_begin(p_version integer, p_name text)', '89428866b185', '0000'),
