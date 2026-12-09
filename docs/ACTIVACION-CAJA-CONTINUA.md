@@ -1,0 +1,138 @@
+# La Caja sigue vendiendo · versión 1 (D-071) · cómo activarla
+
+Para el dueño y el personal. Martes 8 de diciembre de 2026.
+
+**Estado: construida y probada en copias locales. No está publicada.** Publicarla es un permiso suyo (docs/PUBLICAR.md).
+No lleva cambio de base de datos: no hay nada que pegar en el SQL Editor. Lo que dice esta guía se comprobó en pruebas
+automáticas con un navegador de computadora (Chromium) contra un sustituto local de Supabase; **no se ha probado en un
+iPad, en un iPhone, en Safari, con la impresora del café ni con el Supabase real** (un 402 real no se puede ensayar).
+
+## 1. Qué cambia, en una página
+
+Del 24 al 29 de noviembre Supabase rechazó todo (código 402). Cada caja perdió su ingreso y no pudo vender, la cocina
+mostró «Nada que preparar» y el reloj no guardó marcas. Con esta versión:
+
+| Antes | Ahora |
+|---|---|
+| Un rechazo del sistema borraba el ingreso del aparato | El aparato **conserva su ingreso**. Solo lo termina un «este ingreso ya no vale» del propio servicio de ingreso, o «Cerrar sesión» |
+| Sin ingreso, la Caja mostraba el formulario de correo y contraseña | La Caja **abre la pantalla de venta con lo que tiene el aparato** (su ingreso, aunque esté vencido; el menú, los números y el modo guardados), también tras recargar o reiniciar el navegador |
+| «El sistema rechazó esta venta» (invitaba a marcarla otra vez) | «El sistema no responde. Las ventas se guardan en este aparato y se envían solas cuando vuelva.» |
+| Las ventas pendientes vivían en un solo lugar del navegador | **Segunda copia** en otro almacenamiento del navegador (IndexedDB); si la primera se pierde, la copia las devuelve. Ninguna sube dos veces |
+| Nada avisaba en la pantalla de ingreso | La pantalla de ingreso dice «N ventas de este aparato todavía no están en el sistema» y deja **imprimir o descargar la lista** |
+| Un pedido de cocina que no llegaba se perdía de vista | La Caja ofrece **«Imprimir comanda»** para cada pedido que no llegó a la pantalla de cocina |
+| Cocina: «Nada que preparar por ahora» aunque no leía nada; colores congelados | Cocina: «Esta pantalla no está recibiendo pedidos.» Las comandas que tenía siguen, y su color cambia con el tiempo de espera |
+| Reloj: la frase de Supabase en inglés; sin nombres tras recargar | Reloj: los nombres de la última lectura y «Ahora no se pueden guardar marcas. Anote en la hoja de papel…». Todo en español |
+| Las páginas dependían de un servidor externo (jsDelivr) para abrir | La biblioteca de Supabase se sirve desde el propio sitio, idéntica byte por byte |
+| — | Página nueva **«Un día sin el sistema»** (`contingencia.html`), el procedimiento en papel, enlazada desde los avisos |
+
+Lo que **no** hace (a propósito):
+
+- No guarda marcas del reloj en la tableta: eso es la versión 6, apagada hasta que el contador la apruebe.
+- No deja empezar a vender sin un ingreso guardado («Empezar sin el sistema» quedó fuera: en las pruebas se vendía sin
+  contraseña). Un aparato que nunca ingresó, o que cerró sesión, necesita el sistema para volver a ingresar.
+- No hace funcionar lo que necesita el sistema: descuentos con código, anulaciones, ventas anteriores, «Hoy» (abrir y
+  cerrar la caja), las cuentas que ya estaban en el sistema. Cada botón lo dice en español y no abre nada.
+- No cambia precios, recetas, el cierre de caja ni ninguna regla de impuestos. No toca la base de datos.
+
+## 2. Qué significa cada mensaje
+
+| Dónde | Mensaje | Qué hacer |
+|---|---|---|
+| Caja, bajo la barra de arriba | «El sistema no responde. Las ventas se guardan en este aparato y se envían solas cuando vuelva.» | Seguir cobrando. No marcar dos veces. El enlace «Qué hacer en papel» abre el procedimiento |
+| Caja, bajo la barra de arriba | «Este aparato no tiene internet. Las ventas se guardan…» | Igual. Revisar el wifi del aparato |
+| Caja, aviso de conexión | «sin sistema · N en este dispositivo» / «sin conexión · N en este dispositivo» | N ventas esperan en el aparato. Tocarlo muestra la lista y los botones «Imprimir la lista» y «Descargar la lista» |
+| Caja, bajo la barra | «#12 · no está en la pantalla de cocina» con «Imprimir comanda» | Imprimirla y llevarla a cocina. Después dice «comanda impresa» y «Imprimir otra vez» |
+| Caja, al tocar Descuento, Órdenes u Hoy | «Los descuentos necesitan el sistema…», «Las órdenes de hoy y las anulaciones necesitan el sistema…», «Abrir o cerrar la caja necesita el sistema…» | Precio completo; anulaciones, fondo y conteo en papel (contingencia.html) |
+| Caja, al tocar «Cerrar sesión» sin sistema | «El sistema no responde: si cierra la sesión, este aparato no podrá volver a ingresar ni vender hasta que responda. ¿Cerrar la sesión de todos modos?» | Normalmente: **Cancelar** |
+| Pantalla de ingreso de la Caja | «N ventas de este aparato todavía no están en el sistema.» | No limpiar el navegador. Ingresar cuando el sistema responda: suben solas. Un encargado puede imprimir o descargar la lista |
+| Pantalla de ingreso (todas) | «El sistema está rechazando todas las solicitudes en este momento (no es su contraseña). Intente de nuevo cuando responda.» | Esperar. La contraseña escrita se borra de la casilla y no se guarda en ningún lado |
+| Cocina | «Esta pantalla no está recibiendo pedidos.» + «El sistema no responde. Los pedidos nuevos llegan desde la caja en una comanda de papel.» y «Última lectura a las HH:MM.» | Trabajar con las comandas de papel. Al volver el sistema, quitar con «Listo» lo ya entregado |
+| Reloj | «El sistema no responde» · «Ahora no se pueden guardar marcas. Anote en la hoja de papel…» | Anotar nombre, fecha y hora en la hoja; un encargado lo pasa después a «Horas y equipo» |
+| Reloj, al marcar | «No se guardó: el sistema no responde. Anote su hora en la hoja de papel; un encargado la pasa después.» | Igual |
+
+Cuando el sistema vuelve, los avisos se van solos: la Caja sube lo guardado (cada venta una vez, con su hora y su día
+reales), la cocina vuelve a leer, el reloj vuelve a la vista normal. No hay que recargar.
+
+## 3. Antes de publicar
+
+1. Las pruebas automáticas en verde en la etiqueta que va a publicar (docs/PUBLICAR.md, «Antes de publicar»).
+2. Leer y aprobar los textos de la sección 2 (son los que verá el personal) y la página «Un día sin el sistema».
+3. Elegir el momento: fuera de horario, con **todas las cajas en «en línea»** y sin ventas pendientes (docs/PUBLICAR.md,
+   punto 6).
+4. Imprimir la página «Un día sin el sistema» (una vez publicada) y dejarla junto a cada caja con la hoja de marcas.
+
+## 4. Publicar
+
+Como cualquier versión: docs/PUBLICAR.md («Publicar»). No hay migración. Guarde antes el sitio de hoy como
+`sitio-AAAA-MM-DD` (para volver atrás exacto).
+
+## 5. Después de publicar: abrir la versión nueva en CADA aparato con el sistema sano
+
+**Esto es lo más importante.** Un aparato queda protegido solo después de cargar una vez la versión nueva, con el sistema
+funcionando: ahí guarda el menú, los números, el modo de cobro y la lista del equipo, y empieza la segunda copia. Un
+aparato que no se abrió desde la publicación sigue con la versión vieja y, ante un rechazo como el de noviembre,
+**perdería su ingreso otra vez**.
+
+En cada caja, iPad, tableta de cocina y tableta del reloj, el mismo día:
+
+1. Abra la página de siempre (Caja, Cocina o Reloj) con el navegador y el ícono de siempre.
+2. Si no se actualizó sola, recárguela entre ventas (o espere: la Caja se recarga sola entre ventas al ver «actualización
+   lista»).
+3. Caja: el aviso dice «en línea». Toque el menú una vez (que se vean los productos) y, si usa números de retiro, que
+   aparezcan al cobrar.
+4. Reloj: que se vean los nombres del equipo.
+5. Anote en una lista qué aparatos ya cargaron la versión nueva.
+
+## 6. Cómo comprobar cada caja (sin hacer ventas de prueba)
+
+Con el café cerrado o en un momento tranquilo, en cada caja, después del paso 5, **sin recargar la página**:
+
+1. Apague el wifi del aparato (o el modo avión).
+2. En segundos debe verse, bajo la barra de arriba, «Este aparato no tiene internet. Las ventas se guardan en este aparato
+   y se envían solas cuando vuelva.», y «sin conexión» en el aviso de conexión.
+3. Ponga un producto en el pedido y toque «Descuento»: debe decir que necesita internet. Quite el producto con «Limpiar
+   pedido». **No cobre**: una venta de prueba sería una venta real.
+4. Encienda el wifi: en menos de un minuto el aviso se va y dice «en línea».
+
+En la tableta del reloj, con el wifi apagado: tocar «Reloj de marcas» otra vez (o esperar un minuto) muestra los nombres y
+«Anote en la hoja de papel». En cocina, con el wifi apagado: «Esta pantalla no está recibiendo pedidos.»
+
+Un rechazo como el de noviembre (402) no se puede provocar desde el café: se probó en las pruebas automáticas.
+
+## 7. Riesgos
+
+- **Safari (iPad, iPhone) borra lo guardado por una página tras 7 días sin usarla.** Una caja iPad que no se abre en una
+  semana pierde su ingreso, su menú guardado y sus ventas pendientes (si las tuviera). Ábrala al menos una vez por semana
+  con el sistema sano, y nunca deje ventas pendientes en un iPad que no se usará.
+- **iPads, iPhones, Safari y la impresora no se probaron.** Las pruebas son en Chromium de computadora. La comanda y la
+  lista se imprimen con la misma impresión que el recibo; el papel y el corte dependen del controlador de la impresora.
+- **Solo protege a los aparatos que cargaron la versión nueva** (sección 5).
+- **Un aparato que cierra sesión durante un corte no puede volver a ingresar** hasta que el sistema responda. La Caja lo
+  pregunta antes. Si se cierra sesión sin sistema, el ingreso se olvida solo en ese aparato; en el servidor queda válido
+  hasta que vence (no lo puede usar nadie: no queda guardado en ningún lado).
+- **Ventas con su fecha real después de un corte largo.** Cada venta sube con su hora y cuenta en su día. Si la caja de
+  ese día ya se cerró, la venta queda marcada «después del cierre» y el contador la revisa (guía de recuperación,
+  sección 5). El costo de ventas de una venta que llega tarde queda en el día en que sube (igual que antes; ver
+  `docs/VENTAS-PAPEL-FECHA-REAL.md`, «Costo de ventas»). Un corte largo hace que pase más seguido.
+- **El efectivo de una venta de más de 14 días** no guarda lo recibido ni el vuelto (el total sí). Una caja no debería
+  quedar tanto tiempo sin subir.
+- **Un servicio que responde «no» de una forma desconocida al renovar el ingreso** deja el ingreso guardado sin poder
+  renovarse: la Caja sigue guardando ventas y muestra el aviso. Si dura con internet y el sistema funcionando en los demás
+  aparatos: «Cerrar sesión» y volver a ingresar (las ventas guardadas no se pierden).
+- **El primer arranque durante un corte puede tardar unos 25 segundos en mostrar el aviso de las cajas en segundo plano**
+  (la biblioteca de Supabase reintenta la renovación): la pantalla de venta abre de inmediato y se puede cobrar; lo que
+  necesita el sistema espera.
+- **Mientras el sistema rechaza, cada aparato pregunta cada 15 a 20 segundos** si ya volvió (antes, cada 4 a 5). Supabase
+  puede contar esas preguntas.
+- La lista de ventas pendientes se imprime o descarga sin PIN: muestra horas, productos, totales y el nombre que se
+  escribió en el pedido, lo mismo que ya muestra la Caja.
+
+## 8. Vuelta atrás
+
+No hay cambio de base de datos: volver atrás es publicar la versión anterior.
+
+1. GitHub → Actions → «Publish website (PRODUCTION · manual only)» desde la etiqueta anterior (docs/PUBLICAR.md,
+   «Volver a la versión anterior»), o el sitio guardado `sitio-AAAA-MM-DD`.
+2. Las ventas que un aparato tenga pendientes **no se pierden**: la versión anterior lee la misma lista
+   (`hg-pos-queue`) y las sube igual. La segunda copia queda guardada sin uso.
+3. Con la versión anterior, un rechazo como el de noviembre vuelve a borrar el ingreso de los aparatos.

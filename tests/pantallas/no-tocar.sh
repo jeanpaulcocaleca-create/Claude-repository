@@ -26,10 +26,10 @@ CHANGED=(website/index.html website/lang.js website/gabriel-barboza.html)
 # served from the site itself (every page that loads it), the sign-in kept through a refusal (login.js), the POS,
 # kitchen and time clock that keep working or say plainly they cannot, the contingency page and the offline start
 NEW+=(website/vendor/supabase-js-2.49.1/supabase.js website/vendor/supabase-js-2.49.1/591.supabase.js
-      website/vendor/supabase-js-2.49.1/LICENSE)
+      website/vendor/supabase-js-2.49.1/LICENSE website/contingencia.html)
 CHANGED+=(website/accounting.html website/admin.html website/contabilidad.html website/home.html website/insights.html
           website/inventory.html website/kitchen.html website/pantallas.html website/pos.html website/proveedores.html
-          website/reset.html website/room.html website/sales.html website/time.html)
+          website/reset.html website/room.html website/sales.html website/time.html website/login.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

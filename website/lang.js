@@ -50,6 +50,96 @@
     'That code did not work. Codes change every 30 seconds, try the newest one.': 'Ese código no funcionó. Los códigos cambian cada 30 segundos; pruebe el más reciente.',
     'Nothing to print yet.': 'Todavía no hay nada que imprimir.',
 
+    /* version 1, «La Caja sigue vendiendo» (D-071): the system refusing or not answering, said plainly */
+    'The system is refusing every request right now (it is not your password). Try again when it answers.':
+      'El sistema está rechazando todas las solicitudes en este momento (no es su contraseña). Intente de nuevo cuando responda.',
+    'What to do on paper': 'Qué hacer en papel',
+    'The system is not answering. Sales are kept on this device and go up by themselves when it is back.':
+      'El sistema no responde. Las ventas se guardan en este aparato y se envían solas cuando vuelva.',
+    'This device has no internet. Sales are kept on this device and go up by themselves when it is back.':
+      'Este aparato no tiene internet. Las ventas se guardan en este aparato y se envían solas cuando vuelva.',
+    'no system': 'sin sistema', 'no system · {n} on this device': 'sin sistema · {n} en este dispositivo',
+    'Print the list': 'Imprimir la lista', 'Download the list': 'Descargar la lista',
+    '1 sale from this device is not in the system yet.': '1 venta de este aparato todavía no está en el sistema.',
+    '{n} sales from this device are not in the system yet.': '{n} ventas de este aparato todavía no están en el sistema.',
+    'not on the kitchen screen': 'no está en la pantalla de cocina', 'kitchen slip printed': 'comanda impresa',
+    'Print kitchen slip': 'Imprimir comanda', 'Print again': 'Imprimir otra vez',
+    'The system is not answering: once signed out, this device cannot sign in again or sell until it answers. Sign out anyway?':
+      'El sistema no responde: si cierra la sesión, este aparato no podrá volver a ingresar ni vender hasta que responda. ¿Cerrar la sesión de todos modos?',
+    'Discounts need the system to check the codes, and it is not answering now. Charge the full price, or wait for a manager.':
+      'Los descuentos necesitan el sistema para revisar los códigos, y ahora no responde. Cobre el precio completo o espere al encargado.',
+    'Opening or closing the register needs the system, and it is not answering now. Write the float or the count on paper and do it when the system answers.':
+      'Abrir o cerrar la caja necesita el sistema, y ahora no responde. Anote el fondo o el conteo en papel y hágalo cuando el sistema responda.',
+    "Today's orders and voids need the system, and it is not answering now. Write a void on paper (what, how much, who, why) and record it with a PIN before the register closes that day.":
+      'Las órdenes de hoy y las anulaciones necesitan el sistema, y ahora no responde. Anote la anulación en papel (qué, cuánto, quién, por qué) y regístrela con PIN antes de cerrar la caja ese día.',
+    'Earlier sales need the system, and it is not answering now.': 'Las ventas anteriores necesitan el sistema, y ahora no responde.',
+    'This bill is in the system, which is not answering now. Charge it when the system answers.':
+      'Esta cuenta está en el sistema, que ahora no responde. Cóbrela cuando el sistema responda.',
+    'This screen is not receiving orders.': 'Esta pantalla no está recibiendo pedidos.',
+    'This device has no internet.': 'Este aparato no tiene internet.',
+    'The system is not answering. New orders come from the counter on a paper slip.':
+      'El sistema no responde. Los pedidos nuevos llegan desde la caja en una comanda de papel.',
+    'It tries again by itself every few seconds.': 'Vuelve a intentarlo sola cada pocos segundos.',
+    'Last read at {x}.': 'Última lectura a las {x}.',
+    'The system is not answering: once signed out, this screen cannot sign in again until it answers. Sign out anyway?':
+      'El sistema no responde: si cierra la sesión, esta pantalla no podrá volver a ingresar hasta que responda. ¿Cerrar la sesión de todos modos?',
+    'Not saved: the system is not answering. Tell the counter the order is ready.':
+      'No se guardó: el sistema no responde. Avise en la caja que el pedido está listo.',
+    'The system is not answering': 'El sistema no responde',
+    'Punches cannot be saved now. Write your name, the date and the time you start or finish on the paper sheet; a manager enters it in Hours later.':
+      'Ahora no se pueden guardar marcas. Anote en la hoja de papel su nombre, la fecha y la hora de entrada o de salida; un encargado la pasa después a Horas.',
+    'Names as of {x}.': 'Nombres al {x}.', 'This device has no list of the team yet.': 'Este aparato todavía no tiene la lista del equipo.',
+    'Write it on the paper sheet': 'Anótelo en la hoja de papel',
+    '{n}: write your time on the paper sheet. It cannot be saved now.': '{n}: anote su hora en la hoja de papel. Ahora no se puede guardar.',
+    'Not saved: the system is not answering. Write your time on the paper sheet; a manager enters it later.':
+      'No se guardó: el sistema no responde. Anote su hora en la hoja de papel; un encargado la pasa después.',
+    'The system is not answering, so this was not saved. Try again when it answers.':
+      'El sistema no responde, así que esto no se guardó. Intente de nuevo cuando responda.',
+    'The system is not answering: once signed out, this device cannot sign in again until it answers. Sign out anyway?':
+      'El sistema no responde: si cierra la sesión, este aparato no podrá volver a ingresar hasta que responda. ¿Cerrar la sesión de todos modos?',
+    'Could not save: {x}': 'No se pudo guardar: {x}',
+    /* contingencia.html: a day without the system */
+    'A day without the system': 'Un día sin el sistema',
+    'What to do when the POS, the kitchen screen or the time clock say the system is not answering, or when there is no internet. This page works without the system.':
+      'Qué hacer cuando la Caja, la pantalla de cocina o el Reloj dicen que el sistema no responde, o cuando no hay internet. Esta página funciona sin el sistema.',
+    'First': 'Primero',
+    "Never clear the browser's data, never use a private window and never change the date or time of a tablet: the sales are kept there.":
+      'Nunca borre los datos del navegador, no use ventana privada ni cambie la fecha o la hora de una tableta: ahí están guardadas las ventas.',
+    'Tell the owner or the manager: when it started and what the screen says (a photo, without passwords or PINs).':
+      'Avise al dueño o al encargado: a qué hora empezó y qué dice la pantalla (una foto, sin contraseñas ni PIN).',
+    'Do not tap Sign out while the system does not answer: the device could not sign in again.':
+      'No toque «Cerrar sesión» mientras el sistema no responda: el aparato no podría volver a ingresar.',
+    'If the POS opens, keep charging there: each sale is kept on the device and goes up by itself when the system is back. Never ring it again.':
+      'Si la Caja abre, siga cobrando ahí: cada venta queda guardada en el aparato y se envía sola cuando el sistema vuelva. Nunca la marque otra vez.',
+    '«no system» or «offline» at the top of the POS is expected: the number next to it is how many sales wait on the device.':
+      '«sin sistema» o «sin conexión» arriba en la Caja es lo esperado: el número al lado es cuántas ventas esperan en el aparato.',
+    'Without the system these do not work: discounts with a code, voids, earlier sales, Today (opening and closing the register) and the bills that were already in the system. Charge the full price, and write on paper each void (what, how much, who, why) and the register\'s float or count.':
+      'Sin el sistema no funcionan: descuentos con código, anulaciones, ventas anteriores, «Hoy» (abrir y cerrar la caja) ni las cuentas que ya estaban en el sistema. Cobre el precio completo y anote en papel cada anulación (qué, cuánto, quién, por qué) y el fondo o el conteo de la caja.',
+    'If the POS does not open (it asks for email and password): sell on paper, as below. Do not type those notes into the POS later: the owner decides with the accountant how they are recorded with their real date.':
+      'Si la Caja no abre (pide correo y contraseña): venda en papel, como se indica abajo. No digite después esas notas en la Caja: el dueño decide con el contador cómo se registran con su fecha real.',
+    'Sales on paper': 'Ventas en papel',
+    'One note per sale, numbered by day: P and the day, a dash and the number (on the 24th: P24-001, P24-002…).':
+      'Una nota por venta, numerada por día: P y el día, un guion y el número (el día 24: P24-001, P24-002…).',
+    'On each note: the time, the items with their price, the total, how it was paid (cash, card or SINPE) and who charged it.':
+      'En cada nota: la hora, los productos con su precio, el total, la forma de pago (efectivo, tarjeta o SINPE) y quién cobró.',
+    'Keep apart the notes with a discount, a courtesy or dollars.': 'Aparte las notas con descuento, cortesía o dólares.',
+    "At closing: the cash of the notes in one envelope per day, with its total written on it; the card terminal's closing written down; who counted it and where it is kept.":
+      'Al cerrar: el efectivo de las notas en un sobre por día, con su total escrito; el cierre del datáfono anotado; quién lo contó y dónde quedó.',
+    'If the kitchen screen says it is not receiving orders, the orders come on paper: the POS offers Print kitchen slip for each order that did not arrive.':
+      'Si la pantalla de cocina dice que no está recibiendo pedidos, los pedidos llegan en papel: la Caja ofrece «Imprimir comanda» para cada pedido que no llegó.',
+    'Without a printer: write the slip by hand (number, items, time).': 'Sin impresora: escriba la comanda a mano (número, productos, hora).',
+    'When the system is back the orders appear on the screen: take away with Ready the ones already handed over.':
+      'Cuando el sistema vuelva, los pedidos aparecen en la pantalla: quite con «Listo» los que ya se entregaron.',
+    'Without the system no punch is saved. Each person writes on the paper sheet: name, date, time in and time out.':
+      'Sin el sistema no se guarda ninguna marca. Cada persona anota en la hoja de papel: nombre, fecha, hora de entrada y hora de salida.',
+    'A manager enters them later in Hours and team, with the reason «system outage».':
+      'Un encargado las pasa después a «Horas y equipo», con el motivo «corte del sistema».',
+    'When the system is back': 'Cuando el sistema vuelva',
+    'Open the POS on every device that charged, in the same browser as always, until it says «online». If a device says that sales from this device are not in the system yet, do not clear it: sign in and wait.':
+      'Abra la Caja en cada aparato que cobró, con el navegador de siempre, hasta que diga «en línea». Si un aparato dice que hay ventas de este aparato que todavía no están en el sistema, no lo limpie: ingrese y espere.',
+    'The owner follows the recovery guide with the accountant before the register of those days is closed.':
+      'El dueño sigue la guía de recuperación con el contador antes de cerrar la caja de esos días.',
+
     /* Canopy OS · Phase 0: updates, refunds, inventory history */
     'A new version is ready. It updates by itself when you finish what you are doing.': 'Hay una versión nueva. Se actualiza sola cuando termine lo que está haciendo.',
     'Update now': 'Actualizar ahora', 'update ready': 'actualización lista',

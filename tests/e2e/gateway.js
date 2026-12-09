@@ -5,7 +5,10 @@
        /auth/v1/*  -> sign-in for the test logins (cafe@ / owner@ / contador@test.local, password "test"),
                       sessions signed with the TEST secret only
        /storage/v1/* -> empty answers
-   config.js maps 127.0.0.1 to the "local" environment, so the pages talk to this and never to Supabase. */
+   config.js maps 127.0.0.1 to the "local" environment, so the pages talk to this and never to Supabase.
+   A test can make it refuse like Supabase did from 24 to 29 November 2026 (version 1, D-071): opts.fault() returns
+   {status, body, type, only} (a readable refusal, e.g. 402 with its CORS headers: the preflight still answers) or
+   {hang: true, only} (the request never gets an answer); only = 'auth' | 'rest' | 'refresh' | undefined (everything). */
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -58,11 +61,27 @@ function readBody(req) {
 }
 
 const STORE = new Map();   // test Storage: "bucket/path" -> {body, type}
+const HUNG = new Set();    // requests held without an answer (fault {hang: true})
+function dropHung() { for (const r of HUNG) { try { r.socket.destroy(); } catch (e) {} } HUNG.clear(); }
+function faultFor(f, u) {
+  if (!f) return null;
+  if (f.only === 'auth' && !u.pathname.startsWith('/auth/v1/')) return null;
+  if (f.only === 'rest' && !u.pathname.startsWith('/rest/v1/')) return null;
+  if (f.only === 'refresh' && !(u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'refresh_token')) return null;
+  return f;
+}
 function supabaseHandler(opts) {
   return async (req, res) => {
     const u = new URL(req.url, 'http://x');
     if (req.method === 'OPTIONS') return send(res, 204);
     if (opts.offline && opts.offline()) { req.socket.destroy(); return; }       // simulate "no internet"
+    const f = faultFor(opts.fault && opts.fault(), u);
+    if (f && opts.faultSeen) opts.faultSeen(req.method + ' ' + u.pathname + u.search);
+    if (f && f.hang) { HUNG.add(res); res.on('close', () => HUNG.delete(res)); return; }   // never answers
+    if (f) {
+      res.writeHead(f.status, Object.assign({ 'Content-Type': f.type || 'application/json' }, CORS));
+      return res.end(typeof f.body === 'string' ? f.body : JSON.stringify(f.body || {}));
+    }
     const body = await readBody(req);
     if (u.pathname.startsWith('/rest/v1/')) {
       const target = 'http://127.0.0.1:' + opts.postgrestPort + u.pathname.slice('/rest/v1'.length) + u.search;
@@ -171,4 +190,4 @@ function start(opts) {
   ]).then(() => ({ close: () => { site.close(); api.close(); } }));
 }
 
-module.exports = { start, sessionFor, sign, SECRET, USERS, STORE };
+module.exports = { start, sessionFor, session, sign, decode, SECRET, USERS, STORE, dropHung };

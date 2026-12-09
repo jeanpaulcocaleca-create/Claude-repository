@@ -76,8 +76,9 @@ async function startPostgrest(bin, db, port) {
   }
   const bin = postgrestBin();
   const gw = require('./gateway');
-  const state = { offline: false, release: null };
-  const server = await gw.start({ siteRoot: SITE_ROOT, sitePort: SITE_PORT, postgrestPort: PGRST_PORT, offline: () => state.offline, release: () => state.release });
+  const state = { offline: false, release: null, fault: null, faulted: [] };
+  const server = await gw.start({ siteRoot: SITE_ROOT, sitePort: SITE_PORT, postgrestPort: PGRST_PORT, offline: () => state.offline, release: () => state.release,
+                                  fault: () => state.fault, faultSeen: (r) => state.faulted.push(r) });
   const { chromium } = playwright();
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 
@@ -89,10 +90,12 @@ async function startPostgrest(bin, db, port) {
     for (const t of tests) {
       psql(['-d', 'postgres', '-c', `drop database if exists "${DB}" with (force)`, '-c', `create database "${DB}" template "${TPL}"`]);
       const pgrst = await startPostgrest(bin, DB, PGRST_PORT);
-      state.offline = false; state.release = null;
+      state.offline = false; state.release = null; state.fault = null; state.faulted = []; gw.dropHung();
       const t0 = Date.now();
       try {
-        await t.run({ browser, setOffline: (v) => { state.offline = !!v; }, setRelease: (r) => { state.release = r || null; } });
+        await t.run({ browser, setOffline: (v) => { state.offline = !!v; }, setRelease: (r) => { state.release = r || null; },
+                      /* the stand-in refuses or stays silent like Supabase (gateway.js); faulted() lists what it refused */
+                      setFault: (f) => { state.fault = f || null; if (!f || !f.hang) gw.dropHung(); }, faulted: () => state.faulted.slice() });
         pass++; console.log(`  ok    ${f} › ${t.name} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
       } catch (e) {
         fail++; failed.push(`${f} › ${t.name}`);

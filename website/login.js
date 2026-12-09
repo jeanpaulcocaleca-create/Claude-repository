@@ -5,7 +5,15 @@
    On a tablet a login fails for reasons the page used to hide behind one sentence: a word the keyboard
    capitalised or corrected, a space after a suggested word, a saved password filled in by the tablet,
    a login that was never confirmed, too many tries from the café's connection, or no internet.
-   The fields stay plain, Show lets the person read the password, and the message says which it was. */
+   The fields stay plain, Show lets the person read the password, and the message says which it was.
+
+   Since version 1 («La Caja sigue vendiendo», D-071) it also keeps a device's sign-in when the system refuses or does
+   not answer (see «the system refusing or not answering» below) and gives the pages:
+     HG_LOGIN.health()      {ok} or {ok: false, kind: 'refused'|'limited'|'server'|'timeout'|'network'|'offline', since}
+                            (and the window event 'hg-health' when it changes)
+     HG_LOGIN.held()        the sign-in this device holds, even expired (to open the page from it), or null
+     HG_LOGIN.session(db)   the library's sign-in, or the held one when the library could not renew it
+     HG_LOGIN.signOut(db)   «Cerrar sesión» that always signs this device out */
 (function () {
   'use strict';
   var MSG = {
@@ -18,6 +26,7 @@
     server: 'The sign-in server is not answering. Wait a minute and try again.',
     disabled: 'Email sign-in is switched off in Supabase. Ask the owner.',
     captcha: 'Supabase asks for a captcha that this page does not have. The owner must switch it off.',
+    refused: 'The system is refusing every request right now (it is not your password). Try again when it answers.',
     other: 'That login did not work.'
   };
   var EDGE = /^[\s​-‍﻿]+|[\s​-‍﻿]+$/g;
@@ -30,6 +39,7 @@
     if (c === 'user_banned' || /banned/i.test(m)) return 'banned';
     if (c === 'email_provider_disabled' || /logins are disabled/i.test(m)) return 'disabled';
     if (c === 'captcha_failed' || /captcha/i.test(m)) return 'captcha';
+    if (s === 402 || /^exceed_|quota/.test(c)) return 'refused';            /* the service refuses everyone (D-071) */
     if (n === 'AuthRetryableFetchError' && !s) return navigator.onLine === false ? 'offline' : 'network';
     if (n === 'AuthRetryableFetchError' || n === 'AuthUnknownError' || s >= 500) return 'server';
     return 'other';
@@ -92,6 +102,8 @@
         d.textContent = '(' + (r.error.code || r.error.name || 'error') + (r.error.status ? ' · ' + r.error.status : '') + ')';
         err.appendChild(d);
         if (k === 'invalid') pw.focus();
+        /* the system did not answer or refused everyone: nothing is kept for a later try, not even in the box */
+        if (k === 'refused' || k === 'server' || k === 'network' || k === 'offline') pw.value = '';
         return { ok: false, reason: k, error: r.error };
       }
       pw.value = '';
@@ -146,7 +158,10 @@
     clockNote();
   }
   var storage = {
-    getItem: function (k) { recheck(); return rawGet(k); },
+    /* while the system refuses or does not answer (or the person is signing out), the stored sign-in is handed to the
+       library as still valid for a while: it asks for no renewal it cannot get. The stored copy keeps its real expiry,
+       and «the same token saved again» below never writes this one back. */
+    getItem: function (k) { recheck(); var v = rawGet(k); return v && /-auth-token$/.test(k) && (outgoing || holding()) ? heldCopy(v) : v; },
     removeItem: rawDel,
     setItem: function (k, v) {
       try {
@@ -232,6 +247,108 @@
     } catch (e) {}
   }
 
+  /* ---------- the system refusing or not answering (version 1, «La Caja sigue vendiendo», D-071) ----------
+     From 24 to 29 November 2026 Supabase answered 402 to every request of the café. supabase-js 2.49.1 (auth-js 2.68.0)
+     takes a token renewal that gets any answer but 502/503/504 as final and deletes the device's sign-in, so every till
+     was signed out and could not sell. Here:
+     - a renewal the sign-in service does not explicitly refuse (402, 429, 5xx, an answer that is not its own, no answer
+       within 15 s, no network) reaches the library as a network failure: the sign-in is kept and renewed later. Only
+       «this sign-in is no longer valid» (REVOKED) from the sign-in service ends it;
+     - while the system refuses or does not answer, the device remembers it (hg-svc: which kind and since when, never a
+       secret) and the library gets the stored sign-in as still valid (storage.getItem), so it does not ask for a renewal
+       at every request; the first answer of the system ends that, and an expired sign-in is then renewed;
+     - every request to the database waits at most 30 s, to the sign-in service 15 s;
+     - «Cerrar sesión» through HG_LOGIN.signOut always ends the sign-in on this device, even when the system cannot be
+       told (then it is only forgotten here).
+     The pages say it with HG_LOGIN.health() and the 'hg-health' event, and open from HG_LOGIN.held(). */
+  var SVC = 'hg-svc', HOLD_MS = 18 * 3600000, REST_MS = 30000, AUTH_MS = 15000;
+  var REVOKED = /^(refresh_token_not_found|refresh_token_already_used|session_not_found|session_expired|user_not_found|user_banned)$/;
+  var outgoing = 0, here = null, svcMem = null;   /* here: what this page saw itself (null until the first answer) */
+  function svcGet() {
+    var v = svcMem;
+    if (ls) { try { v = JSON.parse(ls.getItem(SVC) || 'null'); } catch (e) {} }
+    return v && v.kind && typeof v.at === 'number' ? v : null;
+  }
+  function svcPut(v) {
+    svcMem = v;
+    if (ls) { try { if (v) ls.setItem(SVC, JSON.stringify(v)); else ls.removeItem(SVC); } catch (e) {} }
+  }
+  /* the stored sign-in is held while this device is offline, or the system refused or did not answer (on any page of
+     this device) within the last 18 hours and has not answered since */
+  function holding() {
+    if (navigator.onLine === false) return true;
+    var v = svcGet();
+    return !!v && Math.abs(Date.now() - v.at) < HOLD_MS;
+  }
+  function heldCopy(v) {
+    try {
+      var s = JSON.parse(v);
+      if (s && s.access_token && s.expires_at && s.expires_at * 1000 - Date.now() < 150000) {
+        s.expires_at = Math.floor(Date.now() / 1000) + 600;
+        return JSON.stringify(s);
+      }
+    } catch (e) {}
+    return v;
+  }
+  /* what this page saw itself: the system is taken as answering until this page has seen it refuse or stay silent
+     (a mark left by another page holds the sign-in, it never puts a notice on screen by itself) */
+  function health() {
+    if (navigator.onLine === false) return { ok: false, kind: 'offline', since: (here && here.since) || Date.now() };
+    if (here && !here.ok) return { ok: false, kind: here.kind, code: here.code, since: here.since };
+    return { ok: true, seen: !!here };
+  }
+  function emit() {
+    try { window.dispatchEvent(new CustomEvent('hg-health', { detail: health() })); } catch (e) {}
+  }
+  /* a refusal (402, 429, 5xx) or 30 s of silence says it at once; one reply merely lost on the way (a weak connection)
+     changes nothing, the second in a row does */
+  var strikes = 0;
+  function down(kind, code) {
+    strikes++;
+    if (strikes < 2 && kind === 'network' && !(here && !here.ok)) return;
+    var was = here, v = svcGet(), now = Date.now();
+    here = { kind: kind, code: code || null, since: was && !was.ok ? was.since : now };
+    svcPut({ kind: kind, code: code || null, since: v ? v.since : now, at: now });
+    if (!was || was.ok || was.kind !== kind) emit();
+  }
+  function up() {
+    var was = here;
+    strikes = 0;
+    here = { ok: true };
+    if (svcGet()) svcPut(null);
+    if (!was || !was.ok) emit();
+  }
+  addEventListener('online', emit);
+  addEventListener('offline', emit);
+  /* 402 the system refuses everyone (quota), 429 too many requests, 5xx a gateway or the database not answering */
+  function kindOf(status) {
+    return status === 402 ? 'refused' : status === 429 ? 'limited' : (status >= 502 && status <= 504) || status >= 520 ? 'server' : '';
+  }
+  /* the sign-in service's own «this sign-in is no longer valid» (its JSON, a 4xx), or '' */
+  function revoked(res) {
+    if (!(res.status >= 400 && res.status <= 404) || res.status === 402) return Promise.resolve('');
+    return res.clone().json().then(function (b) {
+      if (!b || typeof b !== 'object') return '';
+      var c = String((typeof b.code === 'string' && b.code) || b.error_code || '');
+      if (REVOKED.test(c)) return c;
+      if (b.error === 'invalid_grant' && /refresh token|session/i.test(String(b.error_description || b.msg || b.message || ''))) return 'invalid_grant';
+      return '';
+    }, function () { return ''; });
+  }
+  /* a request that gets no answer in ms is given up (the caller's own cancel still works) */
+  function timed(fn, input, init, ms) {
+    if (typeof AbortController !== 'function') return fn(input, init);
+    var ctl = new AbortController(), mine = false, sig = init && init.signal;
+    if (sig) { if (sig.aborted) ctl.abort(); else sig.addEventListener('abort', function () { ctl.abort(); }); }
+    var t = setTimeout(function () { mine = true; ctl.abort(); }, ms), p;
+    try { p = fn(input, Object.assign({}, init || {}, { signal: ctl.signal })); } catch (e) { clearTimeout(t); return Promise.reject(e); }
+    return Promise.resolve(p).then(function (r) { clearTimeout(t); return r; }, function (e) {
+      clearTimeout(t);
+      if (mine) { var x = new TypeError('No answer from the system in ' + Math.round(ms / 1000) + ' s (timeout)'); x.hgTimeout = true; throw x; }
+      throw e;
+    });
+  }
+
   /* createClient(URL, KEY, HG_LOGIN.options(other options)) */
   function options(base) {
     var o = Object.assign({}, base || {});
@@ -240,10 +357,23 @@
     var inner = g.fetch || function (a, b) { return window.fetch(a, b); };
     g.fetch = function (input, init) {
       var url = typeof input === 'string' ? input : (input && input.url) || '';
-      var used = bearer(input, init);
-      var p = inner(input, init);
+      var rest = /\/rest\/v1\//.test(url), auth = /\/auth\/v1\//.test(url);
+      if (!rest && !auth) return inner(input, init);                       /* Storage and others: as before */
+      var used = bearer(input, init), own = init && init.signal;
+      var renew = /\/auth\/v1\/token\?grant_type=refresh_token/.test(url), out = /\/auth\/v1\/logout(\?|$)/.test(url);
+      /* the library tries a failed renewal again for 25 s: within 15 s of a refusal it goes nowhere, the sign-in is kept */
+      if (renew && here && !here.ok && Date.now() - ((svcGet() || {}).at || 0) < 15000) {
+        return Promise.reject(new TypeError('The system is not answering: the sign-in is kept and renewed later'));
+      }
+      var p = timed(inner, input, init, auth ? AUTH_MS : REST_MS).then(function (res) {
+        if (!(renew && !res.ok)) { var k = kindOf(res.status); if (k) down(k, res.status); else up(); }
+        return res;
+      }, function (e) {
+        if (!(own && own.aborted)) down(navigator.onLine === false ? 'offline' : e && e.hgTimeout ? 'timeout' : 'network');
+        throw e;
+      });
       /* the database says the token expired (the clock was changed since it was stored): renew it on the next request */
-      if (/\/rest\/v1\//.test(url)) {
+      if (rest) {
         p.then(function (res) {
           if (res.status !== 401) return;
           res.clone().json().then(function (b) {
@@ -251,17 +381,57 @@
           }, function () {});
         }, function () {});
       }
-      if (/\/auth\/v1\/token\?grant_type=refresh_token/.test(url)) {
-        p.then(function (res) {
-          if (res.ok || res.status >= 500) return;
-          res.clone().json().then(function (b) { noteEnded(((b && (b.error_code || b.code)) || 'error') + ' · ' + res.status); },
-                                  function () { noteEnded(String(res.status)); });
-        }, function () {});
+      /* a renewal: only the sign-in service's explicit «no longer valid» reaches the library as a refusal (and the
+         sign-in ends, saying why); anything else is a network failure to it, so the sign-in stays on this device */
+      if (renew) {
+        p = p.then(function (res) {
+          if (res.ok) return res;
+          return revoked(res).then(function (why) {
+            if (why) { up(); noteEnded(why + ' · ' + res.status); return res; }
+            down(kindOf(res.status) || 'refused', res.status);
+            throw new TypeError('The sign-in could not be renewed now (' + res.status + '): this device keeps it');
+          });
+        });
+      }
+      /* «Cerrar sesión» (HG_LOGIN.signOut): when the system cannot be told, the sign-in still ends on this device */
+      if (out && outgoing) {
+        p = p.then(function (res) { return kindOf(res.status) ? new Response(null, { status: 204 }) : res; },
+                   function () { return new Response(null, { status: 204 }); });
       }
       return p;
     };
     o.global = g;
     return o;
+  }
+
+  /* the library's storage key for this page's database */
+  function storeKey() {
+    try { return 'sb-' + new URL(window.HG_CONFIG.url).hostname.split('.')[0] + '-auth-token'; } catch (e) { return ''; }
+  }
+  /* the sign-in this device holds (even expired), or null: a page opens from it before, or without, the system */
+  function held() {
+    var k = storeKey(); if (!k) return null;
+    try { var s = JSON.parse(rawGet(k) || 'null'); return s && s.access_token && s.refresh_token ? s : null; } catch (e) { return null; }
+  }
+  /* the sign-in as the library has it; when the library could not renew it but did not drop it, the one this device holds */
+  async function session(db) {
+    try {
+      var r = await db.auth.getSession();
+      if (r && r.data && r.data.session) return r.data.session;
+      return r && r.error ? held() : null;
+    } catch (e) { return held(); }
+  }
+  function later(ms, v) { return new Promise(function (ok) { setTimeout(function () { ok(v); }, ms); }); }
+  /* «Cerrar sesión»: always ends the sign-in on this device. The system is told when it answers; when it does not, the
+     sign-in is only forgotten here (no renewal is asked for just to sign out). Returns false when the page restarts. */
+  async function signOut(db, scope) {
+    outgoing++;
+    try {
+      var r = await Promise.race([db.auth.signOut({ scope: scope || 'local' }), later(20000, { error: { message: 'timeout' } })]);
+      if (r && r.error && held()) await Promise.race([db.auth.signOut({ scope: scope || 'local' }), later(8000)]);
+    } catch (e) {} finally { outgoing--; }
+    if (held()) { rawDel(storeKey()); location.reload(); return false; }
+    return true;
   }
 
   function setup() {
@@ -272,5 +442,6 @@
     recheck(); clockNote();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
-  window.HG_LOGIN = { signIn: signIn, addShow: addShow, why: why, options: options, storage: storage };
+  window.HG_LOGIN = { signIn: signIn, addShow: addShow, why: why, options: options, storage: storage,
+                      health: health, held: held, holding: holding, session: session, signOut: signOut };
 })();
