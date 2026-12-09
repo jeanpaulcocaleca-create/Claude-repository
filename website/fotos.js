@@ -25,6 +25,10 @@
      default); nitida (a card wider than a tile, like the QR menu's favourites): the large photo instead when the screen
      would stretch the 480 px thumbnail more than 1.25 times (ancho x devicePixelRatio over 600: a 3x phone); when it
      does not load, the other address once (only off the list); then falla(img).
+   HG_FOTOS.publicadas(base, fotos)  version 7 (docs/ACTIVACION-SITIO-PUBLICO.md): the photo list of the publisher's place
+                            (sitio.js gives it once it has read the published manifest): a photo on it and NOT on this
+                            site's own list (version 3) is drawn from the publisher's copy, with the same rule (listed:
+                            the copy only, fail closed); this site's own copy always comes first.
    HG_FOTOS.enMemoria(url, listo, {reintento, corte})  for the TVs: the page's ONE copy of a photo, kept in memory for
      the page's life. For an address of this site (its copies, assets/) or of the project's own Storage (a photo newer
      than the last publish): one download, then listo(src) with what every <img> and background draws from then on,
@@ -59,11 +63,18 @@
     try { var s = document.currentScript && document.currentScript.src; if (s) return new URL('.', s).href; } catch (e) {}
     return location.href.replace(/[#?].*$/, '').replace(/[^\/]*$/, '');
   })();
-  function copia(url) {
-    if (!LISTA) return null;
-    var e = Object.prototype.hasOwnProperty.call(LISTA.fotos, limpio(url)) ? LISTA.fotos[limpio(url)] : null;
+  var PUB = null, PUB_BASE = null;   /* version 7: the publisher's list and where its place starts */
+  function de(lista, raiz, url) {
+    if (!lista) return null;
+    var e = Object.prototype.hasOwnProperty.call(lista, limpio(url)) ? lista[limpio(url)] : null;
     var ruta = e && typeof e.ruta === 'string' ? e.ruta : '';
-    return /^(fotos|assets)\/[A-Za-z0-9._-]+$/.test(ruta) ? RAIZ + ruta : null;
+    return /^(fotos|assets)\/[A-Za-z0-9._-]+$/.test(ruta) ? raiz + ruta : null;
+  }
+  function copia(url) { return de(LISTA && LISTA.fotos, RAIZ, url) || de(PUB, PUB_BASE, url); }
+  function publicadas(base, fotos) {
+    var o = origen(base);
+    if (!o || !/^https?:$/.test(new URL(base).protocol) || !fotos || typeof fotos !== 'object') return;
+    PUB_BASE = String(base).replace(/\/?$/, '/'); PUB = fotos;
   }
   function tv(url) { return copia(url) || limpio(url); }
 
@@ -98,7 +109,7 @@
     o = o || {};
     url = limpio(url);
     var org = url ? origen(url) : null;
-    if (!org || (org !== location.origin && org !== deposito()) || POR_DIRECCION[org] || typeof fetch !== 'function' ||
+    if (!org || (org !== location.origin && org !== deposito() && org !== (PUB_BASE ? origen(PUB_BASE) : null)) || POR_DIRECCION[org] || typeof fetch !== 'function' ||
         typeof Promise !== 'function' || !window.URL || !URL.createObjectURL) return false;
     var m = MEM[url];
     if (m && m.estado === 'fallo' && Date.now() - m.desde >= (Number(o.reintento) || 0)) m = null;
@@ -144,5 +155,6 @@
   }
 
   window.HG_FOTOS = Object.freeze({ miniatura: miniatura, medidas: medidas, reducida: reducida, poner: poner, direcciones: direcciones,
-                                    copia: copia, tv: tv, enMemoria: enMemoria, lista: function () { return LISTA; } });
+                                    copia: copia, tv: tv, enMemoria: enMemoria, lista: function () { return LISTA; },
+                                    publicadas: publicadas });
 })();

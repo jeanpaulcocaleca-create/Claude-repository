@@ -14,6 +14,10 @@
     only the part whose stamp changed, and everything at least once an hour. An unchanged stamp, asked again after the
     downloads (the same answer before and after), confirms the prices from the moment the question started. A stamp
     that fails or does not exist (404: not asked again for an hour) means behaving as before: download everything.
+  * Version 7 (0047, sitio.js, docs/ACTIVACION-SITIO-PUBLICO.md): with the published place set in config.js, the
+    question is GET rpc/sitio_vivo and each part comes from the published copy only when its stamp is the live one,
+    otherwise from the fixed-shape functions (sitio_menu, pantalla_datos), never the tables. The rule below is the
+    same: a copy the database did not confirm gives names only, never a price. Place empty (today): as before.
   * Prices only from a verified read of this session, with its age measured (the larger of the monotonic clock and the
     wall clock, counted from the moment the read STARTED); never stored on the device:
       up to 2 min -> shown; 2 to 10 min -> shown with «Precios por confirmar en caja»;
@@ -261,6 +265,7 @@ footer{display:flex;align-items:baseline;justify-content:space-between;gap:1em;b
 <script src="lang.js"></script>
 <script src="fotos-lista.js"></script>
 <script src="fotos.js"></script>
+<script src="sitio.js"></script>
 <script>
 /* the screen updates itself after a release (version.js), without a notice to the guests, at any moment */
 window.HG_VERSION_NOTICE = function () {};
@@ -509,25 +514,62 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
       return out;
     } finally { if (timer) clearTimeout(timer); }
   }
-  async function leerMenu() {
+  /* version 7 (sitio.js, docs/ACTIVACION-SITIO-PUBLICO.md): with the published place set, the stamp comes from the
+     live read (rpc/sitio_vivo) and a part is taken from the published copy ONLY when its stamp is the live one (then it
+     is what the database has now: a read like any other, its prices counted from when the question started); otherwise
+     from the fixed-shape functions (sitio_menu, pantalla_datos), never the tables. Its 404 (0047 not there): as before */
+  function sitio() { return !DEMO && !!window.HG_SITIO && HG_SITIO.activo; }
+  async function leerMenu(s0) {
     if (DEMO && typeof DEMO.menu === 'function') return DEMO.menu();
+    if (sitio()) {
+      var w = s0 && s0.vivo, c = w ? await HG_SITIO.copia('menu', w.menu) : null;
+      if (c) { info.sitio = 'copia'; return HG_SITIO.agotar(c, w.agotados); }
+      var f = await HG_SITIO.funcion('sitio_menu');
+      if (f.ok && f.body && Array.isArray(f.body.menu)) { info.sitio = 'funcion'; return f.body.menu; }
+      if (f.status !== 404) throw new Error('menu ' + f.status);
+      HG_SITIO.sinFuncion();
+    }
     for (var n = 0; n < 2; n++) {
       var sel = 'id,name,sort,menu_items(id,name,price_crc,available,sort' + (conEs ? ',name_es' : '') + ')';
       var r = await pedir(CFG.url + '/rest/v1/menu_categories?select=' + encodeURIComponent(sel) + '&order=sort');
       if (r.ok) return r.body;
+      if ((r.status === 401 || r.status === 403) && window.HG_SITIO) {   /* the tables closed to visitors (the contract) */
+        var g = await HG_SITIO.funcion('sitio_menu');
+        if (g.ok && g.body && Array.isArray(g.body.menu)) return g.body.menu;
+      }
       if (r.status === 400 && conEs && /name_es/.test(r.text)) { conEs = false; continue; }   /* menu-spanish.sql not applied */
       throw new Error('menu ' + r.status);
     }
     throw new Error('menu');
   }
-  async function leerDatos() {
+  async function leerDatos(s0) {
     if (DEMO) return typeof DEMO.datos === 'function' ? { status: 200, ok: true, body: await DEMO.datos() } : null;
     if (!TV_OK) return null;
+    if (sitio() && s0 && s0.vivo && typeof s0.vivo.datos === 'string') {
+      /* this TV's published pantalla_datos (without its clock: the server's time comes from the live read) */
+      var c = await HG_SITIO.copia('pantalla', s0.vivo.datos, TV);
+      if (c) return { status: 200, ok: true, body: c };
+    }
     return pedir(CFG.url + '/rest/v1/rpc/pantalla_datos?p_tv=' + encodeURIComponent(TV));
   }
   /* «¿cambió algo?»: the stamps, or null (no function, a failure, the demonstration): then everything is read */
   async function leerSello() {
     if (DEMO) return null;
+    if (sitio()) {
+      /* version 7: the live read. Its menu stamp leaves out what is sold out, which comes as a list: both make the stamp */
+      info.sello.preguntas++;
+      var v;
+      try { v = await pedir(HG_SITIO.vivoUrl('menu', TV_OK ? TV : null)); }
+      catch (e) { info.sello.ultimo = 'fallo'; return null; }
+      if (v.status !== 404) {
+        var w = v.ok ? v.body : null;
+        if (!w || typeof w !== 'object' || w.v !== 1 || typeof w.menu !== 'string' || !Array.isArray(w.agotados) || (TV_OK && typeof w.datos !== 'string')) { info.sello.ultimo = 'fallo'; return null; }
+        HG_SITIO.recordar(w);
+        return { v: 1, now: w.now, menu: w.menu + '|' + w.agotados.join(','), datos: w.datos, vivo: w, p1: performance.now(), r1: Date.now() };
+      }
+      HG_SITIO.sinFuncion();                          /* 0047 not there (or reverted): the question of version 4, below */
+      info.sello.preguntas--;
+    }
     if (performance.now() - selloNo < T.selloPausa) return null;
     info.sello.preguntas++;
     var r;
@@ -616,10 +658,12 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
     var mismoMenu = !!(s0 && sello.menu && s0.menu === sello.menu && crudo && menu && !deCopia && p0 - bajadoMenu < T.completo);
     var mismosDatos = !!(s0 && (!TV_OK || (sello.datos && s0.datos === sello.datos && p0 - bajadoDatos < T.completo)));
     if (s0) info.sello.ultimo = mismoMenu && mismosDatos ? 'igual' : 'cambio';
-    var a = mismoMenu ? null : asentar(leerMenu()), b = mismosDatos ? null : asentar(leerDatos());
+    var a = mismoMenu ? null : asentar(leerMenu(s0)), b = mismosDatos ? null : asentar(leerDatos(s0));
     var rm = a ? await a : null, rd = b ? await b : null;
     /* asked again after a download: the stamp is held only if nothing changed while it was read */
     var s1 = s0 && (a || b) ? (await asentar(leerSello())).v || null : null;
+    /* version 7: nothing on screen and no answer from the database: the published names (never its prices) */
+    var pub = !menu && !(rm && rm.ok) && sitio() ? (await asentar(HG_SITIO.ultima('menu'))).v || null : null;
     if (n !== lecturaN) return;                     /* a newer read took over from this stuck one */
     var nuevo = { menu: null, datos: null };
     try {
@@ -647,10 +691,21 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
       }
     } catch (e) { /* what is on screen stays; its age decides whether prices may show */ }
     finally {
+      if (!menu && pub) nombresPublicados(pub);
       sello = nuevo;
       leyendo = false; pintar();
       if (otraVez || d0 !== dudaN) { otraVez = false; setTimeout(refrescar, 0); }
     }
+  }
+  /* the published copy as names only, like this TV's own copy of the names: no price, nothing marked sold out, and it
+     never counts as a read (deCopia) */
+  function nombresPublicados(pub) {
+    try {
+      var m = limpiar(HG_SITIO.agotar(pub.datos, [])).map(function (c) {
+        return { es: c.es, en: c.en, items: c.items.map(function (i) { return { es: i.es, en: i.en, precio: null, agotado: false }; }) };
+      });
+      if (m.length) { menu = m; deCopia = true; info.sitio = 'nombres-publicados'; info.publicadoEn = pub.leido_en; }
+    } catch (e) {}
   }
   function dudar(por) {
     dudoso = true; dudaN++; info.duda = por;
@@ -1940,6 +1995,13 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
     }
     add('Precios', info.estado + ' · última lectura hace ' + e + (deCopia ? ' · nombres de la copia del aparato' : '') +
         (dudoso ? ' · sin verificar desde una pausa' : ''));
+    if (window.HG_SITIO && HG_SITIO.base) {   /* version 7: the published copy (docs/ACTIVACION-SITIO-PUBLICO.md) */
+      var hs = HG_SITIO.info();
+      add('Copia publicada', (!hs.activo ? 'en pausa: la base no tiene la lectura viva (lee como antes)'
+          : info.sitio === 'copia' ? 'en uso' : info.sitio === 'funcion' ? 'atrasada: el menú viene de la base'
+          : info.sitio === 'nombres-publicados' ? 'solo sus nombres, sin precios (la base no contesta)' : 'todavía no') +
+          (hs.leido_en ? ' · leída de la base ' + fechaCR(hs.leido_en) : ' · sin manifiesto'));
+    }
     add('Versión', (window.HG_VERSION && HG_VERSION.build) || '?');
     if (malos.length) add('Ajustes no válidos', malos.join(', '));
     if (malosBase.length) add('Ajustes de la base no válidos', malosBase.join(', '));
@@ -1993,6 +2055,7 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
       return JSON.parse(JSON.stringify(Object.assign({}, info, {
         pagina: pagIx, ajustes: AJ, origen: origen, fuente: filaDe || 'direccion', razon: razon, tiempos: T, paginaMs: paginaMs,
         horaCR: hhmm(minutoCR(ahoraMs())), horaDe: srv ? 'servidor' : 'aparato', salto: SALTO, malos: malos, malosBase: malosBase,
+        publico: window.HG_SITIO ? HG_SITIO.info() : null,
         promo: { modo: AJ.promo, cadaMs: promo.cadaMs, segMs: promo.segMs, leidas: promo.datos.length, vigentes: vig.map(function (s) { return s.id; }),
                  enPantalla: promo.actual ? promo.actual.id : null, mostradas: promo.mostradas, composicion: estadoZonas(), medidas: medidas, qr: qrEstado,
                  proximoMs: promo.actual ? null : Math.max(0, Math.round(promo.proximo - performance.now())) }

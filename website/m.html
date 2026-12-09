@@ -136,6 +136,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
     <p class="script">made for the cloud forest</p>
     <p class="lede">Proudly serving locally grown coffee from El Trapiche Monteverde. Prices in colones; we also take dollars, cards and SINPE Móvil at the counter.</p>
     <p class="note" id="offlineNote" hidden>This is the last menu saved on this phone. It updates by itself when the connection is back.</p>
+    <p class="note" id="copiaNote" hidden></p>
   </section>
 
   <div class="status" id="status" role="status">Loading the menu…</div>
@@ -171,6 +172,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
 <script src="lang.js"></script>
 <script src="fotos-lista.js"></script>
 <script src="fotos.js"></script>
+<script src="sitio.js"></script>
 <script>
 /* The menu at the tables: the QR code opens https://hanginggardencafe.com/m. It reads the menu the Menu Manager
    edits (Supabase, public read), so a price, a new item, a photo or "sold out" shows here without printing anything:
@@ -442,8 +444,20 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
     else if (e.key === 'Tab'){ e.preventDefault(); $('lbClose').focus(); }   /* Close is the only control in the photo */
   });
 
-  /* read the menu; optional columns that the database does not have yet are left out */
+  /* version 7 (sitio.js): with the published place set, its copy when the live read confirms it, else the fixed-shape
+     function; with the database silent, the copy as published (copia: shown with its time, never as confirmed) */
+  var copia = null;
   async function fetchMenu(){
+    copia = null;
+    if (window.HG_SITIO && HG_SITIO.activo){
+      var s = await HG_SITIO.menu();
+      if (s && s.menu && s.confirmado) return s.menu;
+      if (s && s.menu){ copia = s; throw new Error('not confirmed'); }
+    }
+    return fetchTables();
+  }
+  /* read the menu; optional columns that the database does not have yet are left out */
+  async function fetchTables(){
     for (var tries = 0; tries < 3; tries++){
       var sel = 'name,sort,menu_items(id,name,description,price_crc,photo_url,available,sort' + (withFeat ? ',featured' : '') + (withEs ? ',name_es,description_es' : '') + ')';
       var ctl = window.AbortController ? new AbortController() : null;
@@ -454,6 +468,11 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
           {headers: {apikey: SUPA_KEY, Authorization: 'Bearer ' + SUPA_KEY}, cache: 'no-store', signal: ctl ? ctl.signal : undefined});
       } finally { if (timer) clearTimeout(timer); }
       if (res.ok) return res.json();
+      /* version 7: once the tables are closed to visitors (the contract), the same menu from its fixed-shape function */
+      if ((res.status === 401 || res.status === 403) && window.HG_SITIO){
+        var f = await HG_SITIO.funcion('sitio_menu');
+        if (f.ok && f.body && Array.isArray(f.body.menu)) return f.body.menu;
+      }
       var body = ''; try { body = await res.text(); } catch (e) {}
       if (res.status === 400 && withEs && /name_es|description_es/.test(body)){ withEs = false; continue; }
       if (res.status === 400 && withFeat && /featured/.test(body)){ withFeat = false; continue; }
@@ -469,9 +488,26 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
       var raw = await fetchMenu(), m = clean(raw);
       if (!m.length) throw new Error('empty menu');
       menu = m; combo = comboOf(raw); save(m, combo); liveAt = Date.now();
-      $('offlineNote').hidden = true; $('failed').hidden = true; $('status').hidden = true;
+      $('offlineNote').hidden = true; $('copiaNote').hidden = true; $('failed').hidden = true; $('status').hidden = true;
       render();
     } catch (e) {
+      /* the published copy, unconfirmed: shown when nothing newer is on screen (a live read of this visit, or the copy
+         this phone saved from one), with the time it was read */
+      var cm = copia ? clean(copia.menu) : [], ct = copia ? Date.parse(copia.leido_en) : NaN;
+      var propio = Math.max(liveAt || 0, keep ? Number(keep.at) || 0 : 0);
+      if (cm.length && !(propio >= ct)){
+        menu = cm; combo = comboOf(copia.menu); $('failed').hidden = true; $('status').hidden = true; $('offlineNote').hidden = true;
+        /* its time in Costa Rica; a copy from an earlier day says the day too */
+        var cr = {timeZone: 'America/Costa_Rica'}, d = isFinite(ct) ? new Date(ct) : null;
+        var hh = d ? d.toLocaleTimeString('en-GB', Object.assign({hour: '2-digit', minute: '2-digit', hour12: false}, cr)) : '?';
+        var dia = d ? d.toLocaleDateString('en-GB', cr) : '', hoy = new Date().toLocaleDateString('en-GB', cr);
+        $('copiaNote').textContent = d && dia !== hoy
+          ? 'This is the menu as published on ' + dia + ', ' + hh + '. We could not confirm it just now: prices and what is available are confirmed at the counter.'
+          : 'This is the menu as published at ' + hh + '. We could not confirm it just now: prices and what is available are confirmed at the counter.';
+        $('copiaNote').hidden = false;
+        render();
+        return;
+      }
       /* one missed check says nothing; a menu from the phone's copy, or none for 5 minutes, says it may be old */
       if (menu){ if (!liveAt || Date.now() - liveAt > 5 * 60000) $('offlineNote').hidden = false; }
       else { $('status').hidden = true; $('failed').hidden = false; }

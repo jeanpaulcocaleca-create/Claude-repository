@@ -985,6 +985,11 @@
       'Servimos con orgullo café de El Trapiche Monteverde. Precios en colones; también recibimos dólares, tarjetas y SINPE Móvil en el mostrador.',
     'This is the last menu saved on this phone. It updates by itself when the connection is back.':
       'Este es el último menú guardado en este teléfono. Se actualiza solo cuando vuelva la conexión.',
+    /* version 7 (sitio.js): the published copy shown while the database does not answer */
+    'This is the menu as published at {x}. We could not confirm it just now: prices and what is available are confirmed at the counter.':
+      'Este es el menú publicado a las {x}. No pudimos confirmarlo en este momento: los precios y lo disponible se confirman en la caja.',
+    'This is the menu as published on {x}. We could not confirm it just now: prices and what is available are confirmed at the counter.':
+      'Este es el menú publicado el {x}. No pudimos confirmarlo en este momento: los precios y lo disponible se confirman en la caja.',
     'Try again': 'Intentar de nuevo', 'Allergies? Ask our team before you order.': '¿Alergias? Pregunte a nuestro equipo antes de pedir.',
     'Every day 6:00 – 19:00': 'Todos los días 6:00 – 19:00', 'Sections': 'Secciones',
     'The menu · Hanging Garden Café': 'El menú · Hanging Garden Café',
