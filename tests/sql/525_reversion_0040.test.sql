@@ -114,9 +114,9 @@ select test.eq((select string_agg(key, ' ' order by key) from acct.mappings wher
 \pset format aligned
 select test.eq((:'j525'::jsonb) -> 'migrations_missing', '[40, 41]'::jsonb, '2 release-check.sql: migrations_missing = [40, 41] (41 reverted first)');
 select test.eq((:'j525'::jsonb) -> 'functions_missing',
-               '["papel_anular", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", '
+               '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", '
                '"proveedor_anticipos_aplicar", "proveedor_factura_anular", "proveedor_factura_registrar", "proveedor_ficha", "proveedor_historial", "proveedor_pago_anular", '
-               '"proveedor_pago_registrar", "proveedor_pedido", "proveedores_bitacora", "proveedores_lista", "proveedores_por_recibir"]'::jsonb, '2 release-check.sql: the eleven public functions of 0040 (and the five of 0041)');
+               '"proveedor_pago_registrar", "proveedor_pedido", "proveedores_bitacora", "proveedores_lista", "proveedores_por_recibir"]'::jsonb, '2 release-check.sql: the eleven public functions of 0040 (and the six of 0041)');
 -- while reverted: ordering and receiving work; the books see the applied payments; the accountant may void one
 select test.login('cafe'); select test.session('dev-525'); select test.unlock(test.staff('ana'), '4826'); set role authenticated;
 select test.eq(public.proveedor_recibir('9a000000-0000-4000-8000-000000052502', '7e000000-0000-4000-8000-000000052502', test.v525('9a000000-0000-4000-8000-000000052502'),

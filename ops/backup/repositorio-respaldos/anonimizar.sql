@@ -147,8 +147,10 @@ declare
                        'public.purchase_drafts.lines', 'public.purchase_drafts.status', 'public.purchase_lines.pack_label',
                        'public.purchase_receipts.origin', 'public.supplier_advances.method', 'public.supplier_payments.method',
                        -- 0041: a paper note's number (P24-001), its method and its lines (menu products, prices, quantities);
-                       -- who took the money, typed it or approved it is "Persona" by name, above
-                       'public.paper_notes.number', 'public.paper_notes.payment_method', 'public.paper_notes.lines'];
+                       -- who took the money, typed it or approved it is "Persona" by name, above; which move of a paper sale a
+                       -- count had already seen ('sale' or 'void')
+                       'public.paper_notes.number', 'public.paper_notes.payment_method', 'public.paper_notes.lines',
+                       'public.paper_note_stock_skips.kind'];
   unknown text;
 begin
   if pin !~ '^[0-9]{4,8}$' then raise exception 'STAGING_PIN debe tener de 4 a 8 dígitos'; end if;

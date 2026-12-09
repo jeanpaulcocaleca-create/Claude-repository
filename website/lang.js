@@ -2191,6 +2191,7 @@
        Accounting › Income (the switch and «Post from … to …»), and the earlier week of the Time clock */
     'Paper sales': 'Ventas en papel', 'Paper sales · Hanging Garden': 'Ventas en papel · Hanging Garden',
     'Paper sale · recorded later with its real day and hour': 'Venta en papel · registrada después con su día y hora reales',
+    'Paper sales are switched on for the days of the outage.': 'Las ventas en papel están encendidas para los días del corte.', 'Record the paper notes': 'Registrar las notas en papel',
     'This page opens with the café login and a manager\'s PIN.': 'Esta página se abre con el ingreso del café y el PIN de un encargado.',
     'This page opens with the café login.': 'Esta página se abre con el ingreso del café.',
     'This page is for the café: a manager records the notes. The accountant switches it on and posts the days in Accounting.': 'Esta página es del café: un encargado registra las notas. El contador la enciende y asienta los días en Contabilidad.',
@@ -2202,13 +2203,14 @@
       'Para encenderla, el dueño (con el código del teléfono) o el contador va a Contabilidad › Ingresos › Ventas en papel y escribe el nombre del contador, la fecha de su aprobación y los días permitidos.',
     'Days allowed:': 'Días permitidos:', 'approved by the accountant': 'aprobado por el contador',
     'A manager opens this page': 'Un encargado abre esta página',
-    'Type a manager\'s PIN. Every note is approved with it and written to the approvals log. The page locks itself after 10 minutes without use.':
-      'Escriba el PIN de un encargado. Cada nota se aprueba con él y queda en la bitácora de aprobaciones. La página se bloquea sola tras 10 minutos sin uso.',
+    'Type a manager\'s PIN. Every note is approved with it and written to the approvals log. The page locks itself after 10 minutes without use, and always 15 minutes after the PIN.':
+      'Escriba el PIN de un encargado. Cada nota se aprueba con él y queda en la bitácora de aprobaciones. La página se bloquea sola tras 10 minutos sin uso, y siempre 15 minutos después del PIN.',
+    'The PIN opens this page for 15 minutes. Type it again.': 'El PIN abre esta página por 15 minutos. Escríbalo otra vez.',
     'Locked after 10 minutes without use. Type the PIN again.': 'Bloqueada tras 10 minutos sin uso. Escriba el PIN otra vez.',
     'open with the PIN of': 'abierta con el PIN de',
     'The days allowed': 'Los días permitidos',
     'What the system already has for each day, apart from what came from paper. Pick a day to record its notes.': 'Lo que el sistema ya tiene de cada día, aparte de lo que vino del papel. Elija un día para registrar sus notas.',
-    'In the system': 'En el sistema', 'From paper': 'Del papel', 'register open': 'caja abierta', 'register closed': 'caja cerrada', 'not posted': 'sin asentar', 'nothing to post': 'nada que asentar',
+    'In the system': 'En el sistema', 'From paper': 'Del papel', 'register open': 'caja abierta', 'register closed': 'caja cerrada', 'not posted': 'sin asentar', 'nothing to post': 'nada que asentar', 'before the books': 'antes de los libros',
     'Open the day': 'Abrir el día',
     'Its register was closed: the notes count on this day, apart from that close (their money is in the envelopes), and enter the books when the accountant posts the day.':
       'Su caja ya se cerró: las notas cuentan en este día, aparte de ese cierre (su dinero está en los sobres), y entran a los libros cuando el contador asienta el día.',
@@ -2222,7 +2224,8 @@
     'Record this note': 'Registrar esta nota', 'Pick a product': 'Elija un producto', 'Pick a product.': 'Elija un producto.', 'Not on the note': 'No lo dice la nota',
     'Notes recorded for this day': 'Notas registradas de este día', 'Number': 'Número', 'Hour': 'Hora', 'Who took it · approved by': 'Quién cobró · aprobó',
     'No note recorded for this day yet.': 'Todavía no hay notas registradas de este día.',
-    'Part of its stock was already taken by a later count: not taken again.': 'Parte de su inventario ya lo había descontado un conteo posterior: no se descuenta otra vez.',
+    'A later count had already found part of its stock gone: an adjustment gave it back.': 'Un conteo posterior ya había encontrado gastada parte de su inventario: un ajuste lo devolvió.',
+    '(no longer on the team)': '(ya no está en el equipo)',
     'Why is this note voided? (The number stays used: record the corrected note with a letter, for example P24-001B.)':
       '¿Por qué se anula esta nota? (El número queda usado: registre la nota corregida con una letra, por ejemplo P24-001B.)',
     'Sales of this day already in the system': 'Ventas de este día que ya están en el sistema',
@@ -2230,15 +2233,24 @@
       'Marque cada una contra el papel: una nota que ya está aquí no se registra otra vez. Las marcas quedan solo en este aparato.',
     'Device · name': 'Aparato · nombre', 'Checked against the paper': 'Cotejada con el papel', 'The system has no sale of this day.': 'El sistema no tiene ventas de este día.',
     'receipt': 'recibo', 'Recorded': 'Registrada', 'It counts on its own day and hour. The kitchen does not see it.': 'Cuenta en su propio día y hora. La cocina no la ve.',
-    'Not taken from stock again: a count saved on': 'No se descuenta otra vez del inventario: un conteo guardado el', 'already found it gone': 'ya lo encontró gastado',
+    'A count saved on': 'Un conteo guardado el',
+    'had already found it gone: an adjustment dated today gives it back to stock, so it is not taken twice': 'ya lo había encontrado gastado: un ajuste con fecha de hoy lo devuelve al inventario, para no descontarlo dos veces',
     'This note was already recorded. Nothing was recorded twice.': 'Esta nota ya estaba registrada. Nada se registró dos veces.',
     'This number is already used by another note.': 'Ese número ya lo usa otra nota.',
-    'Check the paper. If it is a different note, give it its own number (for example with a letter: P24-001B).': 'Revise el papel. Si es otra nota, dele su propio número (por ejemplo con una letra: P24-001B).',
+    'Check the paper. If it is this same note typed wrong before, void the recorded one first (Notes recorded › Void) and then record the corrected note with a letter (P24-001B). If it is another note that carried the same number, record it with a letter.':
+      'Revise el papel. Si es esta misma nota digitada mal antes, anule primero la registrada (Notas registradas › Anular) y después registre la nota corregida con una letra (P24-001B). Si es otra nota que llevaba el mismo número, regístrela con una letra.',
     'This note was already typed in the POS with its number.': 'Esta nota ya se digitó en Caja con su número.',
     'Its money already counts on the day it was typed. It is not recorded again here unless the accountant decides it and that POS sale is refunded first.':
       'Su dinero ya cuenta el día en que se digitó. No se registra otra vez aquí, salvo que el contador lo decida y antes se devuelva esa venta de Caja.',
-    'The system already has a sale of this day with the same total and payment, less than an hour apart.': 'El sistema ya tiene una venta de este día con el mismo total y forma de pago, a menos de una hora.',
-    'If that sale is this same note (a till kept it and uploaded it), do not record it. If it is another sale, record it.': 'Si esa venta es esta misma nota (una caja la guardó y la subió), no la registre. Si es otra venta, regístrela.',
+    'These sales look like this note. Check them against the paper before recording it.': 'Estas ventas se parecen a esta nota. Cotéjelas con el papel antes de registrarla.',
+    'A sale of the system that day, same total and payment, less than an hour apart': 'Venta del sistema ese día, mismo total y forma de pago, a menos de una hora',
+    'Another note with this number and another letter': 'Otra nota con este número y otra letra',
+    'Another note of that day, same total and payment, less than an hour apart': 'Otra nota de ese día, mismo total y forma de pago, a menos de una hora',
+    'A POS sale typed later with the same products, total and payment': 'Venta de Caja digitada después con los mismos productos, total y forma de pago',
+    'A POS sale with this note number in its name or table': 'Venta de Caja con este número de nota en «Nombre o mesa»',
+    'Paper note': 'Nota en papel', 'Name or table': 'Nombre o mesa',
+    'If one of them is this same note (a till kept it and uploaded it, it was typed in the POS, or it is already recorded under another number), do not record it: if it is a paper note typed wrong, void that one first. If it is another sale, record it.':
+      'Si alguna es esta misma nota (una caja la guardó y la subió, se digitó en Caja o ya está registrada con otro número), no la registre: si es una nota en papel digitada mal, anule esa primero. Si es otra venta, regístrela.',
     'It is another sale: record it': 'Es otra venta: registrarla',
     'That PIN is not right.': 'Ese PIN no es correcto.',
     'Too many wrong PINs. Wait 10 minutes, or another manager removes the lock in the Time clock.': 'Demasiados PIN incorrectos. Espere 10 minutos, u otro encargado quita el bloqueo en el Reloj de marcas.',
@@ -2277,10 +2289,16 @@
     'Switched on by': 'Encendido por', 'Switch off': 'Apagar', 'Switch on': 'Encender', 'Nothing can be recorded on the paper sales page.': 'No se puede registrar nada en la página de ventas en papel.',
     'Last approval:': 'Última aprobación:', 'First day allowed': 'Primer día permitido', 'Last day allowed': 'Último día permitido', 'Accountant who approved': 'Contador que aprobó',
     'Date of the approval': 'Fecha de la aprobación', 'Where it is written (optional)': 'Dónde consta por escrito (opcional)', 'e.g. e-mail of 9 Dec': 'p. ej. correo del 9 de dic',
-    'Write the name of the accountant who approved.': 'Escriba el nombre del contador que aprobó.', 'Write the date of the approval (not a future date).': 'Escriba la fecha de la aprobación (no una fecha futura).',
+    'Write the name of the accountant who approved.': 'Escriba el nombre del contador que aprobó.',
     'The days allowed end before today.': 'Los días permitidos terminan antes de hoy.', 'At most 28 days in a row.': 'Como mucho 28 días seguidos.',
     'The first day is more than 92 days back.': 'El primer día está a más de 92 días.',
-    'Earlier week': 'Otra semana', 'Week of': 'Semana del',
+    'Days before the first day of the books are not posted: they are in the accountant\'s opening entry. Start from': 'Los días anteriores al primer día de la contabilidad no se asientan: están en el asiento de apertura del contador. Empiece desde el',
+    'Some days allowed are before the first day of the books: their notes count in Sales and in the IVA report, but they are not posted (they belong in the opening entry). First day of the books:':
+      'Algunos días permitidos son anteriores al primer día de la contabilidad: sus notas cuentan en Ventas y en el informe de IVA, pero no se asientan (van en el asiento de apertura). Primer día de la contabilidad:',
+    'Write the date of the approval: not a future date, and not before the first day allowed.': 'Escriba la fecha de la aprobación: no una fecha futura, ni anterior al primer día permitido.',
+    'Earlier week': 'Otra semana', 'Week of': 'Semana del', 'Earlier week · from {d}': 'Otra semana · desde el {d}',
+    'Paper sales opened': 'Ventas en papel abiertas', 'Paper sale recorded': 'Venta en papel registrada', 'Paper note refused': 'Nota en papel no registrada',
+    'Paper note voided': 'Nota en papel anulada', 'Paper sales switched on or off': 'Ventas en papel encendidas o apagadas',
 /* Ventas en papel: end */
     /* faq:start */
     "Where is the best coffee in Monteverde?": "¿Dónde está el mejor café de Monteverde?",

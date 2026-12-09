@@ -3,6 +3,8 @@
 -- tried while the current month stays open), and the day prefix of each note number follows the day it names.
 --   A-3  its register was left open                     A-2  register closed and posted (one sale of the till)
 --   A-1  no register («sin caja»)                         A    a till sale at 10:20 (₡2200 card) for the look-alike rule
+-- Then: the recipe and cost of the sale's time (11), a void after a later count (12), the look-alikes (13), the switch's
+-- approval date and what the café reads (14), a cashier who left (15), posting never before the books' first day (16).
 -- Test PINs only (the seed's): Ana manager 4826, Luis staff 5284, Dueño owner 7391.
 begin;
 select ((date_trunc('month', (now() at time zone 'America/Costa_Rica')::date) - interval '1 day')::date) as a \gset
@@ -136,11 +138,18 @@ select test.eq((select number || ' ' || business_date || ' ' || payment_method |
                'P' || :'n1' || '-001 ' || :'d1' || ' cash_crc 4000 Luis Ana Ana Tableta encargado', '4 the note row: number, day, method, total, cashier, who typed, who approved, device');
 select test.eq((select count(*)::int from public.audit_log where action = 'papel_venta' and target_id = :'o1' and manager_name = 'Ana'), 1, '4 one line in the log');
 select test.eq((select count(*)::int from public.audit_log where action = 'late_sale_after_close' and target_id = :'o1'), 1, '4 and the server''s own «after the close» line');
--- the stock: the coffee at the sale's hour; the milk was already taken by the count of A-1
-select test.eq((select string_agg(to_char(at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI') || ' ' || qty, ', ') from public.stock_moves where order_id = :'o1'),
-               :'d1' || ' 15:00 -36', '4 the coffee leaves at the sale''s own time');
-select test.eq((select qty || ' ' || unit_cost || ' ' || (count_at = pg_temp.cr(:'d2', '18:00')) from public.paper_note_stock_skips where order_id = :'o1'),
-               '-400 1.0000 true', '4 the milk counted afterwards is not taken twice: written down with its cost and its count');
+-- the stock: the coffee and the milk at the sale's hour (its cost of sales on its day); the milk had already been found gone by
+-- the count of A-1, so an adjustment dated today gives it back: the stock is not moved twice
+select test.eq((select string_agg(kind || ' ' || to_char(at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI') || ' ' || qty || ' ' || unit_cost, ', ' order by id)
+                  from public.stock_moves where order_id = :'o1'),
+               'sale ' || :'d1' || ' 15:00 -36 10.0000, sale ' || :'d1' || ' 15:00 -400 1.0000', '4 the coffee and the milk leave at the sale''s own time, at its cost');
+select test.eq((select string_agg(to_char(i.stock_time at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI') || ' ' || to_char(i.added_at at time zone 'America/Costa_Rica', 'HH24:MI')
+                                  || ' v' || v.version, ', ') from public.order_items i join public.recipe_versions v on v.id = i.recipe_version_id where i.order_id = :'o1'),
+               :'d1' || ' 15:00 15:00 v1', '4 the line was rung at the sale''s time, with the recipe of that time');
+select test.eq((select k.kind || ' ' || k.qty || ' ' || k.unit_cost || ' ' || (k.count_at = pg_temp.cr(:'d2', '18:00')) || ' ' || m.kind || ' ' || m.qty || ' '
+                       || (m.at > pg_temp.cr(:'d3', '23:59')) || ' ' || (m.order_id is null) || ' ' || (position('Venta en papel P' || :'n1' || '-001 (' in m.note) = 1)
+                  from public.paper_note_stock_skips k join public.stock_moves m on m.id = k.adjust_move_id where k.order_id = :'o1'),
+               'sale -400 1.0000 true adjust 400 true true true', '4 the milk counted afterwards: an adjustment dated today, at the count''s cost, gives it back, with its count');
 select test.eq((select on_hand::int from public.stock_items where id = '54000000-0000-4000-8000-000000000002'), 9600, '4 the milk stays as counted');
 select test.eq((select on_hand::int from public.stock_items where id = '54000000-0000-4000-8000-000000000001'), 4964, '4 the coffee went down by 36');
 select test.eq((:'r1'::jsonb) -> 'stock_already_counted' -> 0 ->> 'item', 'Leche 540', '4 the answer names it');
@@ -209,8 +218,12 @@ select test.eq(:'b_entries'::text, '3', '8 the month open: one entry for each da
 select test.eq(:'b_memos'::text, :'d1' || ' Ajuste tardío del ' || to_char(:'d1'::date, 'DD/MM/YYYY') || ' | ' || :'d2' || ' Ventas y movimientos del ' || to_char(:'d2'::date, 'DD/MM/YYYY')
                || ' | ' || :'d3' || ' Ventas y movimientos del ' || to_char(:'d3'::date, 'DD/MM/YYYY'),
                '8 each on its own day: the closed day gets a late adjustment, the others their first entry');
-select test.eq(:'b_lines'::text, '1101 4000.00 0.00, 1150 0.00 360.00, 2110 0.00 460.00, 4101 0.00 3540.00, 5101 360.00 0.00',
-               '8 the late adjustment carries the cash, the IVA, the revenue and the cost of the coffee (the counted milk is not costed twice)');
+select test.eq(:'b_lines'::text, '1101 4000.00 0.00, 1150 0.00 760.00, 2110 0.00 460.00, 4101 0.00 3540.00, 5101 760.00 0.00',
+               '8 the late adjustment carries the cash, the IVA, the revenue and the cost of the coffee and the milk on the sale''s day');
+reset role;
+select test.eq((select string_agg(t.account || ' ' || t.amount, ', ' order by t.account) from acct.day_target(public.cr_today()) t where t.account in (acct.map('stock_adjust'), acct.map('cogs'))),
+               acct.map('stock_adjust') || ' -400.00', '8 the adjustment that gives the counted milk back is in today''s «conteos y ajustes», against the count''s shortage');
+set role authenticated;
 select test.eq(public.acct_period_set(:'per', 'closed') ->> 'ok', 'true', '8 the month of those days closed');
 select test.eq(public.acct_post_days(:'d0', :'d3') ->> 'entries', '3', '8 posting still works');
 reset role;
@@ -221,6 +234,7 @@ select test.eq(public.acct_period_set(:'per', 'open') ->> 'ok', 'true', '8 the a
 reset role;
 
 -- 9) a note typed wrong: voided with the PIN and a reason; the number stays used ---------------------------------------
+select (select on_hand from public.stock_items where id = '54000000-0000-4000-8000-000000000002') || ' ' || (select on_hand from public.stock_items where id = '54000000-0000-4000-8000-000000000001') as before9 \gset
 select test.login('cafe'); set role authenticated;
 select test.eq(pg_temp.err(public.papel_anular(test.staff('ana'), '4826', 'P' || :'n1' || '-001', ' ')), 'missing_reason', '9 a reason is needed');
 select test.eq(pg_temp.err(public.papel_anular(test.staff('ana'), '4826', 'P' || :'n1' || '-001', 'precio equivocado')), 'ok', '9 voided');
@@ -229,8 +243,13 @@ select test.eq(pg_temp.err(pg_temp.reg(pg_temp.nota('P' || :'n1' || '-001', :'d1
 select test.eq(pg_temp.err(pg_temp.reg(pg_temp.nota('P' || :'n1' || '-001B', :'d1', '15:00', 'cash_crc', 'Latte', 1900, 2))), 'ok', '9 the corrected note goes in with a letter');
 reset role;
 select test.eq((select voided_at is not null and void_reason = 'Nota en papel anulada: precio equivocado' from public.orders where id = :'o1'), true, '9 the sale stays, voided, with its reason');
-select test.eq((select string_agg(kind || ' ' || to_char(at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI') || ' ' || qty, ', ' order by id) from public.stock_moves where order_id = :'o1'),
-               'sale ' || :'d1' || ' 15:00 -36, void ' || :'d1' || ' 15:00 36', '9 what it gave back to stock is dated with the sale');
+select test.eq((select string_agg(kind || ' ' || to_char(at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI') || ' ' || qty || ' ' || unit_cost, ', ' order by id) from public.stock_moves where order_id = :'o1'),
+               'sale ' || :'d1' || ' 15:00 -36 10.0000, sale ' || :'d1' || ' 15:00 -400 1.0000, void ' || :'d1' || ' 15:00 36 10.0000, void ' || :'d1' || ' 15:00 400 1.0000',
+               '9 what it gave back to stock is dated with the sale and at the cost it went out with');
+select test.eq((select string_agg(k.kind || ' ' || k.qty || ' ' || m.qty, ', ' order by k.id) from public.paper_note_stock_skips k join public.stock_moves m on m.id = k.adjust_move_id where k.order_id = :'o1'),
+               'sale -400 400, void 400 -400', '9 the milk the count had already seen: its void is answered by an adjustment too');
+select test.eq((select on_hand from public.stock_items where id = '54000000-0000-4000-8000-000000000002') || ' ' || (select on_hand from public.stock_items where id = '54000000-0000-4000-8000-000000000001'),
+               :'before9', '9 after the void and the corrected note (same products) the milk stays as counted and the coffee went out once');
 select test.eq((select count(*)::int from public.audit_log where action = 'papel_anular' and target_id = :'o1'), 1, '9 in the log');
 
 -- every refusal of a note after a right PIN is in the log with its reason; a wrong PIN is not (it is counted on the person)
@@ -245,13 +264,129 @@ select test.eq((select target_id || ' ' || (details #>> '{existing,receipt_no}' 
 -- 10) rights ------------------------------------------------------------------------------------------------------------------
 select test.eq((select string_agg(p.proname || ':' || has_function_privilege('anon', p.oid, 'execute') || ':' || has_function_privilege('authenticated', p.oid, 'execute'), ' ' order by p.proname)
                   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like '%papel%'),
-               '_papel_immutable:false:false _papel_numero:false:false _papel_order_brief:false:false _papel_registrar:false:false _papel_stock_move:false:false _papel_switch_json:false:false _papel_uuid:false:false '
-               || 'papel_anular:false:true papel_dia:false:true papel_interruptor:false:true papel_interruptor_estado:false:true papel_registrar:false:true',
+               '_papel_immutable:false:false _papel_ledger_start:false:false _papel_numero:false:false _papel_order_brief:false:false _papel_registrar:false:false _papel_stock_move:false:false _papel_switch_json:false:false _papel_uuid:false:false '
+               || 'papel_anular:false:true papel_asentar:false:true papel_dia:false:true papel_interruptor:false:true papel_interruptor_estado:false:true papel_registrar:false:true',
                '10 never anon; the page functions for signed-in logins only; the helpers for nobody');
 select test.eq((select string_agg(c.relname || ':' || c.relrowsecurity || ':' || has_table_privilege('authenticated', c.oid, 'select'), ' ' order by c.relname) from pg_class c
                  where c.relnamespace = 'public'::regnamespace and c.relname in ('paper_notes', 'paper_note_stock_skips', 'paper_sales_switch')),
                'paper_note_stock_skips:true:false paper_notes:true:false paper_sales_switch:true:false', '10 the three tables: row security on, nothing for the pages to read directly');
 select test.eq(public._papel_numero('p7-12') || ' ' || public._papel_numero(' P 24 – 0003 a') || ' ' || coalesce(public._papel_numero('P32-001'), 'null') || ' ' || coalesce(public._papel_numero('P24-000'), 'null'),
                'P07-012 P24-003A null null', '10 the number rule');
+-- 11) the recipe and the cost of the sale's time, not of the day it is typed -------------------------------------------------
+-- (since the sale: the Americano's recipe went from 18 g to 30 g, and a delivery took the coffee from ₡10/g to ₡20/g)
+set local session_replication_role = replica;
+update public.recipes set qty = 30 where menu_item_id = pg_temp.mid('Americano');
+insert into public.recipe_versions (menu_item_id, menu_item_name, version, lines, source, at) values
+  (pg_temp.mid('Americano'), 'Americano', 2, '[{"stock_item_id": "54000000-0000-4000-8000-000000000001", "qty": 30, "unit": "g"}]', 'editor', now() - interval '1 hour');
+set local session_replication_role = origin;
+insert into canopy.stock_cost_history (item_id, at, unit_cost) values
+  ('54000000-0000-4000-8000-000000000001', pg_temp.cr(:'a'::date - 25, '08:00'), 10), ('54000000-0000-4000-8000-000000000001', now() - interval '1 hour', 20);
+update public.stock_items set avg_cost = 20 where id = '54000000-0000-4000-8000-000000000001';
+select test.login('cafe'); set role authenticated;
+select pg_temp.reg(pg_temp.nota('P' || :'n2' || '-030', :'d2', '09:00', 'card', 'Americano', 1500)) ->> 'order_id' as o30 \gset
+reset role;
+select test.eq((select string_agg(to_char(i.stock_time at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI') || ' v' || v.version || ' ' || m.qty || ' ' || m.unit_cost
+                                  || ' ' || to_char(m.at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'), ', ')
+                  from public.order_items i join public.recipe_versions v on v.id = i.recipe_version_id join public.stock_moves m on m.order_item_id = i.id
+                 where i.order_id = :'o30'),
+               :'d2' || ' 09:00 v1 -18 10 ' || :'d2' || ' 09:00', '11 the recipe (18 g) and the cost (₡10/g) of the sale''s time, dated then');
+
+-- 12) a note voided after a count saved after it was typed, and its corrected note: the stock stays as counted ------------
+select test.login('cafe'); set role authenticated;
+select pg_temp.reg(pg_temp.nota('P' || :'n2' || '-040', :'d2', '17:00', 'cash_crc', 'Americano', 1500)) ->> 'order_id' as o40 \gset
+reset role;
+select test.eq((select count(*)::int from public.paper_note_stock_skips where order_id = :'o40'), 0, '12 (the coffee has no count after the sale: it simply leaves)');
+select on_hand as coffee_counted from public.stock_items where id = '54000000-0000-4000-8000-000000000001' \gset
+insert into public.stock_moves (item_id, kind, qty, note, by_name) values ('54000000-0000-4000-8000-000000000001', 'count', 0, 'counted ' || :'coffee_counted', 'Ana');
+select test.login('cafe'); set role authenticated;
+select test.eq(pg_temp.err(public.papel_anular(test.staff('ana'), '4826', 'P' || :'n2' || '-040', 'precio equivocado')), 'ok', '12 voided after the count');
+select test.eq(pg_temp.err(pg_temp.reg(pg_temp.nota('P' || :'n2' || '-040B', :'d2', '17:00', 'cash_crc', 'Americano', 1400))), 'ok', '12 its corrected note goes in');
+reset role;
+select test.eq((select on_hand from public.stock_items where id = '54000000-0000-4000-8000-000000000001'), :'coffee_counted'::numeric,
+               '12 the coffee is exactly as counted: the void and the corrected note are each answered by an adjustment');
+select test.eq((select string_agg(k.kind || ' ' || k.qty || ' ' || m.qty || ' ' || m.unit_cost, ', ' order by k.id)
+                  from public.paper_note_stock_skips k join public.stock_moves m on m.id = k.adjust_move_id join public.paper_notes pn on pn.order_id = k.order_id
+                 where pn.number like 'P' || :'n2' || '-040%'),
+               'void 18 -18 20, sale -18 18 20', '12 the two adjustments, at the cost the count gave the coffee: they cancel each other');
+select test.eq((select sum(m.qty * m.unit_cost) from public.stock_moves m join public.paper_notes pn on pn.order_id = m.order_id where pn.number like 'P' || :'n2' || '-040%'),
+               -180::numeric, '12 the day''s cost of sales: the voided note and its void cancel at the sale''s cost; the corrected one counts once');
+
+-- 13) look-alikes the manager must see before a note goes in --------------------------------------------------------------
+select test.login('cafe'); set role authenticated;
+select pg_temp.reg(pg_temp.nota('P' || :'n2' || '-050', :'d2', '12:20', 'cash_crc', 'Americano', 1500)) as r50 \gset
+select test.eq((:'r50'::jsonb) ->> 'error' || ' ' || ((:'r50'::jsonb) #>> '{similar,0,why}') || ' ' || ((:'r50'::jsonb) #>> '{similar,0,paper}'),
+               'similar paper P' || :'n2' || '-002', '13 another note of that day, same total and method, 20 minutes apart (a mistyped number): asks, naming it');
+select pg_temp.reg(pg_temp.nota('P' || :'n2' || '-001A', :'d2', '19:00', 'card', 'Latte', 2200)) as r51 \gset
+select test.eq((:'r51'::jsonb) ->> 'error' || ' ' || ((:'r51'::jsonb) #>> '{similar,0,why}') || ' ' || ((:'r51'::jsonb) #>> '{similar,0,paper}'),
+               'similar same_number P' || :'n2' || '-001', '13 the same number with a letter while the first note stands: asks (void it first if it is the same note)');
+select test.eq(pg_temp.err(pg_temp.reg(pg_temp.nota('P' || :'n2' || '-001A', :'d2', '19:00', 'card', 'Latte', 2200, 1, '{"confirm_similar": true}'))), 'ok',
+               '13 another note that carried the same number: recorded once the manager confirms');
+reset role;
+-- the guide's old option A without the number: a sale of Caja typed the day after the window with the same products, total and method
+set local session_replication_role = replica;
+insert into public.orders (id, created_at, rung_at, paid_at, business_date, received_at, total_crc, payment_method, paid, status, source, station, flags) values
+  ('54000000-0000-4000-8000-0000000000c2', pg_temp.cr(:'d3'::date + 1, '07:30'), pg_temp.cr(:'d3'::date + 1, '07:30'), pg_temp.cr(:'d3'::date + 1, '07:30'), :'d3'::date + 1,
+   pg_temp.cr(:'d3'::date + 1, '07:30'), 2200, 'sinpe', true, 'done', 'front', 'Barra', '{}');
+insert into public.order_items (order_id, item_name, price_crc, qty, added_at, menu_item_id) values
+  ('54000000-0000-4000-8000-0000000000c2', 'Latte', 2200, 1, pg_temp.cr(:'d3'::date + 1, '07:30'), pg_temp.mid('Latte'));
+set local session_replication_role = origin;
+select test.login('cafe'); set role authenticated;
+select pg_temp.reg(pg_temp.nota('P' || :'n3' || '-005', :'d3', '13:00', 'sinpe', 'Latte', 2200)) as r55 \gset
+select test.eq((:'r55'::jsonb) ->> 'error' || ' ' || ((:'r55'::jsonb) #>> '{similar,0,why}') || ' ' || ((:'r55'::jsonb) #>> '{similar,0,order_id}'),
+               'similar typed_later 54000000-0000-4000-8000-0000000000c2', '13 a Caja sale typed later with the same products, total and method (option A without the number): asks');
+select test.eq(pg_temp.err(pg_temp.reg(pg_temp.nota('P' || :'n3' || '-006', :'d3', '13:00', 'sinpe', 'Americano', 2200))), 'ok', '13 other products: not a look-alike');
+-- a sale of Caja whose «Nombre o mesa» names the number in another form
+select public.pos_record_sale(jsonb_build_object('id', '54000000-0000-4000-8000-0000000000c3', 'payment_method', 'cash_crc', 'total_crc', 3000, 'station', 'Barra',
+         'guest_name', 'Nota P' || :'n3' || '-007', 'items', jsonb_build_array(jsonb_build_object('item_name', 'Americano', 'price_crc', 1500, 'qty', 2)))) ->> 'ok' as l7 \gset
+select public.pos_record_sale(jsonb_build_object('id', '54000000-0000-4000-8000-0000000000c4', 'payment_method', 'cash_crc', 'total_crc', 3000, 'station', 'Barra',
+         'guest_name', :'n3' || '-008', 'items', jsonb_build_array(jsonb_build_object('item_name', 'Americano', 'price_crc', 1500, 'qty', 2)))) ->> 'ok' as l8 \gset
+select pg_temp.reg(pg_temp.nota('P' || :'n3' || '-007', :'d3', '08:00', 'cash_crc', 'Americano', 1500)) as r57 \gset
+select pg_temp.reg(pg_temp.nota('P' || :'n3' || '-008', :'d3', '08:05', 'cash_crc', 'Americano', 1500)) as r58 \gset
+select test.eq((:'r57'::jsonb) ->> 'error' || ' ' || ((:'r57'::jsonb) #>> '{similar,0,why}') || ' ' || ((:'r57'::jsonb) #>> '{similar,0,order_id}') || ' ' || jsonb_array_length((:'r57'::jsonb) -> 'similar'),
+               'similar label 54000000-0000-4000-8000-0000000000c3 1', '13 «Nota P..-007» in «Nombre o mesa» of a Caja sale: asks, naming it');
+select test.eq((:'r58'::jsonb) ->> 'error' || ' ' || ((:'r58'::jsonb) #>> '{similar,0,why}') || ' ' || ((:'r58'::jsonb) #>> '{similar,0,order_id}'),
+               'similar label 54000000-0000-4000-8000-0000000000c4', '13 «..-008» without the P: asks too');
+reset role;
+select test.eq((select count(*)::int from public.paper_notes where number in ('P' || :'n2' || '-050', 'P' || :'n3' || '-005', 'P' || :'n3' || '-007', 'P' || :'n3' || '-008')), 0,
+               '13 nothing was recorded while it asked');
+select test.ok((select details -> 'similar' -> 0 ->> 'why' = 'same_number' from public.audit_log where action = 'papel_venta' and details ->> 'number' = 'P' || :'n2' || '-001A'),
+               '13 a confirmed look-alike is in the log with what was shown');
+
+-- 14) the switch: the approval is never older than the days it approves; the café never sees an e-mail ----------------------
+select test.login('accountant', 'aal2'); set role authenticated;
+select test.eq(pg_temp.err(public.papel_interruptor(true, :'d0', :'d3', 'Contadora', :'d0'::date - 1, null)), 'bad_approval_date', '14 an approval dated before the first day it approves is refused');
+select test.eq(pg_temp.err(public.papel_interruptor(true, :'d0', :'d3', 'Contadora', '1900-01-01', null)), 'bad_approval_date', '14 (1900 too)');
+select test.ok(public.papel_interruptor_estado() ->> 'changed_by' like 'contador ·%', '14 the accountant sees who changed it');
+reset role;
+select test.login('cafe'); set role authenticated;
+select test.eq((select (x ->> 'changed_by') || ' ' || coalesce(x ->> 'reference', '-') from (select public.papel_interruptor_estado() as x) t), 'contador -',
+               '14 the café tablet reads «contador»: no e-mail, not where the approval is written');
+select test.eq(public.papel_dia(test.staff('ana'), '4826', :'d1') #>> '{switch,changed_by}', 'contador', '14 nor through the page');
+reset role;
+
+-- 15) the cashier of a note may have left the team since --------------------------------------------------------------------
+update public.staff set active = false where id = test.staff('luis');
+select test.login('cafe'); set role authenticated;
+select pg_temp.reg(pg_temp.nota('P' || :'n2' || '-060', :'d2', '20:00', 'card', 'Americano', 1500, 1, jsonb_build_object('cashier_id', test.staff('luis')))) as r60 \gset
+reset role;
+select test.eq((:'r60'::jsonb) ->> 'ok' || ' ' || (select cashier_name from public.paper_notes where number = 'P' || :'n2' || '-060'), 'true Luis',
+               '15 someone who has left the team can still be named as the note''s cashier');
+
+-- 16) «Asentar desde … hasta …» never posts before the books' first day ---------------------------------------------------------
+insert into public.settings (key, value) values ('ledger_start_date', to_jsonb(:'d2'::text)) on conflict (key) do update set value = excluded.value;
+select test.login('accountant', 'aal2'); set role authenticated;
+select public.papel_asentar(:'d1', :'d3') as a16 \gset
+select test.eq((:'a16'::jsonb) ->> 'error' || ' ' || ((:'a16'::jsonb) ->> 'start_date'), 'before_ledger_start ' || :'d2', '16 a day before the books'' first day is refused, naming it');
+select test.eq(pg_temp.err(public.papel_asentar(:'d2', public.cr_today())), 'range_not_past', '16 only days already lived');
+select test.eq(pg_temp.err(public.papel_asentar(:'d2', :'d3')), 'ok', '16 from the first day on it posts');
+reset role;
+select test.login('cafe'); set role authenticated;
+select test.eq(pg_temp.err(public.papel_asentar(:'d2', :'d3')), 'not_allowed', '16 the café login cannot post');
+select public.papel_dia(test.staff('ana'), '4826', null) as p16 \gset
+reset role;
+select test.eq((select string_agg((d ->> 'day') || ':' || (d ->> 'before_ledger') || ':' || coalesce(d ->> 'books_ok', 'null'), ' ' order by d ->> 'day')
+                  from jsonb_array_elements((:'p16'::jsonb) -> 'days') d where (d ->> 'day')::date between :'d1' and :'d3'),
+               :'d1' || ':true:null ' || :'d2' || ':false:true ' || :'d3' || ':false:true', '16 the page: before the books for the day before, up to date after posting');
+
 select test.done();
 rollback;

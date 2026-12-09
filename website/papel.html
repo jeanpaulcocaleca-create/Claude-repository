@@ -148,7 +148,7 @@ input[data-pin]{-webkit-text-security:disc}
 
   <div class="card gate" id="gate" hidden>
     <h2>A manager opens this page</h2>
-    <p class="hint">Type a manager's PIN. Every note is approved with it and written to the approvals log. The page locks itself after 10 minutes without use.</p>
+    <p class="hint">Type a manager's PIN. Every note is approved with it and written to the approvals log. The page locks itself after 10 minutes without use, and always 15 minutes after the PIN.</p>
     <form id="gateForm">
       <label class="f" for="gateMgr">Manager</label>
       <select id="gateMgr"></select>
@@ -281,6 +281,7 @@ var ERR = {
   bad_method: 'Pick how it was paid.', no_lines: 'Add the products of the note.', too_many: 'At most 40 lines in one note.',
   bad_line: 'Check the quantities and the prices (whole colones, more than 0).', unknown_item: 'A product is not on the menu any more. Refresh the page.',
   bad_total: 'Check the total.', total_mismatch: 'The total changed. Check the lines and try again.', unknown_cashier: 'Pick who took the money again.',
+  pin_expired: 'The PIN opens this page for 15 minutes. Type it again.',
   bad_payload: 'Could not save. Refresh the page and try again.', missing_reason: 'Write why the note is voided.',
   already_voided: 'That note was already voided.', refunded: 'That sale was refunded: it is not voided.', not_found: 'That note was not found. Refresh the page.'
 };
@@ -292,7 +293,8 @@ function errOf(r){
 }
 
 /* ---------- sign-in: the café login (or the owner's) ---------- */
-var SW = null, MGR = null, PIN = '', DAYS = [], DAY = null, MENU = [], STAFF = [], LINES = [], IDLE = null;
+var SW = null, MGR = null, PIN = '', PIN_AT = 0, DAYS = [], DAY = null, MENU = [], STAFF = [], LINES = [], IDLE = null, HARD = null;
+var PIN_MINUTES = 15;   /* the PIN approves notes for at most 15 minutes from when it was typed, as the other PIN pages (access.js) */
 async function codeNeeded(){
   try { var r = await db.auth.mfa.getAuthenticatorAssuranceLevel(); return !r.error && !!r.data && r.data.nextLevel === 'aal2' && r.data.currentLevel !== 'aal2'; }
   catch (e){ return false; }
@@ -344,20 +346,30 @@ async function loadSwitch(){
   openGate('');
 }
 
-/* ---------- the manager's PIN: kept only in this page's memory, forgotten after 10 minutes without use ---------- */
+/* ---------- the manager's PIN: kept only in this page's memory, forgotten after 10 minutes without use and always
+   15 minutes after it was typed (however much the page is used), so a PIN typed once never approves notes all day ---------- */
 async function openGate(msg){
   $('main').hidden = true; $('gate').hidden = false; $('mgrPill').hidden = true; $('lockBtn').hidden = true;
-  var r = await db.from('staff').select('id,name,role,active').eq('active', true).order('name');
-  STAFF = (r.data || []).filter(function(s){ return s.active; });
+  /* the message and an empty PIN box first, the list of managers once it loads (a PIN typed meanwhile is kept) */
   var sel = $('gateMgr'); sel.textContent = '';
-  STAFF.filter(function(s){ return s.role === 'manager' || s.role === 'owner'; }).forEach(function(s){ var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
   $('gateErr').textContent = msg || ''; $('gatePin').value = '';
+  /* everyone, also who has left since: a note's cashier may have; only active managers open the page */
+  var r = await db.from('staff').select('id,name,role,active').order('name');
+  STAFF = r.data || [];
+  sel.textContent = '';
+  STAFF.filter(function(s){ return s.active && (s.role === 'manager' || s.role === 'owner'); }).forEach(function(s){ var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
 }
 function lock(){
-  MGR = null; PIN = ''; DAY = null; clearTimeout(IDLE);
+  MGR = null; PIN = ''; PIN_AT = 0; DAY = null; clearTimeout(IDLE); clearTimeout(HARD);
   $('main').hidden = true; $('dayView').hidden = true; $('mgrPill').hidden = true; $('lockBtn').hidden = true;
 }
-function touchIdle(){ if (!PIN) return; clearTimeout(IDLE); IDLE = setTimeout(function(){ lock(); openGate('Locked after 10 minutes without use. Type the PIN again.'); }, 10 * 60000); }
+function pinExpired(){ return !!PIN && Date.now() - PIN_AT >= PIN_MINUTES * 60000; }
+function lockExpired(){ lock(); openGate('The PIN opens this page for 15 minutes. Type it again.'); }
+function touchIdle(){
+  if (!PIN) return;
+  if (pinExpired()){ lockExpired(); return; }
+  clearTimeout(IDLE); IDLE = setTimeout(function(){ lock(); openGate('Locked after 10 minutes without use. Type the PIN again.'); }, 10 * 60000);
+}
 ['pointerdown', 'keydown', 'touchstart'].forEach(function(ev){ document.addEventListener(ev, touchIdle, {passive: true}); });
 $('lockBtn').addEventListener('click', function(){ lock(); openGate(''); });
 $('gateForm').addEventListener('submit', async function(e){
@@ -370,7 +382,8 @@ $('gateForm').addEventListener('submit', async function(e){
     if (r.data && r.data.error === 'switch_off') return loadSwitch();
     $('gateErr').textContent = errOf(r); return;
   }
-  MGR = {id: id, name: r.data.manager}; PIN = pin; touchIdle();
+  MGR = {id: id, name: r.data.manager}; PIN = pin; PIN_AT = Date.now(); touchIdle();
+  clearTimeout(HARD); HARD = setTimeout(lockExpired, PIN_MINUTES * 60000);
   $('gate').hidden = true; $('main').hidden = false;
   $('mgrPill').hidden = false; $('mgrPill').textContent = ''; $('mgrPill').appendChild(T('open with the PIN of')); $('mgrPill').appendChild(T(' ')); $('mgrPill').appendChild(V(MGR.name));
   $('lockBtn').hidden = false;
@@ -379,6 +392,7 @@ $('gateForm').addEventListener('submit', async function(e){
 });
 /* every call carries the manager and the PIN; a wrong or locked PIN, or the switch turned off meanwhile, closes the page */
 async function call(name, args){
+  if (pinExpired() || !PIN){ lockExpired(); return {data: {ok: false, error: 'pin_expired'}}; }
   touchIdle();
   var r = await db.rpc(name, Object.assign({p_staff_id: MGR && MGR.id, p_pin: PIN}, args));
   var e = r.data && r.data.error;
@@ -403,9 +417,10 @@ function showDays(days){
     var tr = el('tr', d.day === DAY ? 'on' : '', []);
     tr.appendChild(el('td', 'mono', [dayLabel(d.day)]));
     tr.appendChild(el('td', '', [el('span', 'pill' + (d.register === 'open' ? ' warn' : ''), [REG[d.register] || d.register])]));
-    /* posted = the books hold what the day has now; to post = something arrived after it was posted (a note, a late sale) */
+    /* posted = the books hold what the day has now; to post = something arrived after it was posted (a note, a late sale);
+       before the books = a day before the books' first day (it lives in the opening entry) */
     tr.appendChild(el('td', '', [el('span', 'pill' + (Number(d.entries) > 0 && d.books_ok === false ? ' warn' : ''),
-      [Number(d.entries) === 0 ? (d.books_ok ? 'nothing to post' : 'not posted') : d.books_ok === false ? 'to post' : 'posted'])]));
+      [d.before_ledger ? 'before the books' : Number(d.entries) === 0 ? (d.books_ok ? 'nothing to post' : 'not posted') : d.books_ok === false ? 'to post' : 'posted'])]));
     tr.appendChild(el('td', 'r mono', [V(d.system.count + ' · ' + fmt(d.system.total))]));
     tr.appendChild(el('td', 'r mono', [V(d.paper.count + ' · ' + fmt(d.paper.total))]));
     var b = el('button', 'ghost small', ['Open the day']); b.type = 'button'; b.dataset.day = d.day;
@@ -471,7 +486,7 @@ function showNotes(notes){
     var who = el('td', '', [V(n.cashier || '—'), ' · ', V(n.approved_by)]);
     (n.lines || []).forEach(function(l){ who.appendChild(el('span', 'sub', [V(l.qty + '× ' + l.name + ' · ' + fmt(l.price_crc))])); });
     if (n.voided) who.appendChild(el('span', 'flag', [V(n.void_reason || '')]));
-    if (Number(n.stock_already_counted) > 0) who.appendChild(el('span', 'sub', ['Part of its stock was already taken by a later count: not taken again.']));
+    if (Number(n.stock_already_counted) > 0) who.appendChild(el('span', 'sub', ['A later count had already found part of its stock gone: an adjustment gave it back.']));
     tr.appendChild(who);
     tr.appendChild(el('td', 'mono', [V(n.receipt_no)]));
     var act = el('td', 'r', []);
@@ -479,7 +494,7 @@ function showNotes(notes){
       var b = el('button', 'ghost small', ['Void']); b.type = 'button';
       b.addEventListener('click', async function(){
         var why = prompt('Why is this note voided? (The number stays used: record the corrected note with a letter, for example P24-001B.)');
-        if (why === null) return;
+        if (why === null || pinExpired()){ if (pinExpired()) lockExpired(); return; }
         b.disabled = true;
         var r = await call('papel_anular', {p_number: n.number, p_reason: why});
         b.disabled = false;
@@ -533,9 +548,12 @@ async function loadMenu(){
   });
   var cs = $('nCashier'), by = $('nBy'); cs.textContent = ''; by.textContent = '';
   var nk = document.createElement('option'); nk.value = ''; nk.textContent = 'Not on the note'; cs.appendChild(nk);
+  /* who took the money: anyone of the team, also who has left since (marked); who types it: active people only */
   STAFF.forEach(function(s){
-    var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; cs.appendChild(o);
-    var o2 = o.cloneNode(true); by.appendChild(o2);
+    var o = document.createElement('option'); o.value = s.id;
+    if (s.active) o.textContent = s.name; else { o.appendChild(V(s.name)); o.appendChild(T(' ')); o.appendChild(T('(no longer on the team)')); }
+    cs.appendChild(o);
+    if (s.active){ var o2 = document.createElement('option'); o2.value = s.id; o2.textContent = s.name; by.appendChild(o2); }
   });
   if (MGR) by.value = MGR.id;
 }
@@ -569,6 +587,12 @@ function resetNote(keepAnswer){
   $('nErr').textContent = '';
   if (!keepAnswer) $('answer').textContent = '';
 }
+/* why a sale looks like the note (the server says it) */
+var WHY = {system: 'A sale of the system that day, same total and payment, less than an hour apart',
+  same_number: 'Another note with this number and another letter',
+  paper: 'Another note of that day, same total and payment, less than an hour apart',
+  typed_later: 'A POS sale typed later with the same products, total and payment',
+  label: 'A POS sale with this note number in its name or table'};
 function brief(x){ return x ? [V(shortDay(x.day) + ' ' + (x.time || '')), ' · ', 'receipt', ' ', V(x.receipt_no), ' · ', V(fmt(x.total_crc)), ' · ', PAY[x.payment_method] || x.payment_method || '', x.items ? ' · ' : null, x.items ? V(x.items) : null] : []; }
 async function send(confirmSimilar){
   var m = document.querySelector('input[name=nMethod]:checked');
@@ -591,15 +615,18 @@ async function send(confirmSimilar){
     box.classList.add('ok');
     box.appendChild(line([el('b', '', ['Recorded']), V(d.number), '·', 'receipt', V(d.receipt_no), '·', V(fmt(d.total_crc)), '·', PAY[d.payment_method] || '']));
     box.appendChild(el('p', 'hint', ['It counts on its own day and hour. The kitchen does not see it.']));
-    (d.stock_already_counted || []).forEach(function(k){ box.appendChild(el('p', 'hint', ['Not taken from stock again: a count saved on', ' ', V(shortDay(k.count_day)), ' ', 'already found it gone', ' · ', V(k.item)])); });
+    (d.stock_already_counted || []).forEach(function(k){ box.appendChild(el('p', 'hint', ['A count saved on', ' ', V(shortDay(k.count_day)), ' ', 'had already found it gone: an adjustment dated today gives it back to stock, so it is not taken twice', ' · ', V(k.item)])); });
     a.appendChild(box); resetNote(true); loadDays(); return;
   }
   if (d.error === 'already'){
     box.classList.add(d.same ? 'ok' : 'bad');
     box.appendChild(el('p', '', [el('b', '', [d.same ? 'This note was already recorded. Nothing was recorded twice.' : 'This number is already used by another note.'])]));
     box.appendChild(el('p', 'hint', brief(d.existing)));
-    if (!d.same) box.appendChild(el('p', 'hint', ['Check the paper. If it is a different note, give it its own number (for example with a letter: P24-001B).']));
-    a.appendChild(box); return;
+    if (!d.same) box.appendChild(el('p', 'hint', ['Check the paper. If it is this same note typed wrong before, void the recorded one first (Notes recorded › Void) and then record the corrected note with a letter (P24-001B). If it is another note that carried the same number, record it with a letter.']));
+    a.appendChild(box);
+    /* the same note, already in: nothing is left to do with it, so the form is cleared for the next one */
+    if (d.same) resetNote(true);
+    return;
   }
   if (d.error === 'typed_in_caja'){
     box.classList.add('bad');
@@ -610,11 +637,16 @@ async function send(confirmSimilar){
   }
   if (d.error === 'similar'){
     box.classList.add('warn');
-    box.appendChild(el('p', '', [el('b', '', ['The system already has a sale of this day with the same total and payment, less than an hour apart.'])]));
+    box.appendChild(el('p', '', [el('b', '', ['These sales look like this note. Check them against the paper before recording it.'])]));
     var ul = el('ul', '', []);
-    (d.similar || []).forEach(function(x){ ul.appendChild(el('li', '', brief(x).concat([x.station ? ' · ' : null, x.station ? V(x.station) : null]))); });
+    (d.similar || []).forEach(function(x){
+      var li = el('li', '', [el('b', '', [WHY[x.why] || WHY.system]), ' · '].concat(brief(x)).concat([x.station ? ' · ' : null, x.station ? V(x.station) : null]));
+      if (x.paper) li.appendChild(el('span', 'sub', ['Paper note', ' ', V(x.paper)]));
+      if (x.label) li.appendChild(el('span', 'sub', ['Name or table', ' ', V('«' + x.label + '»')]));
+      ul.appendChild(li);
+    });
     box.appendChild(ul);
-    box.appendChild(el('p', 'hint', ['If that sale is this same note (a till kept it and uploaded it), do not record it. If it is another sale, record it.']));
+    box.appendChild(el('p', 'hint', ['If one of them is this same note (a till kept it and uploaded it, it was typed in the POS, or it is already recorded under another number), do not record it: if it is a paper note typed wrong, void that one first. If it is another sale, record it.']));
     var go = el('button', 'ghost small', ['It is another sale: record it']); go.type = 'button';
     go.addEventListener('click', function(){ send(true); });
     box.appendChild(go);

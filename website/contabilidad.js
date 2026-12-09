@@ -511,12 +511,16 @@ VIEW.ingresos = async function(){
 
 /* ---------- Income › paper sales and late days (migration 0041; docs/ACTIVACION-VENTAS-PAPEL.md) ----------
    The switch of the «Ventas en papel» page (papel.html): off until the owner (phone code) or the accountant switches it on
-   with the accountant's name, the date of the approval and the days allowed. And «Post from … to …»: acct_post_days over a
-   range the person picks, because a day already posted, or a day without a register that was posted before, never shows as
-   pending again when a late or paper sale arrives (only what is missing is posted, never twice). */
-var PSW_ERR = {missing_accountant: 'Write the name of the accountant who approved.', bad_approval_date: 'Write the date of the approval (not a future date).',
+   with the accountant's name, the date of the approval and the days allowed. And «Post from … to …»: papel_asentar
+   (acct_post_days over a range the person picks, never before the books' first day), because a day already posted, or a day
+   without a register that was posted before, never shows as pending again when a late or paper sale arrives (only what is
+   missing is posted, never twice). */
+var LEDGER_START = null;   /* the books' first day, as papel_interruptor_estado reads it: nothing before it is posted */
+var PSW_ERR = {missing_accountant: 'Write the name of the accountant who approved.', bad_approval_date: 'Write the date of the approval: not a future date, and not before the first day allowed.',
   bad_range: 'Pick the first and the last day.', range_not_past: 'The days allowed end before today.', range_too_long: 'At most 28 days in a row.',
   range_too_old: 'The first day is more than 92 days back.'};
+var BEFORE_BOOKS = 'Days before the first day of the books are not posted: they are in the accountant\'s opening entry. Start from';
+var EARLY_DAYS = 'Some days allowed are before the first day of the books: their notes count in Sales and in the IVA report, but they are not posted (they belong in the opening entry). First day of the books:';
 function closedMonthsIn(from, to){
   return ((OV && OV.periods) || []).filter(function(p){ var a = String(p.id).slice(0, 4) + '-' + String(p.id).slice(4) + '-01'; return p.status !== 'open' && a <= to && monthEnd(a) >= from; })
     .map(function(p){ return {month: String(p.id).slice(0, 4) + '-' + String(p.id).slice(4), status: p.status}; });
@@ -535,6 +539,7 @@ function paperCard(){
     var f = card.querySelector('#ppFrom').value, to = card.querySelector('#ppTo').value, w = card.querySelector('#ppWarn');
     w.textContent = '';
     if (!f || !to || to < f) return;
+    if (LEDGER_START && f < LEDGER_START){ w.innerHTML = '<span>' + esc(BEFORE_BOOKS) + '</span> <span class="mono">' + esc(LEDGER_START) + '</span>'; return; }
     var cm = closedMonthsIn(f, to);
     if (cm.length) w.innerHTML = cm.map(function(m){ return '<span class="mono">' + esc(m.month) + '</span> <span>' + esc(PSTATUS[m.status] || m.status) + '</span>'; }).join(' · ') + ': <span>' +
       esc('a closed month is never touched: what is missing in its days is posted with today\'s date, in today\'s month. To keep each day in its own month, reopen it first in Books › Periods (a locked month cannot be reopened).') + '</span>';
@@ -546,9 +551,11 @@ function paperCard(){
     if (!f || !to || to < f){ err.textContent = 'Pick the first and the last day.'; return; }
     if (to >= t){ err.textContent = 'The last day must be before today: today is posted when its register closes.'; return; }
     if (daysBetween(f, to) > 92){ err.textContent = 'At most 93 days at a time.'; return; }
+    if (LEDGER_START && f < LEDGER_START){ err.innerHTML = '<span>' + esc(BEFORE_BOOKS) + '</span> <span class="mono">' + esc(LEDGER_START) + '</span>'; return; }
     busy(b, async function(){
-      var r = await db.rpc('acct_post_days', {p_from: f, p_to: to});
+      var r = await db.rpc('papel_asentar', {p_from: f, p_to: to});
       var d = (r && r.data) || {};
+      if (d.error === 'before_ledger_start'){ err.innerHTML = '<span>' + esc(BEFORE_BOOKS) + '</span> <span class="mono">' + esc(d.start_date || '') + '</span>'; return; }
       if (!r.error && d.ok){
         out.innerHTML = '<p class="note"><b class="mono">' + esc(String(d.entries)) + '</b> <span>' + esc(Number(d.entries) === 1 ? 'entry posted.' : 'entries posted.') + '</span> <span>' + esc(Number(d.entries) ? 'Each day got only what it was missing; see them in Books › Journal.' : 'Nothing was missing: every day of the range was already in the books.') + '</span></p>';
         forget(); await reloadOverview(); return;
@@ -567,11 +574,15 @@ function paperCard(){
     drawSwitch(r.data);
   })();
   function drawSwitch(sw){
-    if (sw.from && !card.querySelector('#ppFrom').value){ card.querySelector('#ppFrom').value = sw.from; warn(); }
+    LEDGER_START = sw.ledger_start || null;
+    if (LEDGER_START) card.querySelector('#ppFrom').min = LEDGER_START;
+    if (sw.from && !card.querySelector('#ppFrom').value){ card.querySelector('#ppFrom').value = LEDGER_START && sw.from < LEDGER_START ? LEDGER_START : sw.from; }
+    warn();
+    var early = LEDGER_START && sw.from && sw.from < LEDGER_START ? '<p class="note"><span>' + esc(EARLY_DAYS) + '</span> <span class="mono">' + esc(LEDGER_START) + '</span></p>' : '';
     if (sw.on){
       box.innerHTML = '<p>' + pill('p-ok', 'On') + ' <span>' + esc('Days allowed:') + '</span> <span class="mono">' + esc(sw.from + ' → ' + sw.to) + '</span> · <span>' + esc('approved by the accountant') + '</span> <b data-no-translate>' + esc(sw.accountant) + '</b> · <span class="mono">' + esc(sw.approved_on) + '</span>' +
         (sw.reference ? ' · <span data-no-translate>' + esc(sw.reference) + '</span>' : '') + '</p><p class="hint">' + esc('Switched on by') + ' <span data-no-translate>' + esc(sw.changed_by || '') + '</span> · <span class="mono">' + esc(crTime(sw.changed_at)) + '</span></p>' +
-        '<div class="tools"><div><button type="button" class="ghost small" id="pswOff">Switch off</button></div></div><p class="err" id="pswErr"></p>';
+        early + '<div class="tools"><div><button type="button" class="ghost small" id="pswOff">Switch off</button></div></div><p class="err" id="pswErr"></p>';
       box.querySelector('#pswOff').addEventListener('click', function(){
         busy(this, async function(){ var r = await db.rpc('papel_interruptor', {p_on: false}); if (r.error || !r.data || !r.data.ok){ box.querySelector('#pswErr').textContent = errText(r); return; } toast('Saved'); drawSwitch(r.data); });
       });

@@ -14,18 +14,26 @@
 --     bloqueo se respeta), que el día sea anterior a hoy y esté entre los permitidos, que la caja de ese día no siga
 --     abierta, que el número lleve el día (P24 solo vale para el 24), que la nota no esté ya (responde con la venta que
 --     la tiene) y que no se haya digitado ya en Caja con ese número en «Nombre o mesa» (opción A de la guía del 29 de
---     noviembre: se niega y dice cuál venta es). Una venta del sistema de ese día con el mismo total y forma de pago a
---     menos de una hora pide confirmar. La venta entra por pos_record_sale, la misma función de la Caja, con su día y
---     su hora reales (el servidor la marca «llegó tarde» y, si la caja de ese día ya cerró, «llegó después del cierre»)
---     y con la marca nueva «paper_sale»; nunca va a la cocina; deja una línea en la bitácora.
---   * El inventario de una venta en papel se descuenta con la fecha y hora de la venta (no la del día en que se
---     digita), y lo que ya se llevó un conteo físico guardado después de esa hora no se descuenta otra vez: queda
---     anotado con su costo para el contador (paper_note_stock_skips).
+--     noviembre: se niega y dice cuál venta es). Pide confirmar, mostrando cuáles y por qué, si hay ventas parecidas:
+--     del sistema ese día con el mismo total y forma de pago a menos de una hora; otra nota en papel igual a menos de una
+--     hora o con el mismo número y otra letra; una venta de Caja digitada después (ese día o hasta el día siguiente a
+--     los permitidos) con los mismos productos, total y forma de pago, o cuyo «Nombre o mesa» menciona el número de otra
+--     forma (la opción A sin el número exacto). La venta entra por pos_record_sale, la misma función de la Caja, con su
+--     día y su hora reales (el servidor la marca «llegó tarde» si llega más de 12 horas después y, si la caja de ese día
+--     ya cerró, «llegó después del cierre») y con la marca nueva «paper_sale»; nunca va a la cocina; deja una línea en
+--     la bitácora.
+--   * El inventario de una venta en papel se descuenta con la receta, el costo, la fecha y la hora de la venta (no los
+--     del día en que se digita): su costo de ventas queda en su día. Si un conteo físico guardado después de esa hora
+--     ya la había encontrado (el ingrediente ya faltaba), un ajuste con fecha de hoy lo devuelve al inventario para no
+--     descontarlo dos veces (paper_note_stock_skips guarda cada uno con su conteo).
 --   * papel_anular: anula una nota mal registrada (PIN del encargado y motivo). La venta queda, marcada anulada; su día
---     deja de contarla y lo que devolvió al inventario lleva la hora de la venta. El número queda usado.
+--     deja de contarla y lo que devolvió al inventario lleva la hora y el costo de la venta (y, si un conteo posterior
+--     ya lo había contado, el ajuste de hoy que lo compensa). El número queda usado.
 --   * papel_dia: lo que ve la página (los días permitidos con sus totales por forma de pago, en papel y del sistema,
 --     y si ya están asentados; las ventas de un día para cotejar; las notas ya registradas). papel_interruptor_estado
---     y papel_interruptor para el interruptor.
+--     y papel_interruptor para el interruptor (el café no ve el correo de quien lo cambió).
+--   * papel_asentar: «Asentar desde … hasta …» de Contabilidad sobre acct_post_days, que se niega a asentar días
+--     anteriores al primer día de la contabilidad (esos van en el asiento de apertura).
 -- Qué NO cambia: ninguna función, regla, permiso ni registro existente. La Caja, la cocina, Ventas y Contabilidad
 --   publicadas siguen igual; la página «Ventas en papel» y los controles nuevos de Contabilidad llegan al publicar.
 -- Qué cambia para el personal: nada hasta que se publique y el dueño o el contador enciendan el interruptor.
@@ -73,17 +81,24 @@ create table if not exists public.paper_notes (
 );
 create index if not exists paper_notes_day_idx on public.paper_notes (business_date);
 
--- what a count saved after the sale had already taken: not taken again, written down with its cost
+-- what a physical count saved after the sale's time had already counted: the paper sale's move (or its void's) stays on
+-- the sale's day, at the sale's cost, and an adjustment dated the day it is typed gives it back (or takes it again), so the
+-- stock is never moved twice. One row per compensated move, with the count and the adjustment that answer for it.
 create table if not exists public.paper_note_stock_skips (
   id             bigint generated always as identity primary key,
   order_id       uuid not null,
   item_id        uuid not null,
-  qty            numeric not null,          -- negative, as the sale would have taken it
-  unit_cost      numeric,
+  kind           text not null default 'sale' check (kind in ('sale', 'void')),   -- the paper move it answers for
+  qty            numeric not null,          -- that move's quantity (negative for the sale, positive for its void)
+  unit_cost      numeric,                   -- the cost of the adjustment: the one the count gave that ingredient
   count_move_id  bigint not null,           -- the first count of that ingredient after the sale's time
   count_at       timestamptz not null,
+  adjust_move_id bigint,                    -- the adjustment (stock_moves, kind 'adjust', dated when it was typed)
   at             timestamptz not null default now()
 );
+-- (the two columns added in the review of 2026-12-09, for a database that ran an earlier draft of this file: never production)
+alter table public.paper_note_stock_skips add column if not exists kind text not null default 'sale' check (kind in ('sale', 'void'));
+alter table public.paper_note_stock_skips add column if not exists adjust_move_id bigint;
 create index if not exists paper_note_stock_skips_order_idx on public.paper_note_stock_skips (order_id);
 
 do $$ declare t text; begin
@@ -130,14 +145,30 @@ returns uuid language sql immutable set search_path = public as $$
 $$;
 revoke all on function public._papel_uuid(text) from public, anon, authenticated;
 
--- the switch as the pages see it
-create or replace function public._papel_switch_json(s public.paper_sales_switch)
+-- the first day of the books (Contabilidad › Ajustes); null when it was never set
+create or replace function public._papel_ledger_start()
+returns date language plpgsql stable security definer set search_path = public as $$
+begin
+  return nullif(public.setting('ledger_start_date') #>> '{}', '')::date;
+exception when others then return null;
+end $$;
+revoke all on function public._papel_ledger_start() from public, anon, authenticated;
+
+-- the switch as the pages see it. The café tablet (p_full false) sees who changed it as «contador» or «dueño», never an
+-- e-mail, and not where the approval is written; the owner with the code and the accountant see everything
+create or replace function public._papel_switch_json(s public.paper_sales_switch, p_full boolean default false)
 returns jsonb language sql stable set search_path = public as $$
   select jsonb_build_object('on', coalesce(s.is_on, false), 'from', s.from_day, 'to', s.to_day, 'accountant', s.accountant_name,
-                            'approved_on', s.approved_on, 'reference', s.reference, 'changed_by', s.changed_by, 'changed_at', s.changed_at,
-                            'today', public.cr_today())
+                            'approved_on', s.approved_on,
+                            'reference', case when p_full then s.reference end,
+                            'changed_by', case when p_full then s.changed_by
+                                               when s.changed_by is null then null
+                                               when s.changed_by ~* '^contador' then 'contador'
+                                               when s.changed_by ~* '^(owner|dueño)' then 'dueño'
+                                               else regexp_replace(split_part(s.changed_by, ' · ', 1), '[^ ]+@[^ ]+', '', 'g') end,
+                            'changed_at', s.changed_at, 'today', public.cr_today(), 'ledger_start', public._papel_ledger_start())
 $$;
-revoke all on function public._papel_switch_json(public.paper_sales_switch) from public, anon, authenticated;
+revoke all on function public._papel_switch_json(public.paper_sales_switch, boolean) from public, anon, authenticated;
 
 -- a short line for an existing sale (receipt, day and hour in Costa Rica, total, method)
 create or replace function public._papel_order_brief(p_id uuid)
@@ -152,27 +183,44 @@ revoke all on function public._papel_order_brief(uuid) from public, anon, authen
 
 -- 4) the stock of a paper sale lives on its own day ----------------------------------------------------------------------
 -- Runs after stock_move_cost (names in order), on every stock move of a sale; only a paper sale's are touched:
---   * what it takes out (kind 'sale') is dated at the sale's real time, so its cost of sales goes to that day;
---   * an ingredient counted after that time was already taken by the count (the count found it gone): it is not taken
---     again, and what was left out is written down with its cost;
---   * what a void of it puts back (kind 'void') is dated at the same time, so the day loses both the sale and its cost.
+--   * what it takes out (kind 'sale') is dated at the sale's real time, so its cost of sales goes to that day (the recipe
+--     and the cost are those of that time too: _papel_registrar sends each line with the sale's time);
+--   * what a void of it puts back (kind 'void') is dated at the same time and at the cost the sale took it out for, so
+--     the day loses both the sale and exactly its cost;
+--   * an ingredient counted after the sale's time: the count already found the stock as it really was (the sale had
+--     taken it; a void's spurious note had never taken it). The move stays on the sale's day, and an adjustment dated now
+--     moves the stock back, at the cost the count gave it, so the stock is never moved twice and the count's own
+--     shortage (or surplus) is answered for in the same account («conteos y ajustes»).
 create or replace function public._papel_stock_move()
 returns trigger language plpgsql security definer set search_path = public as $$
-declare s timestamptz; c record;
+declare pn public.paper_notes; c record; cst numeric; adj bigint;
 begin
   if new.order_id is null or new.kind not in ('sale', 'void') then return new; end if;
-  select sold_at into s from public.paper_notes where order_id = new.order_id;
-  if s is null then return new; end if;
-  if new.kind = 'sale' and new.qty < 0 then
-    select m.id, m.at into c from public.stock_moves m
-     where m.item_id = new.item_id and m.kind = 'count' and m.at > s order by m.at, m.id limit 1;
+  select * into pn from public.paper_notes where order_id = new.order_id;
+  if pn.number is null then return new; end if;
+  new.at := pn.sold_at;
+  if new.kind = 'void' then
+    select round(sum(m.qty * coalesce(m.unit_cost, 0)) / nullif(sum(m.qty), 0), 4) into cst
+      from public.stock_moves m where m.order_id = new.order_id and m.item_id = new.item_id and m.kind = 'sale';
+    if cst is not null then new.unit_cost := cst; end if;
+  end if;
+  if coalesce(new.qty, 0) <> 0 then
+    select m.id, m.at, m.unit_cost into c from public.stock_moves m
+     where m.item_id = new.item_id and m.kind = 'count' and m.at > pn.sold_at order by m.at, m.id limit 1;
     if c.id is not null then
-      insert into public.paper_note_stock_skips (order_id, item_id, qty, unit_cost, count_move_id, count_at)
-        values (new.order_id, new.item_id, new.qty, new.unit_cost, c.id, c.at);
-      return null;
+      insert into public.stock_moves (item_id, kind, qty, unit_cost, note, by_name)
+        values (new.item_id, 'adjust', -new.qty, coalesce(c.unit_cost, new.unit_cost, 0),
+                left(case when new.kind = 'sale'
+                          then 'Venta en papel ' || pn.number || ' (' || to_char(pn.sold_at at time zone 'America/Costa_Rica', 'DD/MM HH24:MI')
+                               || '): el conteo del ' || to_char(c.at at time zone 'America/Costa_Rica', 'DD/MM') || ' ya la había descontado'
+                          else 'Nota en papel ' || pn.number || ' anulada: el conteo del ' || to_char(c.at at time zone 'America/Costa_Rica', 'DD/MM')
+                               || ' ya la había contado' end, 200),
+                'Ventas en papel')
+        returning id into adj;
+      insert into public.paper_note_stock_skips (order_id, item_id, kind, qty, unit_cost, count_move_id, count_at, adjust_move_id)
+        values (new.order_id, new.item_id, new.kind, new.qty, coalesce(c.unit_cost, new.unit_cost, 0), c.id, c.at, adj);
     end if;
   end if;
-  new.at := s;
   return new;
 end $$;
 revoke all on function public._papel_stock_move() from public, anon, authenticated;
@@ -186,7 +234,7 @@ declare s public.paper_sales_switch;
 begin
   if not (public.is_cafe() or acct.can_read()) then return jsonb_build_object('ok', false, 'error', 'not_allowed'); end if;
   select * into s from public.paper_sales_switch where id = 1;
-  return jsonb_build_object('ok', true) || public._papel_switch_json(s);
+  return jsonb_build_object('ok', true) || public._papel_switch_json(s, acct.can_read());
 end $$;
 revoke all on function public.papel_interruptor_estado() from public, anon;
 grant execute on function public.papel_interruptor_estado() to authenticated;
@@ -205,8 +253,10 @@ begin
     acc := nullif(left(trim(coalesce(p_accountant, '')), 80), '');
     ref := nullif(left(trim(coalesce(p_reference, '')), 200), '');
     if acc is null then return jsonb_build_object('ok', false, 'error', 'missing_accountant'); end if;
-    if p_approved_on is null or p_approved_on > public.cr_today() then return jsonb_build_object('ok', false, 'error', 'bad_approval_date'); end if;
     if p_from is null or p_to is null or p_to < p_from then return jsonb_build_object('ok', false, 'error', 'bad_range'); end if;
+    -- the accountant approves the notes of days already lived: not in the future, not before the window's first day
+    if p_approved_on is null or p_approved_on > public.cr_today() or p_approved_on < p_from then
+      return jsonb_build_object('ok', false, 'error', 'bad_approval_date'); end if;
     if p_to >= public.cr_today() then return jsonb_build_object('ok', false, 'error', 'range_not_past'); end if;
     if p_to - p_from > 27 then return jsonb_build_object('ok', false, 'error', 'range_too_long'); end if;
     if p_from < public.cr_today() - 92 then return jsonb_build_object('ok', false, 'error', 'range_too_old'); end if;
@@ -223,7 +273,7 @@ begin
                                    || ' · aprobó ' || s.accountant_name || ' el ' || to_char(s.approved_on, 'DD/MM/YYYY')
                  else 'Ventas en papel apagadas' end,
             jsonb_build_object('before', to_jsonb(b), 'after', to_jsonb(s), 'account', public.account_kind()));
-  return jsonb_build_object('ok', true) || public._papel_switch_json(s);
+  return jsonb_build_object('ok', true) || public._papel_switch_json(s, true);
 end $$;
 revoke all on function public.papel_interruptor(boolean, date, date, text, date, text) from public, anon;
 grant execute on function public.papel_interruptor(boolean, date, date, text, date, text) to authenticated;
@@ -232,7 +282,7 @@ grant execute on function public.papel_interruptor(boolean, date, date, text, da
 -- p_day null: the opening (written to the log) and the window's days; a day: also its sales and its paper notes
 create or replace function public.papel_dia(p_staff_id uuid, p_pin text, p_day date default null)
 returns jsonb language plpgsql volatile security definer set search_path = public, acct, extensions as $$
-declare sw public.paper_sales_switch; v record; days jsonb; sales jsonb; notes jsonb;
+declare sw public.paper_sales_switch; v record; days jsonb; sales jsonb; notes jsonb; st date;
 begin
   if not public.is_cafe() then return jsonb_build_object('ok', false, 'error', 'no_account'); end if;
   select * into sw from public.paper_sales_switch where id = 1;
@@ -241,6 +291,7 @@ begin
   if v.err is not null then return jsonb_build_object('ok', false, 'error', v.err); end if;
   if p_day is not null and (p_day < sw.from_day or p_day > sw.to_day) then
     return jsonb_build_object('ok', false, 'error', 'outside_window') || public._papel_switch_json(sw); end if;
+  st := public._papel_ledger_start();
   if p_day is null then
     insert into public.audit_log (action, manager_id, manager_name, target_id, summary, details)
       values ('papel_abrir', v.sid, v.sname, 'paper_sales', 'abrió Ventas en papel',
@@ -251,12 +302,14 @@ begin
            'day', d.day,
            'register', case when r.id is null then 'none' when r.closed_at is null then 'open' else 'closed' end,
            'entries', (select count(*) from acct.entries e where e.source = 'day' and e.source_key like 'day:' || d.day || ':%'),
-           -- the books hold what the day has now (as acct.post_day compares them): false while something is still to post
-           'books_ok', not exists (
+           -- the books hold what the day has now (as acct.post_day compares them): false while something is still to post;
+           -- null before the books' first day (that day lives in the opening entry, not in day entries)
+           'before_ledger', st is not null and d.day < st,
+           'books_ok', case when st is not null and d.day < st then null else not exists (
              select 1 from acct.day_target(d.day) t
                full join (select l.account, sum(l.debit - l.credit) as amount from acct.lines l join acct.entries e on e.id = l.entry_id
                            where e.source = 'day' and e.source_key like 'day:' || d.day || ':%' group by l.account) po on po.account = t.account
-              where coalesce(t.amount, 0) <> coalesce(po.amount, 0)),
+              where coalesce(t.amount, 0) <> coalesce(po.amount, 0)) end,
            'paper', (select jsonb_build_object('count', count(*), 'total', coalesce(sum(o.total_crc), 0),
                                                'cash_crc', coalesce(sum(o.total_crc) filter (where o.payment_method = 'cash_crc'), 0),
                                                'card', coalesce(sum(o.total_crc) filter (where o.payment_method = 'card'), 0),
@@ -292,7 +345,7 @@ begin
              'time', to_char(pn.sold_at at time zone 'America/Costa_Rica', 'HH24:MI'), 'payment_method', pn.payment_method,
              'total_crc', pn.total_crc, 'lines', pn.lines, 'cashier', pn.cashier_name, 'entered_by', pn.entered_by,
              'approved_by', pn.approved_name, 'entered_at', pn.entered_at, 'voided', o.voided_at is not null, 'void_reason', o.void_reason,
-             'stock_already_counted', (select count(*) from public.paper_note_stock_skips k where k.order_id = pn.order_id))
+             'stock_already_counted', (select count(*) from public.paper_note_stock_skips k where k.order_id = pn.order_id and k.kind = 'sale'))
            order by pn.number), '[]')
       into notes
       from public.paper_notes pn left join public.orders o on o.id = pn.order_id
@@ -312,7 +365,7 @@ returns jsonb language plpgsql security definer set search_path = public, extens
 declare sw public.paper_sales_switch; v record; num text; d date; tm text; s timestamptz; meth text; l jsonb; mi record;
         lines jsonb := '[]'; items jsonb := '[]'; tot bigint := 0; q int; pr int; oid uuid; ex public.paper_notes; same boolean;
         cash_id uuid; cash_name text; ent_id uuid; ent_name text; st text; r jsonb; o public.orders; typed uuid; looks jsonb;
-        sk jsonb; reg public.register_days; what text;
+        sk jsonb; reg public.register_days; what text; lkey text; base text; lab text;
 begin
   if not public.is_cafe() then return jsonb_build_object('ok', false, 'error', 'no_account'); end if;
   select * into sw from public.paper_sales_switch where id = 1;
@@ -367,7 +420,9 @@ begin
     select m.id, m.name into mi from public.menu_items m where m.id = (l->>'menu_item_id')::uuid;
     if mi.id is null then return jsonb_build_object('ok', false, 'error', 'unknown_item'); end if;
     lines := lines || jsonb_build_object('menu_item_id', mi.id, 'name', mi.name, 'price_crc', pr, 'qty', q);
-    items := items || jsonb_build_object('item_name', mi.name, 'price_crc', pr, 'qty', q, 'menu_item_id', mi.id);
+    -- 'at': the line was rung at the sale's time, so the stock takes the recipe and the cost of that time (pos_record_sale
+    -- keeps it as stock_time, as it does for a till's sale kept without internet)
+    items := items || jsonb_build_object('item_name', mi.name, 'price_crc', pr, 'qty', q, 'menu_item_id', mi.id, 'at', s);
     tot := tot + pr::bigint * q;
   end loop;
   if tot <= 0 or tot > 10000000 then return jsonb_build_object('ok', false, 'error', 'bad_total'); end if;
@@ -386,21 +441,65 @@ begin
   if typed is not null then
     return jsonb_build_object('ok', false, 'error', 'typed_in_caja', 'number', num, 'existing', public._papel_order_brief(typed)); end if;
 
-  -- a sale of the system that same day, same total and method, within an hour: maybe the same sale (a till kept it and
-  -- uploaded it); the page shows them and sends confirm_similar once the manager has looked
-  select coalesce(jsonb_agg(public._papel_order_brief(o3.id) order by o3.created_at), '[]') into looks
-    from public.orders o3
-   where o3.business_date = d and o3.voided_at is null and coalesce(o3.paid, true) and o3.part_of is null and o3.refund_of is null
-     and o3.total_crc = tot and o3.payment_method = meth
-     and o3.created_at between s - interval '60 minutes' and s + interval '60 minutes'
-     and not exists (select 1 from public.paper_notes pn where pn.order_id = o3.id);
+  -- look-alikes: the manager looks at them before the note goes in (the page sends confirm_similar once shown). Each says why:
+  --   system       a sale of the system that same day, same total and method, within an hour (a till kept it and uploaded it)
+  --   same_number  another note with this number and another letter that still stands (if it is the same note typed
+  --                wrong, void it first; if it is another note that carried the same number, record it)
+  --   paper        another note of that day, same total and method, within an hour (the same note under a mistyped number)
+  --   typed_later  a sale of Caja typed afterwards (later that day or up to the day after the window) with the same
+  --                products, total and method: the guide's old option A without the number
+  --   label        a sale of Caja since the window's first day whose «Nombre o mesa» or note names this number in another form
+  lkey := (select string_agg(k || '×' || n, ' + ' order by k)
+             from (select lower(x->>'name') as k, sum((x->>'qty')::int) as n from jsonb_array_elements(lines) x group by 1) t);
+  base := substring(num from '^P[0-9]{2}-[0-9]+');
+  lab := '(^|[^0-9a-z])(p[[:space:].#/-]*0?' || ltrim(substr(num, 2, 2), '0') || '[[:space:].#/-]*0*' || ltrim(substring(num from '-([0-9]+)'), '0')
+         || '|0?' || ltrim(substr(num, 2, 2), '0') || '[[:space:].#/-]+0*' || ltrim(substring(num from '-([0-9]+)'), '0') || ')([^0-9]|$)';
+  with standing as (
+    select o3.* from public.orders o3
+     where o3.voided_at is null and coalesce(o3.paid, true) and o3.part_of is null and o3.refund_of is null
+       and o3.refunded_at is null and coalesce(o3.status, '') <> 'cancelled'
+       and not exists (select 1 from public.orders x where x.refund_of = o3.id and x.voided_at is null)
+  ), cand as (
+    select o3.id, 'system' as why, 1 as rk from standing o3
+     where o3.business_date = d and o3.total_crc = tot and o3.payment_method = meth
+       and o3.created_at between s - interval '60 minutes' and s + interval '60 minutes'
+       and not exists (select 1 from public.paper_notes pn where pn.order_id = o3.id)
+    union all
+    select o3.id, case when substring(pn.number from '^P[0-9]{2}-[0-9]+') = base then 'same_number' else 'paper' end,
+           case when substring(pn.number from '^P[0-9]{2}-[0-9]+') = base then 2 else 3 end
+      from public.paper_notes pn join standing o3 on o3.id = pn.order_id
+     where substring(pn.number from '^P[0-9]{2}-[0-9]+') = base
+        or (pn.business_date = d and pn.payment_method = meth and pn.total_crc = tot
+            and pn.sold_at between s - interval '60 minutes' and s + interval '60 minutes')
+    union all
+    select o3.id, 'typed_later', 4 from standing o3
+     where o3.business_date between d and sw.to_day + 1 and o3.created_at > s + interval '60 minutes'
+       and o3.total_crc = tot and o3.payment_method = meth
+       and not exists (select 1 from public.paper_notes pn where pn.order_id = o3.id)
+       and (select string_agg(k || '×' || n, ' + ' order by k)
+              from (select lower(i.item_name) as k, sum(i.qty) as n from public.order_items i where i.order_id = o3.id group by 1) t) = lkey
+    union all
+    select o3.id, 'label', 5 from standing o3
+     where o3.created_at >= public.cr_day_start(sw.from_day)
+       and lower(coalesce(o3.guest_name, '') || ' ' || coalesce(o3.notes, '')) ~ lab
+       and not exists (select 1 from public.paper_notes pn where pn.order_id = o3.id)
+  ), one as (
+    select distinct on (c.id) c.id, c.why, c.rk from cand c order by c.id, c.rk
+  )
+  select coalesce(jsonb_agg(public._papel_order_brief(one.id)
+                            || jsonb_build_object('why', one.why, 'label', o4.guest_name,
+                                                  'paper', (select pn.number from public.paper_notes pn where pn.order_id = one.id))
+                            order by one.rk, o4.created_at), '[]')
+    into looks
+    from (select * from one order by rk limit 12) one join public.orders o4 on o4.id = one.id;
   if jsonb_array_length(looks) > 0 and coalesce(p_nota->>'confirm_similar', '') <> 'true' then
     return jsonb_build_object('ok', false, 'error', 'similar', 'number', num, 'similar', looks); end if;
 
-  -- who took the money (the note), who typed it (the page): active people of the team, or nobody
+  -- who took the money (the note): anyone of the team, also someone who has left since; who typed it (the page): an active
+  -- person of the team, or the approving manager
   begin cash_id := nullif(p_nota->>'cashier_id', '')::uuid; exception when others then cash_id := null; end;
   if cash_id is not null then
-    select name into cash_name from public.staff where id = cash_id and active;
+    select name into cash_name from public.staff where id = cash_id;
     if cash_name is null then return jsonb_build_object('ok', false, 'error', 'unknown_cashier'); end if;
   end if;
   begin ent_id := nullif(p_nota->>'entered_by_id', '')::uuid; exception when others then ent_id := null; end;
@@ -425,16 +524,19 @@ begin
   end if;
   update public.orders set flags = array_append(coalesce(flags, '{}'), 'paper_sale')
    where id = oid and not ('paper_sale' = any(coalesce(flags, '{}')));
+  -- the lines were rung at the sale's time (the till's own lines carry theirs; inside this function they take now)
+  update public.order_items set added_at = s where order_id = oid and added_at is distinct from s;
   select * into o from public.orders where id = oid;
   select coalesce(jsonb_agg(jsonb_build_object('item', si.name, 'qty', k.qty, 'unit_cost', k.unit_cost,
                                                'count_day', (k.count_at at time zone 'America/Costa_Rica')::date) order by si.name), '[]')
-    into sk from public.paper_note_stock_skips k join public.stock_items si on si.id = k.item_id where k.order_id = oid;
+    into sk from public.paper_note_stock_skips k join public.stock_items si on si.id = k.item_id where k.order_id = oid and k.kind = 'sale';
   what := num || ' · ' || to_char(d, 'DD/MM/YYYY') || ' ' || tm || ' · ₡' || tot || ' · ' || meth;
   insert into public.audit_log (action, manager_id, manager_name, target_id, summary, details)
     values ('papel_venta', v.sid, v.sname, oid::text, 'venta en papel registrada: ' || what,
             jsonb_build_object('number', num, 'business_date', d, 'sold_at', s, 'payment_method', meth, 'total_crc', tot,
                                'receipt_no', o.receipt_no, 'cashier', cash_name, 'entered_by', ent_name, 'station', st,
                                'flags', to_jsonb(o.flags), 'similar_confirmed', jsonb_array_length(looks) > 0,
+                               'similar', case when jsonb_array_length(looks) > 0 then looks end,
                                'stock_already_counted', sk, 'by_login', auth.uid()));
   return jsonb_build_object('ok', true, 'number', num, 'order_id', oid, 'receipt_no', o.receipt_no, 'day', d, 'time', tm,
                             'total_crc', tot, 'payment_method', meth, 'flags', to_jsonb(o.flags), 'stock_already_counted', sk);
@@ -493,6 +595,24 @@ begin
 end $$;
 revoke all on function public.papel_anular(uuid, text, text, text) from public, anon;
 grant execute on function public.papel_anular(uuid, text, text, text) to authenticated;
+
+-- 9) «Asentar desde … hasta …» (Contabilidad): acct_post_days for days already lived, never before the books' first day ------
+-- (a day before it lives in the accountant's opening entry: posting it again would count it twice). Owner with the code or
+-- accountant, as acct_post_days; its answers (entries, period_closed) come back as they are, with the first day.
+create or replace function public.papel_asentar(p_from date, p_to date)
+returns jsonb language plpgsql security definer set search_path = public, acct as $$
+declare st date;
+begin
+  if not acct.can_read() then return jsonb_build_object('ok', false, 'error', 'not_allowed'); end if;
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 92 then return jsonb_build_object('ok', false, 'error', 'bad_range'); end if;
+  if p_to >= public.cr_today() then return jsonb_build_object('ok', false, 'error', 'range_not_past'); end if;
+  st := public._papel_ledger_start();
+  if st is not null and p_from < st then
+    return jsonb_build_object('ok', false, 'error', 'before_ledger_start', 'start_date', st); end if;
+  return public.acct_post_days(p_from, p_to) || jsonb_build_object('start_date', st);
+end $$;
+revoke all on function public.papel_asentar(date, date) from public, anon;
+grant execute on function public.papel_asentar(date, date) to authenticated;
 
 select canopy.migration_end(41, 'ventas_papel');
 notify pgrst, 'reload schema';

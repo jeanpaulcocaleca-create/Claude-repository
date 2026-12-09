@@ -1,7 +1,10 @@
 /* Version 0 of the plan after the November 2026 outage (migration 0041): the «Ventas en papel» page (papel.html) with the
    café login and a manager's PIN, the switch the owner or the accountant turns on in Accounting › Income, a note recorded
    on its real day and never twice, a day whose register is still open, «Post from … to …» with its result and the closed
-   month explained, the paper flag in Sales, and an earlier week in the Time clock. Spanish first. */
+   month explained, the paper flag in Sales, and an earlier week in the Time clock. Spanish first. After the review: the
+   PIN approves notes for 15 minutes at most; a cashier who left can be named; a note under a mistyped number and a POS sale
+   typed later are shown as look-alikes; posting never goes before the books' first day; Sales keeps its navigation and
+   shows one line to the page only while the switch is on; the Time clock's log names the new actions. */
 'use strict';
 const assert = require('assert');
 const { page, goto, until, sql, STAFF, PINS } = require('../lib');
@@ -91,6 +94,7 @@ module.exports.tests = [
     name: 'a manager\'s PIN opens it; one note goes in on its real day and hour, never twice; a day whose register is open takes none',
     run: async ({ browser }) => {
       seed(true);
+      sql(`update staff set active = false where id = '${STAFF.luis}'`);
       const pg = await openPaper(browser);
       await gate(pg, '0000');
       await until(async () => /That PIN is not right\./.test(await pg.locator('#gateErr').innerText()), 8000, 'a wrong PIN is refused');
@@ -102,12 +106,16 @@ module.exports.tests = [
       await until(async () => (await pg.locator('#pItem option').count()) > 1, 8000, 'the menu loaded');
       await openDay(pg, day(3));
       assert.strictEqual(await pg.locator('#nPre').innerText(), 'P' + dd(3) + '-', 'the number carries the day');
+      assert.match(await pg.locator('#nCashier').innerText(), /Luis \(no longer on the team\)/, 'a cashier who has left can be named, marked');
+      assert.doesNotMatch(await pg.locator('#nBy').innerText(), /Luis/, 'but does not type notes');
+      await pg.selectOption('#nCashier', STAFF.luis);
       await fillNote(pg, '1', '15:00', 'cash_crc', 2);
       assert.match(await pg.locator('#nTotal').innerText(), /^₡3\s000$/);
       await pg.click('#nSave');
       await until(async () => /Recorded\s+P\d\d-001\s+·\s+receipt/.test(await pg.locator('#answer').innerText()), 10000, 'recorded');
       assert.strictEqual(sql(`select n.number || ' ' || o.business_date || ' ' || to_char(o.created_at at time zone 'America/Costa_Rica', 'HH24:MI') || ' ' || o.total_crc || ' ' || ('paper_sale' = any(o.flags)) || ' ' || o.needs_kitchen
                                from paper_notes n join orders o on o.id = n.order_id`), `P${dd(3)}-001 ${day(3)} 15:00 3000 true false`);
+      assert.strictEqual(sql(`select cashier_name from paper_notes`), 'Luis', 'the cashier who left is on the note');
       await until(async () => (await pg.locator('#notesBody tr').innerText()).includes('P' + dd(3) + '-001'), 8000, 'the note listed for the day');
       assert.match(await pg.locator('#salesBody').innerText(), /From paper/, 'and among the day\'s sales');
       // the same note again: «ya estaba», nothing twice
@@ -115,11 +123,32 @@ module.exports.tests = [
       await pg.click('#nSave');
       await until(async () => /This note was already recorded\. Nothing was recorded twice\./.test(await pg.locator('#answer').innerText()), 10000, 'already recorded');
       assert.strictEqual(sql(`select count(*) from paper_notes`) + ' ' + sql(`select count(*) from orders`), '1 1');
+      // the same note under a mistyped number: shown as a look-alike of the note already recorded, nothing recorded
+      await fillNote(pg, '10', '15:20', 'cash_crc', 2);
+      await pg.click('#nSave');
+      await until(async () => /Another note of that day, same total and payment, less than an hour apart[\s\S]*Paper note\s+P\d\d-001/.test(await pg.locator('#answer').innerText()), 10000, 'the paper look-alike shown');
+      assert.strictEqual(sql(`select count(*) from paper_notes`), '1', 'nothing recorded while it asks');
+      // the PIN approves for 15 minutes at most, however much the page is used: a call made after that is not sent
+      // (the page's own 15-minute timer, PIN_AT moved back here instead of waiting), and the page asks for the PIN again
+      const sent = await pg.evaluate(async () => { PIN_AT = Date.now() - 16 * 60000; return (await call('papel_registrar', { p_nota: {} })).data.error; });
+      assert.strictEqual(sent, 'pin_expired', 'a call 16 minutes after the PIN is refused by the page itself');
+      await until(async () => /The PIN opens this page for 15 minutes\. Type it again\./.test(await pg.locator('#gateErr').innerText()), 8000, 'locked 15 minutes after the PIN');
+      assert.strictEqual(await pg.locator('#main').isVisible(), false, 'the notes are hidden until the PIN is typed again');
+      assert.strictEqual(sql(`select count(*) from paper_notes`) + ' ' + sql(`select count(*) from audit_log where action = 'papel_rechazada' and details ->> 'error' = 'bad_payload'`), '1 0',
+                         'and nothing was sent');
+      await gate(pg);
+      await pg.waitForSelector('#main:not([hidden])', { timeout: 10000 });
+      // touching the page after the 15 minutes locks it too
+      await pg.evaluate(() => { PIN_AT = Date.now() - 16 * 60000; });
+      await pg.mouse.click(5, 5);
+      await until(async () => /The PIN opens this page for 15 minutes\./.test(await pg.locator('#gateErr').innerText()), 8000, 'a touch after 15 minutes locks it');
+      await gate(pg);
+      await pg.waitForSelector('#main:not([hidden])', { timeout: 10000 });
       // a day whose register is still open: no note until it is closed
       await openDay(pg, day(4));
       await until(async () => /still open/.test(await pg.locator('#dayNote').innerText()), 8000, 'the open register told');
       assert.strictEqual(await pg.locator('#noteCard').isVisible(), false, 'no note form');
-      assert.strictEqual(sql(`select count(*) from audit_log where action = 'papel_abrir'`), '1', 'the opening is in the log');
+      assert.strictEqual(sql(`select count(*) from audit_log where action = 'papel_abrir'`), '3', 'each opening with the PIN is in the log (three: the first and the two after 15 minutes)');
       // Spanish first
       const es = await openPaper(browser, 'es');
       await until(async () => /Encendido\s+Días permitidos:/.test(await es.locator('#swState').innerText()), 10000, 'the switch in Spanish');
@@ -167,8 +196,17 @@ module.exports.tests = [
     run: async ({ browser }) => {
       seed(true);
       assert.strictEqual(note('P' + dd(3) + '-001', 3, '11:00', 'card', 1500), 'true', 'fixture: one note on the closed day');
+      // the books start on day(3): day(4) is in the opening entry, never posted
+      sql(`insert into settings (key, value) values ('ledger_start_date', to_jsonb((cr_today() - 3)::text)) on conflict (key) do update set value = excluded.value`);
       const ac = await contab(browser);
       await ac.fill('#ppFrom', day(4)); await ac.fill('#ppTo', day(2));
+      await ac.locator('#ppFrom').dispatchEvent('change');
+      await until(async () => /are not posted: they are in the accountant's opening entry\. Start from\s+\d{4}-\d\d-\d\d/.test(await ac.locator('#ppWarn').innerText()), 8000, 'the first day of the books told');
+      await ac.click('#ppGo');
+      await until(async () => /Start from\s+/.test(await ac.locator('#ppErr').innerText()), 8000, 'refused before the books\' first day');
+      assert.strictEqual(sql(`select count(*) from acct.entries where source = 'day'`), '0', 'nothing posted');
+      assert.strictEqual(asCafe(`select public.papel_asentar(cr_today() - 3, cr_today() - 2) ->> 'error'`), 'not_allowed', 'the café cannot post');
+      await ac.fill('#ppFrom', day(3)); await ac.fill('#ppTo', day(2));
       await ac.click('#ppGo');
       await until(async () => /1\s+entry posted\./.test(await ac.locator('#ppOut').innerText()), 10000, 'the result');
       assert.strictEqual(sql(`select string_agg(memo, ' | ' order by id) from acct.entries where source = 'day'`), 'Ventas y movimientos del ' + sql(`select to_char(cr_today() - 3, 'DD/MM/YYYY')`));
@@ -177,7 +215,7 @@ module.exports.tests = [
       assert.strictEqual(note('P' + dd(2) + '-001', 2, '09:30', 'sinpe', 1500), 'true', 'fixture: another note, on the day without register');
       await ac.reload({ waitUntil: 'domcontentloaded' });
       await ac.waitForSelector('#paperCard #pswBox:not(:has(.loading))', { timeout: 15000 });
-      await ac.fill('#ppFrom', day(4)); await ac.fill('#ppTo', day(2));
+      await ac.fill('#ppFrom', day(3)); await ac.fill('#ppTo', day(2));
       await until(async () => /a closed month is never touched/.test(await ac.locator('#ppWarn').innerText()), 8000, 'the closed month explained');
       await ac.click('#ppGo');
       if (sql(`select to_char(cr_today() - 2, 'YYYYMM') = to_char(cr_today(), 'YYYYMM')`) === 't') {
@@ -191,6 +229,17 @@ module.exports.tests = [
       await goto(sa, '/sales');
       await until(async () => /Paper sale · recorded later with its real day and hour/.test(await sa.locator('#txBody').innerText()), 15000, 'the flag in Sales');
       assert.match(await sa.locator('#txBody').innerText(), /Venta en papel · P\d\d-001 · registró Ana · aprobó Ana/);
+      // Sales keeps its navigation; one line leads to the page only while the switch is on
+      assert.strictEqual(await sa.locator('nav.pagenav a[href="papel.html"]').count(), 0, 'no new link in the navigation');
+      const nav = await sa.locator('nav.pagenav').boundingBox();
+      assert.ok(nav.height < 40, 'the navigation keeps one row at 1280 px, with the language switch on it (' + JSON.stringify(nav) + ')');
+      await until(async () => sa.locator('#paperLink').isVisible(), 8000, 'the line to the page while it is on');
+      assert.match(await sa.locator('#paperLink').innerText(), /Paper sales are switched on for the days of the outage\.\s+Record the paper notes/);
+      sql(`update paper_sales_switch set is_on = false where id = 1`);
+      await sa.reload({ waitUntil: 'domcontentloaded' });
+      await until(async () => /Paper sale · recorded later/.test(await sa.locator('#txBody').innerText()), 15000, 'Sales again');
+      assert.strictEqual(await sa.locator('#paperLink').isVisible(), false, 'switched off: no line, the page as it always was');
+      sql(`update paper_sales_switch set is_on = true where id = 1`);
       // the Time clock: a manager opens an earlier week
       sql(`insert into time_entries (staff_id, clock_in, clock_out) values ('${STAFF.luis}', now() - interval '15 days', now() - interval '15 days' + interval '8 hours')`);
       const tc = await page(browser, { login: 'cafe', lang: 'en' });
@@ -208,7 +257,26 @@ module.exports.tests = [
       await tc.fill('#hPick', sql(`select (cr_today() - 15)::text`));
       await tc.locator('#hPick').dispatchEvent('change');
       await until(async () => /^Earlier week · from/.test(await tc.locator('#hoursTitle').innerText()) && /Luis/.test(await tc.locator('#hoursBody').innerText()), 10000, 'the earlier week with Luis\'s shift');
-      assert.deepStrictEqual(ac.errors.concat(sa.errors, tc.errors), []);
+      const pick = await tc.locator('#hPick').boundingBox(), tabs = await tc.locator('#pickTab').boundingBox();
+      assert.ok(pick.width < 260 && Math.abs(pick.y - tabs.y) < 30, 'the date box sits in the row of tabs, its own width (' + JSON.stringify(pick) + ')');
+      // the approvals log names the new actions
+      await until(async () => /Paper sale recorded/.test(await tc.locator('#logBody').innerText()), 10000, 'the log names a paper sale');
+      assert.doesNotMatch(await tc.locator('#logBody').innerText(), /papel_/, 'no raw action codes');
+      // in Spanish the title is all Spanish
+      const te = await page(browser, { login: 'cafe', lang: 'es' });
+      await goto(te, '/time');
+      await until(async () => (await te.locator('#staffGrid button').count()) > 0, 15000, 'the clock in Spanish');
+      await te.click('#tabHours');
+      await te.waitForSelector('#hoursPinModal:not([hidden])', { timeout: 10000 });
+      await te.selectOption('#hpWho', STAFF.ana);
+      await te.type('#hpPin', PINS.ana);
+      await te.click('#hoursPinForm button[type=submit]');
+      await until(async () => te.locator('#hoursPinModal').isHidden(), 8000, 'opened');
+      await te.waitForSelector('#pickTab:not([hidden])', { timeout: 8000 });
+      await te.click('#pickTab');
+      await until(async () => /^Otra semana · desde el /.test(await te.locator('#hoursTitle').innerText()), 10000, 'the title in Spanish');
+      await until(async () => /Venta en papel registrada/.test(await te.locator('#logBody').innerText()), 10000, 'the log in Spanish');
+      assert.deepStrictEqual(ac.errors.concat(sa.errors, tc.errors, te.errors), []);
     }
   }
 ];

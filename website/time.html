@@ -235,7 +235,7 @@ input[data-pin]{-webkit-text-security:disc}
       <button data-range="month">This month</button>
       <!-- an earlier week, for managers (D-071: since 7 December the outage days of 24-29 November are in no other view) -->
       <button data-range="pick" id="pickTab" hidden>Earlier week</button>
-      <input type="date" id="hPick" hidden aria-label="Week of" style="font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--muted);border-radius:10px;padding:.35em .6em;min-height:40px">
+      <input type="date" id="hPick" hidden aria-label="Week of" style="width:auto;flex:0 0 auto;padding:.35em .6em;min-height:40px">
       <button class="ghost" id="csvBtn" style="margin-left:auto">Download CSV</button>
     </div>
     <div class="card">
@@ -847,7 +847,10 @@ var ACTION_LABEL = {shift_edit:'Shift changed', shift_add:'Shift added', shift_d
                     discount_not_verified:'Discount not verified', discount_used_after_release:'Discount used after it was let go',
                     discount_removed_paid:'Discount taken off a partly paid bill', discount_check_error:'Discount check failed · sale kept',
                     discount_refused:'Discount refused after a valid code',
-                    discount_trigger_error:"Employee discount day check failed · change kept"};
+                    discount_trigger_error:"Employee discount day check failed · change kept",
+                    /* the paper sales of migration 0041 (papel.html, Accounting › Income) */
+                    papel_abrir:'Paper sales opened', papel_venta:'Paper sale recorded', papel_rechazada:'Paper note refused',
+                    papel_anular:'Paper note voided', papel_interruptor:'Paper sales switched on or off'};
 /* the four categories (English source; lang.js) and the steps of a code */
 var DISC_CAT = {empleado: 'Employee', local: 'Local', huesped: 'Hotel guest', guia: 'Tour guide'};
 var DISC_STEP = {manager: 'Manager code', owner: 'Owner code', employee: 'Employee code'};

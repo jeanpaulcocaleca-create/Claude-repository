@@ -145,7 +145,6 @@ input[data-pin]{-webkit-text-security:disc}
     <span class="here">Sales</span>
     <a href="time.html">Time clock</a>
     <a href="inventory.html">Inventory</a>
-    <a href="papel.html">Paper sales</a>
     <a href="tv.html" target="_blank" rel="noopener">TV board</a>
     <a href="index.html" target="_blank" rel="noopener">Website</a>
   </nav>
@@ -156,6 +155,9 @@ input[data-pin]{-webkit-text-security:disc}
     <button class="ghost" id="csvBtn">Download CSV</button>
     <button class="ghost" id="outBtn">Sign out</button>
   </header>
+  <!-- 0041: only while paper sales are switched on (Accounting › Income), one line leads a manager to the page that records
+       the notes taken on paper during an outage; switched off (always, before and after), the page looks as it always did -->
+  <p class="hint" id="paperLink" hidden style="margin:0 0 .9rem;font-size:.85rem;color:var(--sec)"><span>Paper sales are switched on for the days of the outage.</span> <a href="papel.html">Record the paper notes</a></p>
 
   <div class="card gate" id="gate" hidden>
     <h2>Sales are locked</h2>
@@ -313,6 +315,12 @@ async function refreshAuth(){
   if (ACCOUNT === 'none'){ showCafeView(); return; }
   trimNav(); armIdle();
   checkGate();
+  paperLink();
+}
+/* the line to «Ventas en papel», only while its switch is on (a database without migration 0041 answers an error: no line) */
+async function paperLink(){
+  var r = await db.rpc('papel_interruptor_estado');
+  document.getElementById('paperLink').hidden = !(r && !r.error && r.data && r.data.ok && r.data.on);
 }
 document.getElementById('codeForm').addEventListener('submit', async function(e){
   e.preventDefault();
