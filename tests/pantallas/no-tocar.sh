@@ -30,6 +30,10 @@ NEW+=(website/vendor/supabase-js-2.49.1/supabase.js website/vendor/supabase-js-2
 CHANGED+=(website/accounting.html website/admin.html website/contabilidad.html website/home.html website/insights.html
           website/inventory.html website/kitchen.html website/pantallas.html website/pos.html website/proveedores.html
           website/reset.html website/room.html website/sales.html website/time.html website/login.js)
+# Version 1, «La Caja sigue vendiendo», its own commit: the offline start of the staff pages (the service worker sw.js,
+# registered by version.js on a published build over https; the kill switch sw-off.txt is NOT a file of this version)
+NEW+=(website/sw.js)
+CHANGED+=(website/version.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

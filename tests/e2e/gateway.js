@@ -167,7 +167,12 @@ function staticHandler(root, opts) {
     // a simulated release: pages are served as build `served`, the site says `published` is out
     // (a page asked for with ?v=<published> is the new one), like pages.yml stamps a real release
     const rel = opts && opts.release && opts.release();
+    // a site that never answers (rel.hang: the Wi-Fi connected, no internet behind it); setFault(null) lets the requests go
+    if (rel && rel.hang) { if (opts.faultSeen) opts.faultSeen('SITE ' + p); HUNG.add(res); res.on('close', () => HUNG.delete(res)); return; }
     if (rel && p === '/version.json') return send(res, 200, JSON.stringify({ build: rel.published }), { 'Content-Type': 'application/json' });
+    // a release whose site answers a file with another status (rel.status: {'/sw.js': 404}): a release without that
+    // file, or a kill switch present (version 1's service worker); the worker's own requests see it too
+    if (rel && rel.status && rel.status[p]) { res.writeHead(rel.status[p], { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(rel.status[p] === 200 ? 'off' : ''); }
     if (p.endsWith('/')) p += 'index.html';
     let f = path.join(root, p);
     if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }

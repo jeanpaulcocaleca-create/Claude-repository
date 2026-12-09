@@ -24,6 +24,7 @@ mostró «Nada que preparar» y el reloj no guardó marcas. Con esta versión:
 | Reloj: la frase de Supabase en inglés; sin nombres tras recargar | Reloj: los nombres de la última lectura y «Ahora no se pueden guardar marcas. Anote en la hoja de papel…». Todo en español |
 | Las páginas dependían de un servidor externo (jsDelivr) para abrir | La biblioteca de Supabase se sirve desde el propio sitio, idéntica byte por byte |
 | — | Página nueva **«Un día sin el sistema»** (`contingencia.html`), el procedimiento en papel, enlazada desde los avisos |
+| Sin internet, una caja que se reiniciaba no abría | **Arranque sin conexión**: el navegador guarda los archivos de la Caja, la Cocina, el Reloj y «Un día sin el sistema», y los abre sin internet (solo con https, sección 8) |
 
 Lo que **no** hace (a propósito):
 
@@ -60,6 +61,7 @@ reales), la cocina vuelve a leer, el reloj vuelve a la vista normal. No hay que 
 3. Elegir el momento: fuera de horario, con **todas las cajas en «en línea»** y sin ventas pendientes (docs/PUBLICAR.md,
    punto 6).
 4. Imprimir la página «Un día sin el sistema» (una vez publicada) y dejarla junto a cada caja con la hoja de marcas.
+5. Activar **«Enforce HTTPS»** en GitHub Pages (sección 8). Es un ajuste que solo usted cambia.
 
 ## 4. Publicar
 
@@ -81,11 +83,13 @@ En cada caja, iPad, tableta de cocina y tableta del reloj, el mismo día:
 3. Caja: el aviso dice «en línea». Toque el menú una vez (que se vean los productos) y, si usa números de retiro, que
    aparezcan al cobrar.
 4. Reloj: que se vean los nombres del equipo.
-5. Anote en una lista qué aparatos ya cargaron la versión nueva.
+5. Con «Enforce HTTPS» activo (sección 8), deje la página abierta un minuto: en ese tiempo el navegador guarda también la
+   copia para abrir sin internet.
+6. Anote en una lista qué aparatos ya cargaron la versión nueva.
 
 ## 6. Cómo comprobar cada caja (sin hacer ventas de prueba)
 
-Con el café cerrado o en un momento tranquilo, en cada caja, después del paso 5, **sin recargar la página**:
+Con el café cerrado o en un momento tranquilo, en cada caja, después de la sección 5, **sin recargar la página**:
 
 1. Apague el wifi del aparato (o el modo avión).
 2. En segundos debe verse, bajo la barra de arriba, «Este aparato no tiene internet. Las ventas se guardan en este aparato
@@ -96,6 +100,15 @@ Con el café cerrado o en un momento tranquilo, en cada caja, después del paso 
 
 En la tableta del reloj, con el wifi apagado: tocar «Reloj de marcas» otra vez (o esperar un minuto) muestra los nombres y
 «Anote en la hoja de papel». En cocina, con el wifi apagado: «Esta pantalla no está recibiendo pedidos.»
+
+Después, la prueba del arranque sin conexión (con «Enforce HTTPS» activo y la caja abierta una vez desde la publicación):
+
+1. Con la Caja abierta y el wifi encendido, espere un minuto.
+2. Apague el wifi. **Recargue** la página de la Caja (o cierre el navegador del todo y vuelva a abrir la Caja).
+3. Debe abrir la pantalla de venta con el menú y el aviso «Este aparato no tiene internet…». Si en cambio el navegador
+   muestra su propia página de «sin conexión»: encienda el wifi, abra la Caja una vez más, espere un minuto y repita;
+   si sigue igual, anótelo (ese aparato no admite el arranque sin conexión: Safari muy viejo, o la dirección no es https).
+4. Encienda el wifi.
 
 Un rechazo como el de noviembre (402) no se puede provocar desde el café: se probó en las pruebas automáticas.
 
@@ -124,10 +137,51 @@ Un rechazo como el de noviembre (402) no se puede provocar desde el café: se pr
   necesita el sistema espera.
 - **Mientras el sistema rechaza, cada aparato pregunta cada 15 a 20 segundos** si ya volvió (antes, cada 4 a 5). Supabase
   puede contar esas preguntas.
+- **Arranque sin conexión:** un aparato que no abrió la Caja desde la última publicación abre, sin internet, la versión
+  que guardó la última vez (que puede ser la anterior). Con internet siempre carga la del sitio. Si una versión guardada
+  diera problemas, el interruptor de apagado la quita (sección 8).
 - La lista de ventas pendientes se imprime o descarga sin PIN: muestra horas, productos, totales y el nombre que se
   escribió en el pedido, lo mismo que ya muestra la Caja.
 
-## 8. Vuelta atrás
+## 8. El arranque sin conexión (service worker) y «Enforce HTTPS»
+
+**Qué es.** Un pequeño programa del navegador (`sw.js`) que guarda una copia de los archivos del propio sitio que la Caja,
+la Cocina, el Reloj y «Un día sin el sistema» necesitan para abrir. Con internet, todo sigue llegando del sitio como hoy
+(la copia solo se usa si la red falla o tarda más de 4 segundos: con el wifi conectado pero sin internet, la Caja abre
+desde la copia después de esa espera). **Nunca guarda respuestas del sistema** (ventas, menú, equipo: eso lo guarda la
+página como se explica arriba), ni fotos, ni otras páginas.
+
+**Se renueva solo.** Cada publicación tiene su número de versión; al abrir la página nueva, el navegador cambia la copia
+vieja por la nueva y borra la vieja.
+
+**Solo funciona con https.** Los navegadores no lo permiten en una dirección `http://`. Para que todas las cajas usen
+https:
+
+1. GitHub → el repositorio del sitio → **Settings → Pages**.
+2. Marque **«Enforce HTTPS»** (si la casilla está gris, GitHub todavía prepara el certificado del dominio: vuelva a
+   intentar más tarde).
+3. En cada caja, abra la Caja con `https://hanginggardencafe.com/pos` (el ícono guardado en la pantalla de inicio puede
+   tener la dirección vieja con `http://`: bórrelo y vuelva a crearlo desde la dirección con https).
+
+Sin https (o en un navegador viejo) no pasa nada malo: la Caja funciona como el resto de esta guía, pero un aparato
+reiniciado sin internet no abre.
+
+**Interruptor de apagado.** Si el arranque sin conexión diera problemas (por ejemplo, una caja que muestra una versión
+vieja sin internet), se apaga sin tocar lo demás:
+
+1. Quien prepara las versiones (o un asistente) agrega el archivo `website/sw-off.txt` (cualquier contenido, por ejemplo
+   «apagado») y lo anota en la lista de archivos nuevos de `tests/pantallas/no-tocar.sh`, para que las pruebas pasen.
+2. Usted publica esa versión como cualquier otra (docs/PUBLICAR.md).
+3. En la siguiente apertura de cada página con internet, el navegador borra la copia y quita el programa. Las ventas
+   pendientes, el ingreso y el menú guardados no se tocan (no están en esa copia). Para volver a encenderlo: se borra
+   el archivo y se publica.
+
+Nunca borre «los datos del sitio» en el navegador de una caja para quitarlo: eso borra también las ventas que no se han
+enviado.
+
+Publicar una versión anterior a esta (que no tiene `sw.js`) también lo quita, en la siguiente apertura con internet.
+
+## 9. Vuelta atrás
 
 No hay cambio de base de datos: volver atrás es publicar la versión anterior.
 
@@ -135,4 +189,6 @@ No hay cambio de base de datos: volver atrás es publicar la versión anterior.
    «Volver a la versión anterior»), o el sitio guardado `sitio-AAAA-MM-DD`.
 2. Las ventas que un aparato tenga pendientes **no se pierden**: la versión anterior lee la misma lista
    (`hg-pos-queue`) y las sube igual. La segunda copia queda guardada sin uso.
-3. Con la versión anterior, un rechazo como el de noviembre vuelve a borrar el ingreso de los aparatos.
+3. El arranque sin conexión se quita solo en cada aparato en la siguiente apertura con internet (sección 8). Si solo
+   quiere quitar eso y conservar lo demás, use el interruptor de apagado.
+4. Con la versión anterior, un rechazo como el de noviembre vuelve a borrar el ingreso de los aparatos.
