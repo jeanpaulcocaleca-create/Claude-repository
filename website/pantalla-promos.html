@@ -197,8 +197,9 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
   var CFG = window.HG_CONFIG || {};
   /* times in ms; only the tests shorten them (window.PANTALLA_TEST). zona: ms per declared second of a zone's
      presentation; fundido: the dissolve between a zone's photos; permanencia: how long a composition stays when it
-     shares the TV (0 = its own dwell_seconds, 60 s by default) */
-  var T = { fresco: 2 * 60000, vencido: 10 * 60000, cada: 30000, revisar: 1000, limite: 12000, reintento: 60000, diapositiva: 0, zona: 1000, fundido: 1000, permanencia: 0 };
+     shares the TV (0 = its own dwell_seconds, 60 s by default); limite: how long a zone waits for a photo before it
+     goes on without it; corte: how long a photo's download may take before it is given up (fotos.js) */
+  var T = { fresco: 2 * 60000, vencido: 10 * 60000, cada: 30000, revisar: 1000, limite: 12000, reintento: 60000, corte: 5 * 60000, diapositiva: 0, zona: 1000, fundido: 1000, permanencia: 0 };
   try {
     var over = window.PANTALLA_TEST || {};
     Object.keys(over).forEach(function (k) { if (k in T && Number(over[k]) > 0) T[k] = Number(over[k]); });
@@ -515,36 +516,46 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     /* a photo that failed is asked for again on a later read (one bad answer never hides an entry for the day) */
     if (r && !(r.ok === false && performance.now() - r.desde > T.reintento)) return r;
     var era = !!r;   /* a retry of a photo that failed */
-    r = precargas[u] = { im: null, src: u, memoria: false, ok: null, avisar: [], desde: performance.now() };
+    r = precargas[u] = { im: null, src: u, memoria: false, ok: null, avisar: [], llego: null, final: [], desde: performance.now() };
+    /* ok: here in time for what waits for it (true), failed or not here within the page's own limit (false): a zone
+       waiting for it goes on (the product keeps its name, a photo-only entry is skipped) and the reads reach it again */
     var listo = function (ok) {
       if (r.ok !== null) return;
       r.ok = ok; r.avisar.splice(0).forEach(function (f) { try { f(ok); } catch (e) {} });
       if (ok && era) fotoVolvio();
     };
-    /* this site's copy (version 3): downloaded ONCE into the page's memory, and every layer draws that memory copy
-       (fotos.js, enMemoria; ponerFoto): a slide or a zone drawn again never asks for the address again, whatever the
-       TV browser's cache does (445 C4). A request that neither answers nor fails within the page's own limit counts
-       as failed: a zone waiting for it goes on (the product keeps its name, a photo-only entry is skipped) and the
-       reads reach it again */
-    r.memoria = !!(window.HG_FOTOS && HG_FOTOS.enMemoria && HG_FOTOS.enMemoria(u, function (b) { if (b) r.src = b; listo(!!b); }, T.limite));
-    if (!r.memoria) {   /* another host (Supabase: a photo newer than the last publish): one image object, drawn by its address */
+    /* llego: the download's own outcome, whenever it comes; a photo that arrives after the limit is shown at once */
+    var fin = function (src) {
+      if (r.llego !== null) return;
+      r.llego = !!src; if (src) r.src = src;
+      r.final.splice(0).forEach(function (f) { try { f(r.llego); } catch (e) {} });
+      if (r.ok === null) listo(r.llego);
+      else if (r.llego && r.ok === false && precargas[u] === r) { r.ok = true; fotoVolvio(); }
+    };
+    /* this site's copy (version 3) and a Storage photo newer than the publish: the page's ONE memory copy (fotos.js,
+       enMemoria), downloaded once, never cut at the limit (only after T.corte), kept when the photo leaves the slides
+       and comes back; every layer draws it (ponerFoto): a slide or a zone drawn again never asks for the address
+       again, whatever the TV browser's cache does (445 C4, C8) */
+    r.memoria = !!(window.HG_FOTOS && HG_FOTOS.enMemoria && HG_FOTOS.enMemoria(u, fin, { reintento: T.reintento, corte: T.corte }));
+    if (!r.memoria) {   /* another host: one image object, drawn by its address */
       r.im = new Image();
       r.im.referrerPolicy = 'no-referrer';
-      r.im.onload = function () { listo(true); };
-      r.im.onerror = function () { listo(false); };
+      r.im.onload = function () { fin(u); };
+      r.im.onerror = function () { fin(null); };
       r.im.src = u;
-      setTimeout(function () { listo(false); }, T.limite);
     }
+    setTimeout(function () { listo(false); }, T.limite);
     return r;
   }
-  /* an <img> of a photo: this site's copy draws the page's memory copy once it is here, never its address again;
-     another host's photo (or one not preloaded) its address, as before. quitar(): what to do when it does not load */
+  /* an <img> of a photo: the page's memory copy once it is here (it waits for it past the limit, as an <img> waits for
+     its address), never the address again; another host's photo its address, as before. quitar(): what to do when it
+     does not load */
   function ponerFoto(im, u, quitar) {
     im.setAttribute('data-foto', u);
-    var r = precargas[u];
-    if (!r || !r.memoria) { im.src = u; return; }
+    var r = precargas[u] || cargar(u);
+    if (!r.memoria) { im.src = u; return; }
     var poner = function (ok) { if (ok) im.src = r.src; else if (quitar) setTimeout(quitar, 0); };
-    if (r.ok !== null) poner(r.ok); else r.avisar.push(poner);
+    if (r.llego !== null) poner(r.llego); else r.final.push(poner);
   }
   /* calls f(ok) once the photo is here or has failed (at once if already known) */
   function cuandoCargue(u, f) {

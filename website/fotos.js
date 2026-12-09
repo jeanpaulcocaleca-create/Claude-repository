@@ -25,15 +25,24 @@
      default); nitida (a card wider than a tile, like the QR menu's favourites): the large photo instead when the screen
      would stretch the 480 px thumbnail more than 1.25 times (ancho x devicePixelRatio over 600: a 3x phone); when it
      does not load, the other address once (only off the list); then falla(img).
-   HG_FOTOS.enMemoria(url, listo, limite)  for the TVs: one download of an address of THIS site (its copies, assets/) into
-     the page's memory; listo(blobUrl) once the bytes are here and decode as a picture, listo(null) when they do not
-     (or after limite ms). Every <img> or background then draws blobUrl, from memory: the address is never asked again
-     for the page's life, whatever the browser's cache does. An image object kept per address was not enough: a new
-     element or background with the same address goes back to the browser, which serves it from its memory cache only
-     while that cache still holds it (GitHub's runner, Chromium 141 with the cache off, downloaded each photo of the old
-     TV board 2 to 5 times a minute; Chromium 158 does the same on the three TV pages once its memory cache is cleared:
-     445 C4). Returns false, and does nothing, for another host's address (Supabase, for a photo newer than the last
-     publish): reading it would need that server's CORS permission, so the page draws it by its address as before. */
+   HG_FOTOS.enMemoria(url, listo, {reintento, corte})  for the TVs: the page's ONE copy of a photo, kept in memory for
+     the page's life. For an address of this site (its copies, assets/) or of the project's own Storage (a photo newer
+     than the last publish): one download, then listo(src) with what every <img> and background draws from then on,
+     the bytes in memory (a blob: address), or listo(null) when the photo does not load. The address is never asked
+     again while the copy is there, whatever the browser's cache does, and the copy outlives the page's own lists: a
+     photo that leaves the slides and comes back is drawn from it (one copy per address, never more; at most the photos
+     of the published list and the few newer ones, let go when the page reloads, as each publish makes it do).
+     The download is never cut at a page's own limit (the page goes on without the photo and shows it when it arrives,
+     and a later call while it is on its way waits for the same download); only one still not finished after `corte`
+     ms (5 minutes by default: a connection that never ends) is given up. A photo that failed is downloaded again only
+     when asked for again once `reintento` ms have passed since it was asked for (0 by default: at once).
+     Storage is another server: should it not let the page read the bytes (no CORS), the photo is loaded as a picture by
+     its address, listo(address), and that server's photos go by their address from then on, as before.
+     Returns false, and does nothing, for any other host (the page draws it by its address, as before).
+     An image object kept per address was not enough: a new element or background with the same address goes back to
+     the browser, which serves it from its memory cache only while that cache still holds it (GitHub's runner, Chromium
+     141 with the cache off, downloaded each photo of the old TV board 2 to 5 times a minute; Chromium 158 does the same
+     on the three TV pages once its memory cache is cleared: 445 C4). */
 (function () {
   'use strict';
   var RE = /^(.+\/[^\/?#]+-(\d{1,5})x(\d{1,5}))\.g\.(jpg|png)$/;
@@ -81,26 +90,57 @@
     return im;
   }
 
-  function propia(url) { try { return new URL(url, location.href).origin === location.origin; } catch (e) { return false; } }
-  function enMemoria(url, listo, limite) {
+  /* the TVs' memory: one entry per address, {estado: 'bajando' | 'lista' | 'fallo', src, avisar, desde} */
+  var MEM = {}, POR_DIRECCION = {}, CORTE = 300000;
+  function origen(url) { try { return new URL(url, location.href).origin; } catch (e) { return null; } }
+  function deposito() { try { var c = window.HG_CONFIG; return c && c.url ? new URL(c.url).origin : null; } catch (e) { return null; } }
+  function enMemoria(url, listo, o) {
+    o = o || {};
     url = limpio(url);
-    if (!url || !propia(url) || typeof fetch !== 'function' || !window.URL || !URL.createObjectURL) return false;
-    var hecho = false, ctl = window.AbortController ? new AbortController() : null, t = null;
-    var fin = function (b) {
-      if (hecho) { if (b) URL.revokeObjectURL(b); return; }
-      hecho = true; clearTimeout(t); listo(b);
-    };
-    if (limite) t = setTimeout(function () { if (ctl) ctl.abort(); fin(null); }, limite);
-    fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
-      if (!r.ok) throw new Error('http ' + r.status);
-      return r.blob();
-    }).then(function (bytes) {
-      var b = URL.createObjectURL(bytes), im = new Image();   /* decoded once, from memory: not a picture fails as an <img> would */
-      im.onload = function () { fin(b); };
-      im.onerror = function () { URL.revokeObjectURL(b); fin(null); };
-      im.src = b;
-    }).catch(function () { fin(null); });
+    var org = url ? origen(url) : null;
+    if (!org || (org !== location.origin && org !== deposito()) || POR_DIRECCION[org] || typeof fetch !== 'function' ||
+        typeof Promise !== 'function' || !window.URL || !URL.createObjectURL) return false;
+    var m = MEM[url];
+    if (m && m.estado === 'fallo' && Date.now() - m.desde >= (Number(o.reintento) || 0)) m = null;
+    if (!m) m = bajar(url, org, Number(o.corte) > 0 ? Number(o.corte) : CORTE);
+    if (m.estado === 'bajando') m.avisar.push(listo);
+    else { var src = m.estado === 'lista' ? m.src : null; Promise.resolve().then(function () { listo(src); }); }   /* never inside the call */
     return true;
+  }
+  function bajar(url, org, corte) {
+    var m = MEM[url] = { estado: 'bajando', src: null, avisar: [], desde: Date.now() };
+    var otro = org !== location.origin, ctl = window.AbortController ? new AbortController() : null, t = null;
+    var fin = function (src) {
+      if (m.estado !== 'bajando') { if (src && src !== url) URL.revokeObjectURL(src); return; }
+      clearTimeout(t);
+      m.estado = src ? 'lista' : 'fallo'; m.src = src || null;
+      m.avisar.splice(0).forEach(function (f) { try { f(m.src); } catch (e) {} });
+    };
+    t = setTimeout(function () { if (ctl) ctl.abort(); fin(null); }, corte);
+    var pide = { credentials: 'omit' };
+    if (ctl) pide.signal = ctl.signal;
+    if (otro) { pide.mode = 'cors'; pide.referrerPolicy = 'no-referrer'; }
+    fetch(url, pide).then(function (r) {
+      if (!r.ok) return fin(null);
+      return r.blob().then(function (bytes) {
+        if (m.estado !== 'bajando') return;
+        var b = URL.createObjectURL(bytes), im = new Image();   /* decoded once, from memory: not a picture fails as an <img> would */
+        im.onload = function () { fin(b); };
+        im.onerror = function () { URL.revokeObjectURL(b); fin(null); };
+        im.src = b;
+      });
+    }, function () {
+      /* refused before any answer: on this site a network failure; on Storage also a server that does not let a page
+         read the bytes (no CORS). The picture by its address tells them apart: when it loads, that server is drawn by
+         address from then on (one download of this photo to learn it, once for the page's life) */
+      if (!otro || m.estado !== 'bajando') return fin(null);
+      var im = new Image();
+      im.referrerPolicy = 'no-referrer';
+      im.onload = function () { POR_DIRECCION[org] = true; fin(url); };
+      im.onerror = function () { fin(null); };
+      im.src = url;
+    }).catch(function () { fin(null); });
+    return m;
   }
 
   window.HG_FOTOS = Object.freeze({ miniatura: miniatura, medidas: medidas, reducida: reducida, poner: poner, direcciones: direcciones,

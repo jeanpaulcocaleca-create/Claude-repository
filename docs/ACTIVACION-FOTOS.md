@@ -153,14 +153,23 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
     y la diapositiva queda con el fondo de la marca.
   - **Una foto subida después de la última publicación** (todavía no está en la lista) sale de Supabase, su miniatura
     primero en las listas y la grande en las TV. Al publicar otra vez, se copia.
-  - Las TV usan una sola dirección por foto (la grande). Bajan una vez cada foto del sitio, guardan sus bytes en la
-    memoria de la página mientras están abiertas, y el tablero, cada diapositiva y cada zona dibujan esa copia. No
-    vuelven a bajar una foto en cada diapositiva ni en cada lectura del menú, haga lo que haga la memoria del navegador
-    de la TV. Se evita así la trampa que tuvo el prototipo: miniaturas en el tablero y grandes en las diapositivas.
+  - Las TV usan una sola dirección por foto (la grande). Bajan una vez cada foto, guardan sus bytes en la memoria de
+    la página mientras están abiertas, y el tablero, cada diapositiva y cada zona dibujan esa copia. No vuelven a bajar
+    una foto en cada diapositiva ni en cada lectura del menú, haga lo que haga la memoria del navegador de la TV. Se
+    evita así la trampa que tuvo el prototipo: miniaturas en el tablero y grandes en las diapositivas.
+    - Vale para las copias del sitio y también para una foto que todavía sale de Supabase (más nueva que la última
+      publicación).
+    - La copia dura lo que dure la página abierta: una foto que sale de las diapositivas (pausada, agotada) y vuelve se
+      dibuja de la misma copia, sin bajarla otra vez. Hay una sola copia por foto, nunca más: a lo sumo las fotos de la
+      lista publicada y las pocas más nuevas. La página las suelta al recargarse, y cada publicación la hace recargarse.
+    - Una foto lenta no se corta: si no llega en 12 s, la zona sigue sin ella (el producto con su nombre, o el respaldo)
+      y la muestra en cuanto llega; la diapositiva que la espera también. Solo una descarga que no termina en 5 minutos
+      se da por perdida y se vuelve a pedir en la lectura siguiente.
+    - Una foto que falló se vuelve a pedir pasado el tiempo de reintento (un minuto en las TV nuevas, 5 en la vieja).
     - Antes guardaban solo una imagen por dirección, y eso no bastaba: en GitHub la TV vieja bajó cada foto de 2 a 5
       veces por minuto.
-    - Una foto que todavía sale de Supabase (más nueva que la última publicación) se sigue dibujando por su dirección,
-      como antes.
+    - Si Supabase no dejara a la página leer los bytes de una foto (CORS), la TV la muestra igual por su dirección, como
+      antes, y desde entonces dibuja así las fotos de Supabase: una descarga de más, una sola vez.
   - La TV vieja y la página de habitaciones toman el logo, el fondo del bosque y los adornos de `assets/` del sitio, ya no
     del servidor ajeno.
 - **Gestor del menú:** la tarjeta «Fotos del menú» dice cuántas fotos siguen saliendo de Supabase hasta la próxima

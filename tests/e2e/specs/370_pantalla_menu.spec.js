@@ -12,7 +12,7 @@
    address overrides. */
 'use strict';
 const assert = require('assert');
-const { page, goto, until, sql } = require('../lib');
+const { page, goto, until, sql, SITE } = require('../lib');
 
 const API_PORT = String(Number(process.env.E2E_SITE_PORT || 8090) + 1000);
 const PGRST = 'http://127.0.0.1:' + (process.env.E2E_PGRST_PORT || 3013);
@@ -1408,6 +1408,39 @@ module.exports.tests = [
       assert.ok(onlyReads(pg), [...new Set(pg.api)].join());
       assert.deepStrictEqual(await pg.evaluate(() => Object.keys(localStorage).sort()), ['hg-pantalla-menu', 'hg-pantalla-menu-tv', 'hg_lang'], 'no slide kept on the device');
       assert.ok(!/fotos\.test|zones|Desayuno|₡|1650/.test(await pg.evaluate(() => localStorage.getItem('hg-pantalla-menu') + localStorage.getItem('hg-pantalla-menu-tv'))), 'nothing of the composition on the device');
+      assert.deepStrictEqual(pg.errors, []);
+    }
+  },
+  {
+    name: 'B21b: the same composition on this site\'s own photo copies (version 3, the path every published photo takes): each zone draws the page\'s one memory copy of its photo (fotos.js, enMemoria), the dissolve still shows an opaque loaded photo at every moment, and over two interludes, with no HTTP cache, each photo is downloaded once',
+    run: async ({ browser }) => {
+      sql(`update public.screens set promo_mode = 'intercalar' where id = 'menu-1'`);
+      const PROPIAS = SITE + '/fotos/prueba/', ps = [0, 1, 2].map((i) => PROPIAS + 'p' + i + '.png');
+      const c = compo({ template: '2-lado', zones: [{ mode: 'fija', labels: false, entries: [PROPIAS + 'fija.png'] }, { mode: 'auto', seconds: 15, labels: false, entries: ps }] });
+      const T = { cada: 600, revisar: 100, promoCada: 1200, promoSeg: 7000, pagina: 1500, zona: 100, fundido: 1000 };
+      /* the copies answered here, each request counted (a route also turns the browser's HTTP cache off) */
+      const pedidas = {};
+      const setup = (p) => p.route((u) => u.href.startsWith(PROPIAS), (r) => {
+        pedidas[r.request().url()] = (pedidas[r.request().url()] || 0) + 1;
+        return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+      });
+      const pg = await pantalla(browser, { test: T, setup });
+      const memoria = () => pg.evaluate((pre) => [...document.querySelectorAll('#promo .zcapa img[data-foto]')].filter((i) => i.getAttribute('src'))
+        .map((i) => [i.dataset.foto.startsWith(pre), i.src.startsWith('blob:')]), PROPIAS);
+      for (const vez of ['the first interlude', 'the second interlude']) {
+        await until(async () => { const v = await promoVista(pg); return v.on && v.id === c; }, T.promoCada + 3000, vez);
+        await until(async () => { const z = await zonasPromo(pg); return z && z.zonas.every((x) => x.estado === 'entrada' && x.capas.some((k) => k.on && k.lista)); }, 4000, vez + ': its zones up');
+        const m = await muestrearPromo(pg, 3600, 30), dibujadas = [];
+        m.forEach((x) => {
+          assert.strictEqual(x.z.zonas[0].src, PROPIAS + 'fija.png', vez + ': the fixed zone');
+          assert.ok(x.z.zonas[1].capas.some((k) => k.on && k.img && k.lista && k.opacity >= 0.99), `${vez}, ${x.t} ms: an opaque loaded photo at every moment: ` + JSON.stringify(x.z.zonas[1].capas));
+        });
+        assert.ok(cambiosPromo(m, 1).length >= 2, vez + ': the presentation takes turns: ' + cambiosPromo(m, 1).join(', '));
+        dibujadas.push(...(await memoria()));
+        assert.ok(dibujadas.length >= 2 && dibujadas.every(([propia, blob]) => propia && blob), vez + ': every zone draws the memory copy: ' + JSON.stringify(dibujadas));
+        await until(async () => !(await promoVista(pg)).on, T.promoSeg + 2000, vez + ' ends');
+      }
+      assert.deepStrictEqual(pedidas, Object.fromEntries([PROPIAS + 'fija.png', ...ps].map((u) => [u, 1])), 'each photo downloaded once over two interludes');
       assert.deepStrictEqual(pg.errors, []);
     }
   },

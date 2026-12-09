@@ -866,6 +866,10 @@ module.exports.tests = [
       await until(() => photos().length === before.length + 1, 8000, 'uploaded for the preview');
       const key = photos().filter((k) => !before.includes(k))[0];
       await until(async () => { const j = await zonasEn(frame); return j && j.zonas[0].src && j.zonas[0].src.endsWith('/' + key); }, 8000, 'the new photo takes its turn in the preview');
+      /* a photo newer than the publish, on the project's own Storage: the preview draws the page's one memory copy of it
+         (fotos.js, enMemoria), as a TV does */
+      await until(() => frame.evaluate((k) => [...document.querySelectorAll('.zcapa img[data-foto]')].some((im) => im.dataset.foto.endsWith('/' + k) && im.src.startsWith('blob:') && im.complete && im.naturalWidth > 0), key),
+                  4000, 'the new photo drawn from the page\'s memory copy');
       assert.strictEqual(slides(), 0, 'nothing saved');
       /* Cancelar takes the photo away (the test Storage keeps no DELETE: the request itself, naming the file, is the proof) */
       await pg.click('#edCancel');

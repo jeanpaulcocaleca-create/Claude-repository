@@ -4472,7 +4472,7 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   545, spec 300); 560 and 565 revert 0043 first. `release-check.sql`'s series reaches 43, and production-snapshot's
   `tables_other` gains `canopy.deposito_fotos_antes` when 0042 runs.
 - **Tests:**
-  - SQL 560 (18) and 565 (18); browser 440 (8) and 445 (7).
+  - SQL 560 (18) and 565 (18); browser 440 (8) and 445 (8 since the review of the CI fix: C8).
   - The migration rehearsal green to 0042 on the version's branch, and 0000–0043 on the integrated tree.
   - Regression specs 010, 090, 110, 130 and 135; the full suite on `25bc645` (D-072).
 - **CI fix (2026-12-09, after GitHub's run of `25bc645`; PR #8):** GitHub's runner (Playwright 1.56.1, its own headless
@@ -4511,6 +4511,34 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - **R4, seen once here while checking:** it read the record's summary after a reload in the frame before `lang.js`
     translated it, and got «Record of changes (4)». It now waits up to 10 s for the Spanish text and then checks it as
     before.
+- **Review of the CI fix (2026-12-09, commit `0dd72e6`, an independent reviewer): 2 majors, 5 minors.** Each major
+  was reproduced on the pages of `0dd72e6` before it was fixed (headless shell, the conditions of C4).
+  - **A photo slower than the TV's limit (major).** `enMemoria` cut the download at the page's own limit (12 s). On
+    the promotions and menu TVs such a photo never showed, and every retry downloaded it again. New test 445 C8 (limit
+    2 s, retry 3 s, the photos 5 and 9 s slow): the slide waiting for its photo lost it at the limit; the zone showed
+    only its fallback; the two slow photos were each downloaded 6 times in 20 s. Now the download is never cut at the
+    limit. The zone goes on with its fallback and shows the photo when it arrives; the slide keeps waiting for it. Only
+    a download still unfinished after 5 minutes (`corte`: a connection that never ends) is given up.
+  - **A photo that leaves the slides and comes back (major).** The memory copy belonged to the page's preload list.
+    A photo that left the list and came back was downloaded again, and its old copy was never released. C4 now takes
+    Latte and Mocha off the menu mid-run (with their slides) and back. The promotions TV downloaded two photos twice and
+    the Supabase one 3 times; the menu TV downloaded the same two photos and the Supabase one twice each.
+    Now `fotos.js` keeps one copy per address for the page's life. The copies are bounded by the published list plus
+    the few newer photos, and released when the page reloads (each publish reloads it).
+  - **A Supabase photo newer than the publish (minor).** Under C4's conditions `tv.html` downloaded it 4 times in 60 s,
+    because it was still drawn by its address. Now it is read into memory too, with CORS. The stand-in allows that,
+    and so should Storage, which the Menu Manager already uploads to from the browser. Should Storage refuse, the photo
+    is loaded by its address. That costs one extra download, once; that server's photos are then drawn by address, as
+    before (C8, last part).
+  - **446's cause (minor).** It was called likely, and the CI log contradicts that. It is now unknown, and the test
+    prints what it sees (D-074).
+  - **The memory path in the TV specs (minor).** New tests on this site's own addresses:
+    - 380 P26b: the hanging photo, with the cutoff, the retry and every photo drawn from memory;
+    - 370 B21b: the composition's dissolve, each photo once over two interludes;
+    - 390: the preview draws a new Storage photo from memory.
+  - **R7's first visit (minor).** It now also checks that a first visit of the QR menu asks for fewer photos than the
+    page has. This holds before and after, and on the 3x phone; the count is not budgeted.
+  - **CHECKLIST (minor).** Its commit column now names `0dd72e6` and this fix.
 - **Not verified:**
   - any café device, Safari and the TVs;
   - the real «Publish website» run;
@@ -4664,20 +4692,21 @@ docs-only scope; a comment only) until the next commit, which replaces them with
 headless shell) spec 446 failed C1 to C3.
 - **What was seen.** A 'failed' request to the questions address came after every 201 the gateway gave, but never after
   an answer the test itself fulfilled. C1 counted 50 outcomes for 25 questions.
-- **What it was not.** Here (Chromium 153 and 158, full and headless shell) every request, response and failure was
-  logged:
-  - the page sends one POST per question;
-  - its CORS preflight is answered inside Playwright's interception and reported to no listener.
-  So the page does not post twice, and `index.html` is unchanged.
-- **The likely cause.** Playwright 1.56.1 turns a network failure of a request it had not announced into a 'request'
-  plus 'requestfailed'. An older browser's report of the preflight produces exactly that. This is inferred, not
-  observed: Chromium 141 cannot be run here.
+- **What it is not.** Here (Chromium 153 and 158, full and headless shell) every request, response and failure was
+  logged: the page sends one POST per question, and nothing else is reported for the address. So the page does not
+  post twice, and `index.html` is unchanged.
+- **The cause is unknown.** The first filing called the CORS preflight the likely cause. The review of the fix showed the
+  CI log contradicts it: in C3 (400, 201, failed, 400, 402, failed, 201, failed) the extra 'failed' followed only the
+  stand-in's 201s to the page's posts, never the stand-in's 400 to the test's own post, which needs the same
+  preflight, nor an answer the test fulfilled. Chromium 141 cannot be run here, so it is not observed either way.
 - **The fix, in the test.** The listeners count POSTs only, one outcome each. A POST that got no answer is still
-  'failed', and a page that posted twice still fails (checked with a page changed to do so). Anything else seen for
-  the address is shown in the messages.
+  'failed', and a page that posted twice still fails (checked with a page changed to do so). Every other event for the
+  address is kept with its method, resource type, failure text and the answer its request had already had. It is shown
+  in the messages, and printed in the log when a run passes with any, so the next run on GitHub says what it is.
 
 **Not verified.**
 - Nothing ran on GitHub.
+- What the extra 'failed' event on GitHub's runner is (spec 446; its next run prints what it sees).
 - Supabase's real eTag semantics: a mismatch can only give a false «incompletas».
 - The private repository, never opened.
 - Windows (the `.ps1` was not run).

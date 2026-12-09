@@ -182,13 +182,15 @@ var LEAF = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><pat
 /* version 3 (docs/ACTIVACION-FOTOS.md): the brand pictures are this site's own copies (assets/, ASSETS.md, fetched at
    every publish), and a menu photo is this site's copy when the publish listed it (fotos.js): never Supabase for a listed
    one. One address per photo for the board and the slides (the large photo), downloaded ONCE for the page's life: this
-   site's copy is kept in memory (fotos.js, enMemoria) and the board's pictures, every slide and every mosaic cell draw
-   that memory copy, so a slide drawn again, or the board drawn again at each reading, never asks for the address again,
-   whatever the TV browser's cache does. An image object kept per address was not enough: a new picture or background
-   with the same address goes back to the browser, which downloaded it again whenever its own memory copy was gone
-   (GitHub's runner: each photo 2 to 5 times a minute; 445 C4). A photo on another host (Supabase: newer than the last
-   publish) is kept as one image object and drawn by its address, as before. A photo that does not load counts as no
-   photo, and is asked for again after 5 minutes (one bad answer never hides it for the day).
+   site's copy, and a Storage photo newer than the last publish, is kept in memory (fotos.js, enMemoria) and the board's
+   pictures, every slide and every mosaic cell draw that memory copy, so a slide drawn again, or the board drawn again at
+   each reading, never asks for the address again, whatever the TV browser's cache does. An image object kept per
+   address was not enough: a new picture or background with the same address goes back to the browser, which downloaded
+   it again whenever its own memory copy was gone (GitHub's runner: each photo 2 to 5 times a minute; 445 C4). A photo
+   on any other host (or on a Storage that would not let the page read it) is kept as one image object and drawn by its
+   address, as before. A photo still on its way shows when it arrives (a download that never ends is given up after 5
+   minutes); one that does not load counts as no photo, and is asked for again after 5 minutes (one bad answer never
+   hides it for the day).
    VIVAS[address]: {src: what to draw once it is here (the memory copy, or the address itself on another host),
    ok: true, false, or null while on its way, avisar: what waits for it} */
 var CANOPY = 'assets/canopy.jpg';

@@ -90,8 +90,20 @@ async function visita(browser, ruta, opts) {
   }
   pg.pedidas = [];
   pg.on('request', (r) => { const u = r.url(); if (/\/storage\/v1\/object\/|\/fotos\//.test(u)) pg.pedidas.push(u); });
+  if (opts.test) await pg.addInitScript((t) => { window.PANTALLA_TEST = t; }, opts.test);   /* the TV pages' shorter times */
+  if (opts.antes) await opts.antes(pg);
   await goto(pg, ruta);
   return pg;
+}
+const veces = (pg) => { const v = {}; pg.pedidas.forEach((u) => { v[u] = (v[u] || 0) + 1; }); return v; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* the photo of Mocha replaced after the publish: not on the list, so every page takes it from Supabase */
+function mochaNueva(P) {
+  const g = `${id('Mocha')}-1765100000000-1600x1200`;
+  F.guardar(g + '.g.jpg', F.leer(P.Mocha.slice(F.PUB.length)), 'image/jpeg', 31536000);
+  F.guardar(g + '.t.jpg', F.leer(P.Mocha.slice(F.PUB.length).replace('.g.', '.t.')), 'image/jpeg', 31536000);
+  sql(`update menu_items set photo_url = '${F.PUB + g}.g.jpg' where name = 'Mocha'`);
+  return F.PUB + g + '.g.jpg';
 }
 const deSupabase = (pg) => [...new Set(pg.pedidas.filter((u) => u.startsWith(F.PUB)))];
 const delSitio = (pg) => pg.pedidas.filter((u) => u.startsWith(SITE + '/fotos/'));
@@ -254,44 +266,170 @@ module.exports.tests = [
     }
   },
   {
-    name: 'C4: the three TV pages download each photo once over a long run, without an HTTP cache, with the CPU 4 times slower and the browser\'s own memory copy of every picture dropped every 10 s (each page keeps the bytes of each of this site\'s photos in memory and every board picture, slide and zone draws that copy; the trap of thumbnails on the board, large files on the slides, is not there)',
+    name: 'C4: the three TV pages download each photo once over a long run, without an HTTP cache, with the CPU 4 times slower and the browser\'s own memory copy of every picture dropped every 10 s, a photo newer than the publish (from Supabase) included, and photos that leave the menu and the slides mid-run and come back (each page keeps one memory copy of each photo for its life, and every board picture, slide and zone draws that copy; the trap of thumbnails on the board, large files on the slides, is not there)',
     /* GitHub's runner (Chromium 141, the cache off) downloaded each photo of the old TV board 2 to 5 times in 60 s: it
        kept one image object per address, but each slide (a new background) and each reading of the menu (a new board)
        asked the browser for the address again, and the browser downloads it whenever its own memory copy is gone.
        Here (Chromium 158, full and headless shell) that copy stays, so the test drops it every 10 s
        (Network.clearBrowserCache, which empties the renderer's memory cache): this test with the pages of dc79082
        failed on all three TVs in both browsers, the old board with 2 to 5 downloads of each photo (17 for 6 photos in
-       60 s, as on GitHub), the promotions TV 11 for 7 in 70 s, the menu TV 9 for 7 in 75 s. */
+       60 s, as on GitHub), the promotions TV 11 for 7 in 70 s, the menu TV 9 for 7 in 75 s.
+       The review of 0dd72e6 found two more ways back to the same trap, both reproduced here: the promotions and menu
+       TVs kept their memory copies with each read's list of photos, so a photo that left the slides and came back was
+       downloaded again (its earlier copy never let go); and a photo newer than the publish (on Supabase) was still
+       drawn by its address, 4 downloads in 60 s on the old board under these conditions (headless shell). */
     run: async ({ browser }) => {
-      await preparar(browser);
+      const P = await preparar(browser);
       const s = nuevoSitio();
       try {
         assert.strictEqual((await copiar(s)).code, 0);
+        const nueva = mochaNueva(P);
         gw.OVERLAY.dir = s; gw.OVERLAY.cache = 'max-age=600';
+        const marca = sql(`select id from screen_slides where kind = 'marca'`);
+        const suyas = sql(`select string_agg(quote_literal(id), ',') from screen_slides where kind = 'marca' or menu_item_id in (select id from menu_items where name in ('Latte', 'Mocha'))`);
+        /* Latte and Mocha (a listed copy and the photo from Supabase) leave the menu, their slides and the brand slide are
+           paused; then everything comes back */
+        const salir = (fuera) => sql(`update menu_items set available = ${fuera ? 'false' : 'true'} where name in ('Latte', 'Mocha');
+                                      update screen_slides set status = '${fuera ? 'pausada' : 'activa'}' where id in (${suyas})`);
+        /* what each page shows of them: the board's names (old board), the slides read (promotions TV), how many slides
+           the menu TV read */
+        const mide = {
+          '/tv.html': (pg) => pg.evaluate(() => [...document.querySelectorAll('.it .nm')].map((e) => e.textContent).filter((t) => t === 'Latte' || t === 'Mocha').length),
+          '/pantalla-promos.html?tv=promos-1': (pg) => pg.evaluate(() => PANTALLA_B.info().leidas.length),
+          '/pantalla-menu.html?tv=menu-1': (pg) => pg.evaluate(() => PANTALLA.info().promo.leidas)
+        };
+        const leer = (pg, ruta) => pg.evaluate((r) => (r === '/tv.html' ? refresh() : r.includes('promos') ? PANTALLA_B.refrescar() : PANTALLA.refrescar()), ruta);
         for (const [ruta, ms] of [['/tv.html', 60000], ['/pantalla-promos.html?tv=promos-1', 70000], ['/pantalla-menu.html?tv=menu-1', 75000]]) {
           const pg = await visita(browser, ruta, { viewport: { width: 1920, height: 1080 }, sinCache: true, cpu: 4 });
           const olvido = setInterval(() => { pg.cdp.send('Network.clearBrowserCache').catch(() => {}); }, 10000);
-          try { await new Promise((r) => setTimeout(r, ms)); } finally { clearInterval(olvido); }
-          const veces = {};
-          pg.pedidas.forEach((u) => { veces[u] = (veces[u] || 0) + 1; });
-          assert.ok(Object.keys(veces).length >= (ruta.includes('menu-1') ? 3 : 4), ruta + ': its photos were shown: ' + JSON.stringify(veces));
-          assert.deepStrictEqual(Object.entries(veces).filter(([, n]) => n > 1), [], ruta + ': each photo downloaded once in ' + ms / 1000 + ' s: ' + JSON.stringify(veces));
-          assert.deepStrictEqual(deSupabase(pg), [], ruta + ': nothing from Supabase');
+          const t0 = Date.now();
+          try {
+            await sleep(15000);
+            const antes = await mide[ruta](pg);
+            salir(true); await leer(pg, ruta);
+            await until(async () => (await mide[ruta](pg)) < antes, 30000, ruta + ': Latte, Mocha and the brand slide left the page');
+            await sleep(8000);
+            salir(false); await leer(pg, ruta);
+            await until(async () => (await mide[ruta](pg)) === antes, 30000, ruta + ': and came back');
+            await sleep(Math.max(0, ms - (Date.now() - t0)));
+          } finally { clearInterval(olvido); }
+          const v = veces(pg);
+          assert.ok(Object.keys(v).length >= (ruta.includes('menu-1') ? 3 : 4), ruta + ': its photos were shown: ' + JSON.stringify(v));
+          assert.deepStrictEqual(Object.entries(v).filter(([, n]) => n > 1), [], ruta + ': each photo downloaded once in ' + ms / 1000 + ' s, also those that left and came back: ' + JSON.stringify(v));
+          assert.deepStrictEqual(deSupabase(pg), [nueva], ruta + ': from Supabase only the photo newer than the publish');
           if (ruta === '/tv.html') {
-            /* this site's copies (the Tres Leches photo is on a host that never answers: no photo, by its address) */
-            const v = (await pg.evaluate(() => Object.keys(window.VIVAS).map((a) => [a, VIVAS[a].ok, /^blob:/.test(VIVAS[a].src || '')]))).filter((x) => x[0].startsWith(SITE + '/fotos/'));
-            assert.ok(v.length >= 5 && v.every((x) => x[1] === true && x[2]), 'one photo in memory per address, each drawn from there: ' + JSON.stringify(v));
+            /* this site's copies and the photo from Supabase (the Tres Leches photo is on a host that never answers: no
+               photo, by its address) */
+            const vivas = (await pg.evaluate(() => Object.keys(window.VIVAS).map((a) => [a, VIVAS[a].ok, /^blob:/.test(VIVAS[a].src || '')])))
+              .filter((x) => x[0].startsWith(SITE + '/fotos/') || x[0] === nueva);
+            assert.ok(vivas.length >= 6 && vivas.every((x) => x[1] === true && x[2]) && vivas.some((x) => x[0] === nueva), 'one photo in memory per address, each drawn from there: ' + JSON.stringify(vivas));
             assert.ok(await pg.evaluate(() => [...document.querySelectorAll('.it img.ph')].every((i) => /^blob:/.test(i.src) && i.complete && i.naturalWidth > 0)),
                       'every picture of the board shows its photo, from memory');
             assert.ok(await pg.evaluate(() => [...document.querySelectorAll('#slideA [data-foto], #slideB [data-foto]')].some((e) => /url\("?blob:/.test(e.style.backgroundImage))),
                       'the slides draw their photo from memory');
           } else {
-            assert.ok(await pg.evaluate(() => [...document.querySelectorAll('img.foto, img.zfoto')].filter((i) => /\/fotos\//.test(i.dataset.foto || '')).every((i) => /^blob:/.test(i.src))),
-                      ruta + ': the photos on screen are drawn from memory');
+            const fotos = await pg.evaluate(() => [...document.querySelectorAll('img.foto, img.zfoto')].filter((i) => /\/fotos\/|\/storage\/v1\/object\//.test(i.dataset.foto || '')).map((i) => [i.dataset.foto, i.src.slice(0, 5)]));
+            assert.ok(fotos.every((x) => x[1] === 'blob:'), ruta + ': the photos on screen are drawn from memory: ' + JSON.stringify(fotos));
+          }
+          if (ruta.includes('promos')) {
+            /* the brand slide came back: its photo is drawn from the copy the page kept */
+            await pg.evaluate((m) => PANTALLA_B.mostrar(m), marca);
+            await until(() => pg.evaluate(() => { const i = document.querySelector('#stage .capa.on .sl img.foto'); return !!i && /^blob:/.test(i.src) && i.complete && i.naturalWidth > 0; }), 10000, 'the brand slide shows its photo again, from memory');
+            assert.deepStrictEqual(Object.entries(veces(pg)).filter(([, n]) => n > 1), [], 'and nothing was asked for again: ' + JSON.stringify(veces(pg)));
           }
           assert.deepStrictEqual(pg.errors, [], ruta);
           await pg.context().close();
         }
+      } finally { gw.OVERLAY.dir = null; gw.OVERLAY.cache = null; F.limpiarStore(); }
+    }
+  },
+  {
+    name: 'C8: a photo slower than the TV\'s own limit (12 s; here 2 s) is never cut and asked for again: on the promotions TV the slide waiting for it shows it when it arrives, and a zone goes on with its fallback and shows it as soon as it arrives; the same zone on the menu TV; each downloaded once over many retry times. A Supabase that would not let the page read a photo\'s bytes (no CORS): the old board still shows the photo, by its address, and draws that server by address from then on',
+    /* the review of 0dd72e6: the memory download was cut at the page's limit and started again from zero at each retry,
+       so a photo slower than 12 s (350 KB at 25 KB/s) never showed and was downloaded in part every minute. Here each
+       slow copy answers after 5 or 9 s, with the limit at 2 s, a retry allowed every 3 s and a read every 1.5 s. */
+    run: async ({ browser }) => {
+      const P = await preparar(browser), s = nuevoSitio();
+      try {
+        assert.strictEqual((await copiar(s)).code, 0);
+        gw.OVERLAY.dir = s; gw.OVERLAY.cache = 'max-age=600';
+        const compo = sql(`select id from screen_slides where kind = 'composicion'`), marca = sql(`select id from screen_slides where kind = 'marca'`);
+        sql(`update screen_slides set screen_ids = '{promos-1}' where kind <> 'composicion'`);   /* the menu TV's only interlude: the composition */
+        const T = { limite: 2000, reintento: 3000, cada: 1500, promoCada: 1500, promoSeg: 6000, diapositiva: 600000, permanencia: 600000 };
+        const ENTRADA = copiaDe(s, P.entrada), RESPALDO = copiaDe(s, P.respaldo), SLIDE = copiaDe(s, P.slide);
+        const demora = { [SLIDE]: 5000, [ENTRADA]: 9000 };
+        const lentas = (pg) => pg.route((u) => u.href in demora, async (r) => { await sleep(demora[r.request().url()]); await r.continue().catch(() => {}); });
+        /* the first zone of the composition on screen (inside `en`): the address its front layer shows, from memory or not */
+        const zona = (pg, en) => pg.evaluate((en) => {
+          const z = document.querySelector(en + ' .sl.k-composicion .zona'); if (!z) return null;
+          const f = z.querySelector('.zcapa.on.entra') || z.querySelector('.zcapa.on:not(.sale)') || z.querySelector('.zcapa.on');
+          const i = f && f.querySelector('img');
+          return { src: f ? f.dataset.src || null : null, blob: !!i && /^blob:/.test(i.src), lista: !!i && i.complete && i.naturalWidth > 0 };
+        }, en);
+        const unaVez = (pg, que) => { const v = veces(pg); assert.deepStrictEqual(Object.entries(v).filter(([, n]) => n > 1), [], que + ': each photo downloaded once: ' + JSON.stringify(v)); };
+
+        /* the promotions TV: the brand slide on screen from the first read, its photo 5 s away */
+        const pp = await visita(browser, '/pantalla-promos.html?tv=promos-1', { viewport: { width: 1920, height: 1080 }, test: T, antes: lentas });
+        await until(() => pp.evaluate((m) => PANTALLA_B.info().leidas.includes(m), marca), 10000, 'the first read');
+        await pp.evaluate((m) => PANTALLA_B.mostrar(m), marca);
+        const vistaSlide = () => pp.evaluate((u) => { const i = document.querySelector('#stage .capa.on .sl img.foto'); return i ? { foto: i.dataset.foto === u, blob: /^blob:/.test(i.src), lista: i.complete && i.naturalWidth > 0 } : null; }, SLIDE);
+        const t0 = Date.now(), slide = [];
+        while (Date.now() - t0 < 8000) { slide.push(await vistaSlide()); if (slide[slide.length - 1] && slide[slide.length - 1].lista) break; await sleep(100); }
+        const desde = slide.findIndex((x) => x);   /* from the moment the slide is drawn */
+        assert.ok(desde >= 0 && slide.slice(desde).every((x) => x && x.foto), 'the slide keeps waiting for its photo past the limit (never taken away): ' + JSON.stringify(slide.slice(-3)));
+        assert.deepStrictEqual(slide[slide.length - 1], { foto: true, blob: true, lista: true }, 'and shows it when it arrives, from memory');
+        /* the composition: its first zone (a photo with a fallback) shows the fallback while the photo is on its way,
+           then the photo as soon as it arrives */
+        await pp.evaluate((c) => PANTALLA_B.mostrar(c), compo);
+        const z1 = [], t1 = Date.now();
+        while (Date.now() - t1 < 12000) { z1.push(await zona(pp, '#stage .capa.on')); await sleep(100); }
+        const orden = z1.map((x) => x && x.src).filter((v, k, a) => v && v !== a[k - 1]);
+        assert.deepStrictEqual(orden, [RESPALDO, ENTRADA], 'the fallback while the photo is on its way, then the photo: ' + JSON.stringify(orden));
+        assert.deepStrictEqual(z1[z1.length - 1], { src: ENTRADA, blob: true, lista: true }, 'drawn from memory');
+        unaVez(pp, 'the promotions TV, ' + Math.round((Date.now() - t0) / 1000) + ' s after the first read');
+        assert.deepStrictEqual(pp.errors, []);
+        await pp.context().close();
+
+        /* the menu TV: the composition comes up every 1.5 s for 6 s; the same zone */
+        const pm = await visita(browser, '/pantalla-menu.html?tv=menu-1', { viewport: { width: 1920, height: 1080 }, test: T, antes: lentas });
+        const z2 = [], t2 = Date.now();
+        while (Date.now() - t2 < 20000) { z2.push(await zona(pm, '#promo')); await sleep(100); }
+        const vio = z2.filter((x) => x && x.src);
+        assert.ok(vio.some((x) => x.src === RESPALDO) && vio.every((x) => x.src === RESPALDO || x.src === ENTRADA), 'the fallback while the photo is on its way: ' + JSON.stringify([...new Set(vio.map((x) => x.src))]));
+        assert.ok(vio.some((x) => x.src === ENTRADA && x.blob && x.lista), 'then the photo, from memory');
+        unaVez(pm, 'the menu TV, 20 s');
+        assert.deepStrictEqual(pm.errors, []);
+        await pm.context().close();
+
+        /* a Supabase without CORS: the photo of Mocha newer than the publish, served without the header that lets a page
+           read it; the board's picture still shows it, by its address, and the next photo of that server is drawn by
+           its address at once (never tried in memory again) */
+        const nueva = mochaNueva(P);
+        const tipos = {};   /* each request to Supabase: how the page asked (fetch: to read its bytes; image: by its address) */
+        const sinCors = async (pg) => {
+          pg.on('request', (r) => { if (r.url().startsWith(F.PUB)) (tipos[r.url()] = tipos[r.url()] || []).push(r.resourceType()); });
+          await pg.route((u) => u.href.startsWith(F.PUB), async (r) => {
+            let resp; try { resp = await r.fetch(); } catch (e) { return r.abort(); }
+            /* another site's permission in place of this one's: with none at all, Playwright's fulfill would add the
+               page's own (Route._maybeAddCorsHeaders) and the page could read the bytes after all */
+            const h = resp.headers(); Object.keys(h).forEach((k) => { if (/^access-control-/i.test(k)) delete h[k]; });
+            h['access-control-allow-origin'] = 'https://otro-sitio.test';
+            await r.fulfill({ response: resp, headers: h });
+          });
+        };
+        const tv = await visita(browser, '/tv.html', { viewport: { width: 1920, height: 1080 }, antes: sinCors });
+        const enTablero = (u) => tv.evaluate((u) => [...document.querySelectorAll('.it img.ph')].some((i) => i.dataset.foto === u && i.src === u && i.complete && i.naturalWidth > 0), u);
+        await until(() => enTablero(nueva), 15000, 'the photo from a server without CORS shows on the board, by its address');
+        assert.deepStrictEqual(await tv.evaluate((u) => [VIVAS[u].ok, VIVAS[u].src === u], nueva), [true, true], 'kept as its address');
+        const otra = `${id('Carrot Cake')}-1765100000000-1600x1200`;
+        F.guardar(otra + '.g.jpg', F.leer(P['Carrot Cake'].slice(F.PUB.length)), 'image/jpeg', 31536000);
+        sql(`update menu_items set photo_url = '${F.PUB + otra}.g.jpg' where name = 'Carrot Cake'`);
+        await tv.evaluate(() => refresh());
+        await until(() => enTablero(F.PUB + otra + '.g.jpg'), 15000, 'a second photo of that server, by its address');
+        assert.deepStrictEqual(tipos[F.PUB + otra + '.g.jpg'].filter((t) => t !== 'image'), [], 'never tried in memory again: ' + JSON.stringify(tipos));
+        assert.strictEqual(tipos[nueva].filter((t) => t === 'fetch').length, 1, 'the first one tried in memory once, which is how the page learns that server has no CORS: ' + JSON.stringify(tipos));
+        assert.deepStrictEqual(tv.errors, []);
+        await tv.context().close();
       } finally { gw.OVERLAY.dir = null; gw.OVERLAY.cache = null; F.limpiarStore(); }
     }
   },

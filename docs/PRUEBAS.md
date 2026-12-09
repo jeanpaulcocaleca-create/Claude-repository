@@ -582,15 +582,22 @@ No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local
     - un teléfono 3x en el menú QR: las mismas miniaturas más la grande de los seis favoritos (350 KB cada una), 4,42 MB.
     - Antes medía la primera visita, que depende del navegador: en el menú QR, 13 de 37 fotos con Chromium 158 y 28 con
       el navegador sin ventana (en GitHub, 1,72 MB, más que el límite de 1,5 MB).
+    - La primera visita se cuenta sin presupuesto: en el menú QR pide menos fotos de las que tiene la página (la carga
+      perezosa), antes y después, también en el teléfono 3x.
   - R8: con el tope de la 0042 imitado, todo lo nuevo sube y se rechaza lo de más de 1 MB o WebP. Usa los mensajes en singular.
-- `tests/e2e/specs/445_fotos_publicas.spec.js` (7 pruebas):
+- `tests/e2e/specs/445_fotos_publicas.spec.js` (8 pruebas):
   - C1: el programa copia cada foto del menú y de las TV con sus bytes y SHA-256.
   - C2: con la copia publicada, seis páginas piden cero fotos a Supabase.
   - C3: una copia que falta no muestra foto ni pide a Supabase; una foto nueva sale de Supabase.
   - C4: las tres TV bajan cada foto una sola vez en 60–75 s, sin caché HTTP, con la CPU 4 veces más lenta y la copia en
-    memoria del navegador borrada cada 10 s. Cada página guarda en memoria los bytes de cada foto del sitio, y el
-    tablero, las diapositivas y las zonas dibujan esa copia (antes, en GitHub, la TV vieja bajaba cada foto de 2 a 5
-    veces por minuto).
+    memoria del navegador borrada cada 10 s. Cada página guarda en memoria una copia de cada foto (las del sitio y una
+    de Supabase más nueva que la publicación), y el tablero, las diapositivas y las zonas dibujan esa copia (antes, en
+    GitHub, la TV vieja bajaba cada foto de 2 a 5 veces por minuto). Latte y Mocha salen del menú a mitad de la prueba,
+    con sus diapositivas, y vuelven: no se bajan otra vez.
+  - C8: una foto más lenta que el límite de la TV (aquí 2 s; 12 s en la TV) nunca se corta ni se vuelve a pedir. En la
+    TV de promociones la diapositiva la espera y la muestra al llegar; una zona sigue con su respaldo y la muestra en
+    cuanto llega; lo mismo en la zona de la TV del menú. Cada foto se baja una vez. Un Supabase que no deja leer los
+    bytes (sin CORS): la TV vieja muestra la foto por su dirección y, desde entonces, las de ese servidor también.
   - C5: durante un corte se conservan las copias anteriores. Sin copias, no se escribe ninguna lista, queda la del repositorio (null), el resumen lo dice y la publicación sigue (código 0).
   - C6: el Gestor cuenta las fotos del menú y, para el dueño, las de las TV que esperan la publicación.
   - C7: solo se lista una descarga entera. Se rechazan:
@@ -670,7 +677,8 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
 - Un 400, un 402 o un envío sin respuesta no cambian nada de lo que ve el visitante.
 - Se cuenta un resultado por cada POST de la página (su código, o «failed» si no tuvo respuesta) y que haya un POST por
   pregunta. Lo demás que se vea para esa dirección (como la petición fallida que el navegador de GitHub informó después de
-  cada 201, probablemente su consulta previa CORS) se muestra en el mensaje, sin contarlo.
+  cada 201; no se sabe qué es) se guarda con su método, tipo, error y la respuesta que ya había tenido, se muestra en el
+  mensaje y se escribe en el registro aunque la prueba pase, sin contarlo.
 
 **Pruebas de reversión anteriores:** con la 0043, la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0043, la 0042 y la 0041. La 310 mueve sus preguntas un minuto atrás antes de la última visita.
 

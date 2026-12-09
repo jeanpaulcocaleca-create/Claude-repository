@@ -426,6 +426,8 @@ module.exports.tests = [
             await goto(pg, p);
             await until(async () => (await pg.locator(FOTO).count()) >= 3, 15000, q + ': the photos drawn');
             await pg.waitForLoadState('networkidle');
+            /* a first visit, before any scrolling: what the browser's lazy loading reaches (counted, never budgeted) */
+            const primera = new Set(gw.SEEN.slice(from).filter((s) => s.method === 'GET').map((s) => s.key)).size;
             /* the worst case: every photo of the page loaded, each scrolled into view in turn, the favourites row too */
             for (const im of await pg.locator(FOTO).all()) await im.scrollIntoViewIfNeeded();
             await until(() => pg.evaluate((s) => [...document.querySelectorAll(s)].every((i) => i.complete && i.naturalWidth > 0), FOTO), 60000, q + ': every photo loaded');
@@ -435,7 +437,7 @@ module.exports.tests = [
             const keys = seen.map((s) => s.key).sort(), want = shown.map((u) => 'menu-photos/' + decodeURIComponent(u.slice(F.PUB.length))).sort();
             assert.deepStrictEqual(keys, want, q + ': each photo the page shows asked once, nothing else');
             seen.forEach((s) => assert.ok(s.bytes <= tope(s.key), q + ': ' + s.key + ' within its cap: ' + s.bytes));
-            out[p.replace(/\?.*/, '')] = { n: seen.length, bytes: seen.reduce((a, s) => a + s.bytes, 0), grandes: seen.filter((s) => /\.g\.(jpg|png)$/.test(s.key || '')).length,
+            out[p.replace(/\?.*/, '')] = { n: seen.length, primera, bytes: seen.reduce((a, s) => a + s.bytes, 0), grandes: seen.filter((s) => /\.g\.(jpg|png)$/.test(s.key || '')).length,
                                             tope: want.reduce((a, k) => a + tope(k), 0) };   /* Infinity (shown as null) for the originals */
             assert.deepStrictEqual(pg.errors, [], q);
             await pg.context().close();
@@ -461,8 +463,12 @@ module.exports.tests = [
            The worst case is measured, every photo loaded. A first visit asks fewer, as many as the browser's lazy loading
            reaches: on 2026-12-09, 13 of the QR menu's 37 with Chromium 158, 28 with the headless shells (1.72 MB, over
            the first visit's former 1.5 MB on GitHub's runner); that figure depends on the browser, so it is not the
-           guarantee. */
+           guarantee. What does not depend on it: a first visit of the QR menu (a phone, 37 photos down a long page) asks
+           for fewer photos than the page has, before and after (loading="lazy" set before the address: R6). */
         const PAGINAS = ['/m', '/', '/room.html'];
+        for (const [que, v] of [['before', antes], ['after', despues]]) {
+          assert.ok(v['/m'].primera > 0 && v['/m'].primera < v['/m'].n, '/m, ' + que + ': a first visit asks for fewer photos than the page has: ' + v['/m'].primera + ' of ' + v['/m'].n);
+        }
         for (const p of PAGINAS) {
           assert.ok(antes[p].bytes > 5e6, p + ': before, megabytes (' + antes[p].bytes + ' bytes in ' + antes[p].n + ' photos)');
           assert.strictEqual(despues[p].n, antes[p].n, p + ': the same photos as before, a thumbnail for each');
@@ -480,6 +486,7 @@ module.exports.tests = [
         assert.strictEqual(densa['/m'].tope, despues['/m'].tope + 6 * 350 * KB, '/m on a 3x phone: its caps');
         assert.ok(densa['/m'].bytes <= densa['/m'].tope, '/m on a 3x phone, within the sum of its caps, ' + densa['/m'].tope + ': ' + densa['/m'].bytes);
         assert.ok(antes['/m'].bytes / densa['/m'].bytes >= 5, '/m on a 3x phone, at least 5 times less than before: ' + (antes['/m'].bytes / densa['/m'].bytes).toFixed(1));
+        assert.ok(densa['/m'].primera > 0 && densa['/m'].primera < densa['/m'].n, '/m on a 3x phone: a first visit asks for fewer photos than the page has: ' + densa['/m'].primera + ' of ' + densa['/m'].n);
         /* if the 13 PNG had real transparency: kept as PNG, each large at 700 KB and each thumbnail at its 120 KB cap
            (24 x 60 KB + 13 x 120 KB, 3.07 MB with every photo loaded) */
         F.limpiarStore();

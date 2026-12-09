@@ -4,15 +4,15 @@
    402 like the November outage, no answer at all) leaves the visitor's chat exactly as it was. Each question here waits
    for its post's answer before the next one, so none arrives in the same instant as another.
    What is counted: one outcome for each POST the page sends, its HTTP status, or 'failed' when it got no answer at all.
-   GitHub's runner (Playwright 1.56.1's own headless shell, Chromium 141) reported a 'failed' request to this address
-   after every 201 the gateway gave (2026-12-09, commit 25bc645: 50 outcomes for 25 questions), never after an answer
-   the test itself fulfilled. With Chromium 153 and 158 here the page sends one POST per question and its CORS preflight
-   (an OPTIONS to the same address, the headers apikey/authorization/prefer ask for one) is answered by Playwright's
-   own interception and reported to no listener; Playwright 1.56.1 turns a network failure of a request it had not
-   announced into a 'request' plus 'requestfailed' (crNetworkManager _onLoadingFailed), which is what an older
-   browser's report of the preflight produces. So the listeners count POSTs only, one outcome each: a POST that failed
-   after its answer stays its answer, a POST that never got one is 'failed'. Everything else seen for the address is
-   kept in pg.otras and shown in the messages, so a run that disagrees says what it saw. */
+   GitHub's runner (Playwright 1.56.1's own headless shell, Chromium 141) reported one more 'failed' event for this
+   address after every 201 the stand-in gave the page's posts (2026-12-09, commit 25bc645: 50 outcomes for 25
+   questions; C3: 400, 201, failed, 400, 402, failed, 201, failed). It never followed the stand-in's 400 to the test's own
+   post, which needs the same CORS preflight, nor an answer the test fulfilled, so it is not the preflight; with
+   Chromium 153 and 158 here nothing of the kind is reported, and what it is remains unknown. So the listeners count
+   POSTs only, one outcome each (a POST that failed after its answer stays its answer, a POST that never got one is
+   'failed'), and every other event for the address goes to pg.otras with its method, resource type, failure text and
+   the answer its request had already had: shown in the messages, and printed in the log when a run passes with any, so
+   the next run on GitHub says what it saw. */
 'use strict';
 const assert = require('assert');
 const { page, goto, until, sql } = require('../lib');
@@ -20,18 +20,20 @@ const { page, goto, until, sql } = require('../lib');
 async function openChat(browser, lang) {
   const pg = await page(browser, { lang: lang || 'en', viewport: { width: 1280, height: 860 } });
   pg.posts = []; pg.sent = 0; pg.otras = [];
-  const log = (r) => /\/rest\/v1\/chat_questions/.test(r.url()), answered = new WeakSet();
+  const log = (r) => /\/rest\/v1\/chat_questions/.test(r.url()), answered = new WeakMap();
+  const otra = (r, que) => pg.otras.push(r.method() + ' ' + r.resourceType() + ' ' + que + (answered.has(r) ? ' (its request already answered ' + answered.get(r) + ')' : ''));
   pg.on('request', (r) => { if (log(r) && r.method() === 'POST') pg.sent++; });
   pg.on('response', (r) => {
     if (!log(r)) return;
-    if (r.request().method() === 'POST') { answered.add(r.request()); pg.posts.push(r.status()); }
-    else pg.otras.push(r.request().method() + ' ' + r.status());
+    if (r.request().method() === 'POST' && !answered.has(r.request())) { answered.set(r.request(), r.status()); pg.posts.push(r.status()); }
+    else otra(r.request(), 'answered ' + r.status());
   });
   pg.on('requestfailed', (r) => {
     if (!log(r)) return;
-    if (r.method() === 'POST' && !answered.has(r)) pg.posts.push('failed');
-    else pg.otras.push(r.method() + (answered.has(r) ? ' failed after its answer: ' : ' failed: ') + (r.failure() || {}).errorText);
+    if (r.method() === 'POST' && !answered.has(r)) { answered.set(r, 'failed'); pg.posts.push('failed'); }
+    else otra(r, 'failed: ' + (r.failure() || {}).errorText);
   });
+  pg.on('close', () => { if (pg.otras.length) console.log('        note: also seen for /rest/v1/chat_questions: ' + JSON.stringify(pg.otras)); });
   await goto(pg, '/');
   await pg.click('#chatFab');
   await until(() => pg.isVisible('#chatInput'), 8000, 'the chat opened');
