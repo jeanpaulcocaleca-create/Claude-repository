@@ -45,7 +45,7 @@ insert into public.order_items (order_id, item_name, price_crc, qty) values ('59
 insert into public.settings (key, value, updated_by) values ('consultas_quieto', '"on"', 'prueba 595');
 select test.login('cafe'); set role authenticated;
 select public.caja_en_vivo() ->> 'sello' as sello45 \gset
-select test.eq(public.caja_en_vivo(:'sello45') - 'abierto' - 'abre_en' - 'xmax', '{"igual": true, "quieto": true}'::jsonb, '0 (fixture) under 0045: the one-call read answers «igual», quiet on');
+select test.eq(public.caja_en_vivo(:'sello45') - 'abierto' - 'abre_en' - 'xmax' - 'nxip', '{"igual": true, "quieto": true}'::jsonb, '0 (fixture) under 0045: the one-call read answers «igual», quiet on');
 reset role;
 create temp table f45 as select * from test.fns595();
 create temp table t45 as select * from test.trg595();
@@ -116,7 +116,7 @@ select test.eq(test.diff595('f45', '(select * from test.fns595())') || test.diff
                || test.diff595('i45', '(select * from test.idx595())'), '', '3 the same functions (text and rights), triggers and index as the first time');
 select test.eq(test.diff595('d44', '(select * from test.data595())'), '', '3 no row added or changed (the setting keeps the owner''s value)');
 select test.login('cafe'); set role authenticated;
-select test.eq(public.caja_en_vivo(:'sello45') - 'abierto' - 'abre_en' - 'xmax', '{"igual": true, "quieto": true}'::jsonb, '3 the same stamp as before the reversal: the screens go on with «igual»');
+select test.eq(public.caja_en_vivo(:'sello45') - 'abierto' - 'abre_en' - 'xmax' - 'nxip', '{"igual": true, "quieto": true}'::jsonb, '3 the same stamp as before the reversal: the screens go on with «igual»');
 reset role;
 create temp table d45b as select * from test.data595();
 \o /dev/null

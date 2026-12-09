@@ -1870,6 +1870,10 @@
     /* Home › System settings: the quiet rhythm of the tills and the kitchen (version 5, migration 0045, E-50) */
     'Tills and kitchen when the café is quiet': 'Cajas y cocina con el café quieto',
     'Off (every 5 s and 4 s while the café is open)': 'Apagado (cada 5 s y 4 s con el café abierto)', 'On (every 15 s after 10 quiet minutes)': 'Encendido (cada 15 s después de 10 minutos quietos)',
+    /* Home › System settings: version 5's own off switch (D-080, consultas_en_vivo) */
+    'Tills and kitchen: the one-call read (version 5)': 'Cajas y cocina: lectura de una llamada (versión 5)',
+    'On (version 5: one call per look)': 'Encendida (versión 5: una llamada por mirada)',
+    "Off: as before version 5 (today's read, every 5 s and 4 s)": 'Apagada: como antes de la versión 5 (la lectura de hoy, cada 5 s y 4 s)',
     /* POS: devices (front register, iPad) */
     'This device': 'Este dispositivo', 'Which device is this?': '¿Qué dispositivo es este?',
     'Every order keeps the name of the device that took it. Every device shows the orders still to deliver at the top, and the orders still to charge under the menu.':

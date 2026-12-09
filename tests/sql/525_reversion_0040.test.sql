@@ -124,7 +124,7 @@ select test.eq((:'j525'::jsonb) -> 'migrations_missing', '[40, 41, 42, 43, 44, 4
 select test.eq((:'j525'::jsonb) -> 'functions_missing',
                '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", '
                '"proveedor_anticipos_aplicar", "proveedor_factura_anular", "proveedor_factura_registrar", "proveedor_ficha", "proveedor_historial", "proveedor_pago_anular", '
-               '"proveedor_pago_registrar", "proveedor_pedido", "proveedores_bitacora", "proveedores_lista", "proveedores_por_recibir", "reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb, '2 release-check.sql: the eleven public functions of 0040 (and the six of 0041)');
+               '"proveedor_pago_registrar", "proveedor_pedido", "proveedores_bitacora", "proveedores_lista", "proveedores_por_recibir", "reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb, '2 release-check.sql: the eleven public functions of 0040, the six of 0041 and the seven of 0046 (0046, 0045 and 0044 reverted first: 0044 and 0045 add none to its list)');
 -- while reverted: ordering and receiving work; the books see the applied payments; the accountant may void one
 select test.login('cafe'); select test.session('dev-525'); select test.unlock(test.staff('ana'), '4826'); set role authenticated;
 select test.eq(public.proveedor_recibir('9a000000-0000-4000-8000-000000052502', '7e000000-0000-4000-8000-000000052502', test.v525('9a000000-0000-4000-8000-000000052502'),

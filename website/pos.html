@@ -3592,6 +3592,12 @@ var liveLast = 0;
    call's own answers, so without it the till looks every 5 s as before) */
 var liveSello = null;     /* the stamp of the list in liveOrders, when it came from caja_en_vivo */
 var liveXmax = null;      /* where in the database's history that list was read (its answer's xmax): a list read before it is dropped */
+var liveNxip = null;      /* with it, how many transactions were still in progress at that read (nxip) */
+/* the place of a read in the database's history: its xmax, and for the same xmax the transactions still in progress
+   (nxip): no transaction below xmax can start after a read, so a later read with the same xmax never has more, and the
+   same count is the same view (integration review 2026-12-09: an equal xmax alone let an older list come back) */
+function liveBefore(x, n){ return x !== null && liveXmax !== null && (x < liveXmax || (x === liveXmax && n !== null && liveNxip !== null && n > liveNxip)); }
+function liveAfter(x, n){ return x !== null && (liveXmax === null || x > liveXmax || (x === liveXmax && n !== null && liveNxip !== null && n < liveNxip)); }
 var liveRpcOff = 0;       /* until then caja_en_vivo is not asked (missing or failing by itself) */
 var liveJson = '';
 var ritmoCaja = null;
@@ -3616,18 +3622,18 @@ async function pollLive(why){
                                            p_cuentas_desde: new Date(start.getTime() - OPEN_DAYS * 86400000).toISOString()});
     var d = a.data;
     if (!a.error && d && (d.igual === true || Array.isArray(d.pedidos))){
-      var x = typeof d.xmax === 'number' ? d.xmax : null;
-      /* a list read before the one on screen, which came late: dropped (only a smaller xmax: an equal one can be newer) */
-      if (d.igual !== true && x !== null && liveXmax !== null && x < liveXmax) return;
+      var x = typeof d.xmax === 'number' ? d.xmax : null, nx = typeof d.nxip === 'number' ? d.nxip : null;
+      /* a list read before the one on screen, which came late: dropped (a smaller xmax, or the same with more in progress) */
+      if (d.igual !== true && liveBefore(x, nx)) return;
       ans = d;
       if (d.igual === true){
         r = {data: liveOrders, error: null}; igual = true;
-        if (sent === liveSello && x !== null && (liveXmax === null || x > liveXmax)) liveXmax = x;   /* still current at that read */
+        if (sent === liveSello && liveAfter(x, nx)){ liveXmax = x; liveNxip = nx; }   /* still current at that read */
       }
-      else { r = {data: d.pedidos, error: null}; liveSello = d.sello || null; liveXmax = x; rpcList = true; }
+      else { r = {data: d.pedidos, error: null}; liveSello = d.sello || null; liveXmax = x; liveNxip = nx; rpcList = true; }
     }
     else if (HG_CONSULTAS.perdida(a)) r = a;   /* no answer from the system: as today's read with no answer */
-    else { liveRpcOff = Date.now() + 600000; liveSello = null; liveXmax = null; }
+    else { liveRpcOff = Date.now() + 600000; liveSello = null; liveXmax = null; liveNxip = null; }
   }
   if (ritmoCaja) ritmoCaja.respuesta(ans);   /* only the call's own answers slow the till down */
   if (!r && LIVE_FULL){
@@ -3652,7 +3658,7 @@ async function pollLive(why){
   }
   if (r.error){ liveOk = false; renderOpen(); return; }   /* before the kitchen SQL runs there is simply no live bar */
   liveOk = true;
-  if (!rpcList && !igual){ liveSello = null; liveXmax = null; }   /* read as before: the stamp no longer describes the list on screen */
+  if (!rpcList && !igual){ liveSello = null; liveXmax = null; liveNxip = null; }   /* read as before: the stamp no longer describes the list on screen */
   liveOrders = r.data || [];
   if (!igual){ var lj = JSON.stringify(liveOrders); if (lj !== liveJson){ liveJson = lj; if (ritmoCaja) ritmoCaja.cambio(); } }
   var newIds = liveOrders.filter(function(o){ return o.status === 'new'; }).map(function(o){ return o.id; });

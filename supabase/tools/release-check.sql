@@ -5,7 +5,12 @@
 -- Muestra
 --   * qué migraciones están aplicadas y cuáles faltan (0000 a la última de esta versión);
 --   * los interruptores (ajustes) y las confirmaciones registradas;
---   * las funciones que la página necesita y no existen;
+--   * las funciones que la página necesita y no existen (functions_missing): las de la lista de abajo, entre ellas las
+--     siete de la 0046.
+--     No están las de la 0044 (avisos_inicio, pantalla_sello) ni las de la 0045 (caja_en_vivo, cocina_en_vivo,
+--     consultas_horario, consultas_horario_cafe): sus páginas siguen sin ellas, leyendo como antes, y migrations_missing
+--     ya dice si la 0044 y la 0045 están aplicadas. Con la 0045 aplicada y la 0046 todavía no (paso 7 del orden),
+--     functions_missing muestra las siete de la 0046: es lo esperado;
 --   * funciones de la API que cualquiera sin iniciar sesión podría ejecutar (debe estar vacío salvo las públicas
 --     del menú, los pedidos de habitación y lo que leen las pantallas de los clientes, pantalla_datos y, desde la 0044,
 --     su sello «¿cambió algo?», pantalla_sello);

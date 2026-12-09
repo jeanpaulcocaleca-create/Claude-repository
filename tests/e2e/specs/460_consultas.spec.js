@@ -24,6 +24,11 @@
        late is dropped (the xmax of each read);
    11) the same delay as the pages before version 5 (aa9837f, served next to the new ones, every request held 300 ms,
        their looks started at the same moment): another device's order and a cancellation at random moments.
+   Integration review 2026-12-09:
+   10c) two lists with the same xmax (either side of the commit of an earlier transaction): the one with more
+       transactions in progress (nxip) is the older one, dropped when it arrives last; the order's chime rings once;
+   12) version 5's own off switch on Home (consultas_en_vivo «off»): the screens are back to today's read and rhythm
+       from their next look, with nothing reverted or republished and version 6 untouched; on again, the call again.
    Test 2 also: a sign-in renewed by itself is not something done on the device (the slow rhythm stays); the setting
    turned off, or 0045 reverted, brings a quiet till back to every 5 s from its next look.
    Out of hours (closed) in a test: the café's hours replaced by none and room ordering off (cerrado); open: room ordering
@@ -54,7 +59,7 @@ function cafe(abre, cierra) {
 const cerrado = () => cafe();
 /* Costa Rica's time on the server's clock, plus s seconds, as 'HH:MM:SS' */
 const crTime = (s) => sql(`select to_char((now() at time zone 'America/Costa_Rica') + interval '${s || 0} seconds', 'HH24:MI:SS')`);
-/* a window that must not cross Costa Rica's midnight: wait it out (at most a few minutes) */
+/* a window that must not cross Costa Rica's midnight: wait it out (at most the minutes asked) */
 async function lejosDeMedianoche(minutos) {
   for (;;) {
     const t = crTime(0).split(':').map(Number), m = t[0] * 60 + t[1];
@@ -509,13 +514,16 @@ module.exports = {
       name: '9 the owner\'s room-ordering window counts as open (the server\'s clock); closed, a screen never waits past the moment the café opens',
       run: async () => {
         seed();
-        await lejosDeMedianoche(75);   // the windows below stay inside one Costa Rica day
-        // the café's own hours none; room ordering on from an hour before now to an hour after (as the owner sets it in the Gestor)
+        // the windows below stay inside one Costa Rica day and last a few minutes (the test takes about three): it waits
+        // at most 8 minutes near midnight (integration review 2026-12-09: it waited up to 74 minutes for 2-hour windows,
+        // past the CI job's limit)
+        await lejosDeMedianoche(8);
+        // the café's own hours none; room ordering on from 2 minutes before now to 6 after (as the owner sets it in the Gestor)
         cafe();
         sql(`update public.app_settings set room_orders_enabled = true,
-               room_open = case when (now() at time zone 'America/Costa_Rica')::time < '01:00' then '00:00'::time
-                                else ((now() at time zone 'America/Costa_Rica') - interval '1 hour')::time end,
-               room_close = ((now() at time zone 'America/Costa_Rica') + interval '1 hour')::time where id = 1;
+               room_open = case when (now() at time zone 'America/Costa_Rica')::time < '00:02' then '00:00'::time
+                                else ((now() at time zone 'America/Costa_Rica') - interval '2 minutes')::time end,
+               room_close = ((now() at time zone 'America/Costa_Rica') + interval '6 minutes')::time where id = 1;
              insert into public.rooms (id, number, code) values ('${ID(46901)}', 49, 'prueba-460-9') on conflict do nothing;`);
         const bb = await bareBrowser();
         try {
@@ -536,7 +544,7 @@ module.exports = {
           const [roomMs, kMs] = await Promise.all([took(() => till.evaluate((x) => liveOrders.some((o) => o.id === x), ID(46902)), t, 20000),
                                                    took(() => onKitchen(k, ID(46903)), t, 20000)]);
           // closed until the café's hours open in 45 s (room ordering off): slowed, but never past the opening
-          const abre = crTime(45), cierra = crTime(45 + 3600);
+          const abre = crTime(45), cierra = crTime(45 + 300);
           const opening = Date.now() + 45000;
           cafe(abre, cierra);
           await until(async () => (await estado(till)).abierto === false && (await estado(k)).abierto === false, 15000, 'both told it is closed');
@@ -611,6 +619,44 @@ module.exports = {
         assert.ok(newer <= 2000, 'a list read later than the one on screen: shown when it arrives (' + newer + ' ms), not at the next look');
         assert.ok(Array.isArray(held.pedidos) && !held.pedidos.some((o) => o.id === ID(46803)) && typeof held.xmax === 'number', 'the held answer is a whole list read before #803');
         assert.ok(shownOwn && stays, 'the older list arriving last is dropped: #803 stays on the till');
+        // c) (integration review 2026-12-09) the same xmax: two reads either side of the commit of an EARLIER transaction
+        //    carry the same xmax, the one before it with more transactions in progress (nxip; the two-connection case of
+        //    tests/sql/concurrency-consultas.sh 6). The held answer, a whole list read before #805, is given the server's
+        //    numbers of that case: the xmax of the list on screen and one more in progress. Dropped: #805 stays, and its
+        //    chime rings once (an equal xmax alone let the older list come back: #805 gone for a look, two chimes)
+        otherDevice(46804);   // a change, so that the held answer is a whole list
+        let fetchedC, releaseC, heldC = null;
+        const isFetchedC = new Promise((r) => { fetchedC = r; }), gateC = new Promise((r) => { releaseC = r; });
+        holding = true;
+        await till.route(RPC, async (route) => {
+          if (!holding) return route.continue();
+          const resp = await route.fetch();
+          const body = await resp.text();
+          const j = JSON.parse(body || '{}');
+          if (!Array.isArray(j.pedidos)) return route.fulfill({ response: resp, body });   // «igual»: not this one
+          holding = false; heldC = j; fetchedC();
+          await gateC;
+          return route.fulfill({ response: resp, body: JSON.stringify(heldC) });
+        });
+        await isFetchedC;
+        await till.evaluate(() => { window.__chimes = []; const c = window.chime; window.chime = function (k) { window.__chimes.push(k); return c.apply(this, arguments); }; });
+        otherDevice(46805);
+        await till.evaluate(() => pollLive());   // its own look: #805 on screen, rung once
+        const shownC = await onTill(till, 46805);
+        const onScreen = await till.evaluate(() => ({ x: liveXmax, n: typeof liveNxip === 'undefined' ? null : liveNxip }));
+        heldC.xmax = onScreen.x; heldC.nxip = (onScreen.n || 0) + 1;
+        releaseC();
+        await sleep(1500);
+        const staysC = await onTill(till, 46805);
+        await sleep(6000);   // the next look of the rhythm too
+        const chimes = await till.evaluate(() => window.__chimes.slice());
+        await till.unroute(RPC);
+        save('10_out_of_order_same_xmax', { on_screen: onScreen, shown: shownC, stays: staysC, chimes });
+        console.log('        10c ' + JSON.stringify({ onScreen, shownC, staysC, chimes }));
+        assert.ok(!heldC.pedidos.some((o) => o.id === ID(46805)) && heldC.pedidos.some((o) => o.id === ID(46804)), 'the held answer is a whole list read before #805');
+        assert.ok(shownC && staysC, 'the same xmax with more in progress: the older list is dropped, #805 stays on the till (shown ' + shownC + ', stays ' + staysC + ')');
+        assert.ok(typeof onScreen.x === 'number' && typeof onScreen.n === 'number', 'the list on screen came with its xmax and nxip: ' + JSON.stringify(onScreen));
+        assert.deepStrictEqual(chimes, ['new'], 'its chime rang once');
         assert.deepStrictEqual(till.errors, [], 'no page error');
       }
     },
@@ -632,7 +678,14 @@ module.exports = {
           console.log('        11: ' + ANTES + (got.status === 0 ? ' fetched by its SHA (a shallow checkout)' : ' could not be fetched (' + String(got.stderr || got.error || '').trim().split('\n').pop() + ')'));
           if (got.status === 0) tar = archive();
         }
-        if (tar.status !== 0) { fs.rmSync(dir, { recursive: true, force: true }); console.log('        11 NOT RUN (counted as passed, nothing compared): ' + ANTES + ' is not in this checkout and could not be fetched; a clone with the history runs it'); return; }
+        if (tar.status !== 0) {
+          fs.rmSync(dir, { recursive: true, force: true });
+          // on GitHub (CI=true) a test that compared nothing fails: the guarantee it proves is never silently skipped there
+          // (integration review 2026-12-09); on a computer without the history it says so and is counted as passed
+          if (process.env.CI) throw new Error('11: ' + ANTES + ' could not be read or fetched in CI, so nothing was compared');
+          console.log('        11 NOT RUN (counted as passed, nothing compared): ' + ANTES + ' is not in this checkout and could not be fetched; a clone with the history runs it');
+          return;
+        }
         gw.OVERLAY.dir = dir;
         try {
           seed();
@@ -702,6 +755,65 @@ module.exports = {
           }
           for (const p of [tillNew, tillOld, kNew, kOld]) assert.deepStrictEqual(p.errors, [], 'no page error');
         } finally { gw.OVERLAY.dir = null; fs.rmSync(dir, { recursive: true, force: true }); }
+      }
+    },
+    {
+      name: '12 version 5\'s own off switch (integration review 2026-12-09): the owner turns «Cajas y cocina: lectura de una llamada» off on Home; the tills and the kitchen, slowed down, are back to today\'s read and rhythm from their next look, with nothing reverted or republished and version 6 untouched; on again, they use the call again',
+      run: async ({ browser, requests }) => {
+        seed();
+        cerrado();
+        const bb = await bareBrowser();
+        try {
+          const till = await screen(bb, 'o-caja', '/pos', { login: 'cafe', lang: 'es' }, CALMA);
+          const k = await screen(bb, 'o-cocina', '/kitchen', { login: 'cafe', lang: 'es' }, CALMA);
+          await until(() => onTill(till, 11), 20000, 'the till shows the orders');
+          await until(() => onKitchen(k, ID(46001)), 20000, 'the kitchen shows its tickets');
+          await until(async () => (await espera(till)) === 60000 && (await espera(k)) === 60000, 40000, 'both slowed down (closed and quiet: 60 s)');
+          // the owner, on Home with the phone code: the setting's row in Spanish, «on» as it ships; «off» chosen
+          const own = await page(browser, { login: 'owner', aal: 'aal2', lang: 'es' });
+          await goto(own, '/home');
+          await own.waitForSelector('#setCard:not([hidden])', { timeout: 15000 });
+          const row = own.locator('#setList .setrow', { hasText: 'Cajas y cocina: lectura de una llamada (versión 5)' });
+          await until(async () => (await row.count()) === 1, 10000, 'the switch is on Home');
+          const opts = await row.locator('select').evaluate((sel) => [sel.value].concat([...sel.options].map((o) => o.value + '=' + o.textContent)));
+          assert.deepStrictEqual(opts, ['on', 'on=Encendida (versión 5: una llamada por mirada)', 'off=Apagada: como antes de la versión 5 (la lectura de hoy, cada 5 s y 4 s)'],
+                                 'on as it ships, its two choices in Spanish');
+          const answer = own.waitForResponse((r) => /rpc\/setting_set/.test(r.url()), { timeout: 8000 });
+          await row.locator('select').selectOption('off');
+          assert.strictEqual((await (await answer).json()).ok, true, 'saved by setting_set');
+          const t = Date.now();
+          const back = await Promise.all([took(async () => (await espera(till)) === 5000, t, 75000), took(async () => (await espera(k)) === 4000, t, 75000)]);
+          // an order from another device: on both screens within one look of the normal rhythm, read as before
+          const t1 = Date.now();
+          otherDevice(46951);
+          const [a, b] = await Promise.all([took(() => onTill(till, 46951), t1, 15000), took(() => onKitchen(k, ID(46951)), t1, 15000)]);
+          const t0 = Date.now();
+          await sleep(20000);
+          const res = count(requests(), ['o-caja', 'o-cocina'], t0, 20000);
+          const st = { caja: await estado(till), cocina: await estado(k) };
+          save('13_off_switch', { back_ms: back, order_ms: [a, b], window_20s: res, estado: st });
+          console.log('        12 ' + JSON.stringify({ back_ms: back, order_ms: [a, b], looks: [res['o-caja'].looks, res['o-cocina'].looks] }));
+          assert.ok(back[0] <= 62000 && back[1] <= 62000, 'back to every 5 s and 4 s from the next look: ' + back.join(', ') + ' ms');
+          assert.ok(a <= 7000 && b <= 6000, 'another device\'s order within one look: ' + a + ', ' + b + ' ms');
+          assert.deepStrictEqual([st.caja.servidor, st.caja.espera, st.cocina.servidor, st.cocina.espera], [false, 5000, false, 4000], 'today\'s rhythm: ' + JSON.stringify(st));
+          for (const n of ['o-caja', 'o-cocina']) {
+            assert.ok(!Object.keys(res[n].paths).some((p) => /en_vivo/.test(p)), n + ': today\'s read only, the call left alone: ' + JSON.stringify(res[n].paths));
+            assert.ok(res[n].looks >= 3, n + ': a look every few seconds: ' + res[n].looks);
+          }
+          // nothing reverted, nothing of version 6 touched
+          assert.strictEqual(sql(`select string_agg(version::text, ',' order by version) from canopy.migrations where version >= 45`), '45,46', '0045 and 0046 still applied');
+          assert.strictEqual(sql(`select count(*) from pg_proc where proname in ('caja_en_vivo', 'cocina_en_vivo', 'reloj_marcar', 'reloj_guardadas_revisar')`), '4', 'their functions still there');
+          assert.strictEqual(sql(`select public.setting('clock_offline')::text || ' ' || public.setting('consultas_en_vivo')::text`), '"off" "off"', 'version 6\'s switch as it was');
+          // on again: the screens use the call again once their 10 minutes are over (here: at once, the 10 minutes skipped)
+          await row.locator('select').selectOption('on');
+          await until(() => sql(`select public.setting('consultas_en_vivo')::text`) === '"on"', 8000, 'on again');
+          await till.evaluate(() => { liveRpcOff = 0; });
+          await k.evaluate(() => { kRpcOff = 0; });
+          const n0 = requests().length;
+          await until(() => asked(requests, n0, 'o-caja', 'caja_en_vivo') && asked(requests, n0, 'o-cocina', 'cocina_en_vivo'), 15000, 'both ask the call again');
+          await until(async () => (await estado(till)).servidor === true && (await estado(k)).servidor === true, 15000, 'answered by the call again');
+          assert.deepStrictEqual([till.errors, k.errors, own.errors], [[], [], []], 'no page error');
+        } finally { await bb.close(); }
       }
     }
   ]

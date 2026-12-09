@@ -607,6 +607,9 @@ var SET_LABEL = {operator_mode: 'Who rings up each sale', fx_rate_kind: 'Exchang
                  pos_discount_guia: "Tour guide courtesy 100 % (needs the accountant's IVA confirmation, A-13)",
                  /* version 5 (migration 0045): how often the tills and the kitchen look when nothing happens (E-50) */
                  consultas_quieto: 'Tills and kitchen when the café is quiet',
+                 /* version 5's own off switch (D-080): the tills and the kitchen back to the read and rhythm of before,
+                    with nothing reverted or republished (docs/ACTIVACION-CONSULTAS.md §6) */
+                 consultas_en_vivo: 'Tills and kitchen: the one-call read (version 5)',
                  /* the time clock's punches kept on the tablet (version 6, migration 0046), locked until the accountant
                     says how an approved one counts (A-17) and the owner records it below with its date */
                  clock_offline: "Punches kept on the tablet (needs the accountant's decision, A-17)"};
@@ -617,6 +620,7 @@ var CHOICE_LABEL = {off: 'Off (as before)', record: 'Record who rings up', enfor
 var KEY_CHOICE_LABEL = {pos_free_discount: {on: 'On (until the activation ends)', off: 'Off (only the four discounts)'},
                         pos_discount_guia: {off: "Off (until the accountant confirms the IVA)", on: 'On (IVA confirmed by the accountant)'},
                         consultas_quieto: {off: 'Off (every 5 s and 4 s while the café is open)', on: 'On (every 15 s after 10 quiet minutes)'},
+                        consultas_en_vivo: {on: 'On (version 5: one call per look)', off: "Off: as before version 5 (today's read, every 5 s and 4 s)"},
                         clock_offline: {off: 'Off: the paper sheet (as before)', note: 'On: an approved punch is a note (no hours)',
                                         hours: 'On: an approved punch adds its hours'}};
 var SET_ERR = {owner_only: 'Only the owner login, with the phone code, can change settings.', bad_value: 'That value is not allowed.',

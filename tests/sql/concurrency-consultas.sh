@@ -16,6 +16,11 @@
 #     look to the next, so the till, which drops a list only when its xmax is SMALLER than the one on screen, never drops
 #     a list read later; two reads either side of a commit can carry the SAME xmax (case 1: the earlier transaction's
 #     commit), so an equal xmax must not be dropped; a commit of a newer transaction (case 4) makes it larger.
+#     (integration review 2026-12-09) Each answer also carries nxip, the transactions still in progress at its read: with
+#     the same xmax a later read never has more, so the till drops a list whose xmax is smaller, or the same with a
+#     greater nxip. Case 1 on a quiet cluster (CI's) has the same xmax either side of the commit and nxip one less after
+#     it; on a cluster shared with other work the xmax may grow in between instead: either way the read before the
+#     commit is the one the till's rule calls older, and no look is ever called older than the one before it.
 # On a database of its own, built fresh (tests/build-db.sh) and dropped at the end; tests/run-sql.sh runs it after the SQL
 # files when it is given no pattern (or the pattern names it). Usage: tests/sql/concurrency-consultas.sh [base database name]
 set -euo pipefail
@@ -70,14 +75,17 @@ select 'R:' || case when a ? 'igual' then 'igual' else (a ->> 'sello') || ' ' ||
          select string_agg(right(e ->> 'id', 2), ',' order by ord) from jsonb_array_elements(coalesce(a -> 'pedidos', a -> 'comandas')) with ordinality t(e, ord)
           where e ->> 'id' like 'c5900000-%'), '-') end
   from x
-union all select 'X:' || (a ->> 'xmax') from x;
+union all select 'X:' || (a ->> 'xmax') || ' ' || (a ->> 'nxip') from x;
 commit;
 SQL
 )"
   echo "$out" | grep '^X:' | sed 's/^X://' >> "$TMP/xmax.log"   # every look's xmax, in the order of the looks (6)
   echo "$out" | grep '^R:' | sed 's/^R://'
 }
-lastx() { tail -1 "$TMP/xmax.log"; }
+lastx() { tail -1 "$TMP/xmax.log" | cut -d' ' -f1; }
+lastn() { tail -1 "$TMP/xmax.log" | cut -d' ' -f2; }
+# the till's rule (pos.html liveBefore): the list read at (xmax $1, nxip $2) is older than the one at ($3, $4)
+older() { if [ "$1" -lt "$3" ] || { [ "$1" -eq "$3" ] && [ "$2" -gt "$4" ]; }; then echo older; else echo not; fi; }
 stamp() { echo "${1%% *}"; }
 ids() { echo "${1#* }"; }
 ins() {  # id suffix, created_at expression; a kitchen ticket that is also on the till (preparing, paid, today)
@@ -90,13 +98,13 @@ ins() {  # id suffix, created_at expression; a kitchen ticket that is also on th
 send a "begin; $(ins 01 'now()')"
 sleep 0.05
 send b "begin; $(ins 02 'now()') commit;"
-C1="$(look caja '')"; X1="$(lastx)"; K1="$(look cocina '')"
+C1="$(look caja '')"; X1="$(lastx)"; N1="$(lastn)"; K1="$(look cocina '')"
 ok "1) before the earlier one commits, the till shows only the later order" "$(ids "$C1")" "02"
 ok "1) and the kitchen" "$(ids "$K1")" "02"
 send a "commit;"
 ok "1) the earlier order's time is before the later one's (the case a newest-time stamp misses)" \
    "$(q -c "select (select created_at from public.orders where id = 'c5900000-0000-4000-8000-000000000001') < (select created_at from public.orders where id = 'c5900000-0000-4000-8000-000000000002')")" t
-C2="$(look caja "$(stamp "$C1")")"; X2="$(lastx)"; K2="$(look cocina "$(stamp "$K1")")"
+C2="$(look caja "$(stamp "$C1")")"; X2="$(lastx)"; N2="$(lastn)"; K2="$(look cocina "$(stamp "$K1")")"
 ok "1) after it commits, the till's next look is a full answer with both, in time order" "$(ids "$C2")" "01,02"
 ok "1) with a new stamp" "$([ "$(stamp "$C2")" != "$(stamp "$C1")" ] && [ "$C2" != igual ] && echo new)" new
 ok "1) the kitchen too" "$(ids "$K2") $([ "$(stamp "$K2")" != "$(stamp "$K1")" ] && echo new)" "01,02 new"
@@ -138,11 +146,21 @@ send a "rollback;"
 ok "5) after its rollback: still «igual»" "$(look caja "$(stamp "$C6")") $(look cocina "$(stamp "$K6")")" "igual igual"
 
 # 6) xmax ----------------------------------------------------------------------------------------------------------------
-ok "6) every answer carries an xmax (a whole number)" "$(grep -cvE '^[0-9]+$' "$TMP/xmax.log" || true) $(wc -l < "$TMP/xmax.log" | tr -d ' ')" "0 $(grep -c . "$TMP/xmax.log")"
+ok "6) every answer carries an xmax and an nxip (whole numbers)" "$(grep -cvE '^[0-9]+ [0-9]+$' "$TMP/xmax.log" || true) $(wc -l < "$TMP/xmax.log" | tr -d ' ')" "0 $(grep -c . "$TMP/xmax.log")"
 ok "6) it never goes down from one look to the next (a list read later never has a smaller one)" \
    "$(awk 'NR > 1 && $1 < p { d++ } { p = $1 } END { print d + 0 }' "$TMP/xmax.log")" 0
 ok "6) case 1, either side of the earlier transaction's commit: the later list's xmax is not smaller (equal is possible: the page keeps it)" \
    "$([ "$X2" -ge "$X1" ] && echo ok)" ok
+ok "6) no look is ever older, by the till's rule (a smaller xmax, or the same with more in progress), than the look before it" \
+   "$(awk 'NR > 1 && ($1 < px || ($1 == px && $2 > pn)) { d++ } { px = $1; pn = $2 } END { print d + 0 }' "$TMP/xmax.log")" 0
+ok "6) case 1: the till's rule calls the list read before the earlier transaction's commit older than the one read after it" \
+   "$(older "$X1" "$N1" "$X2" "$N2")" older
+if [ "$X1" -eq "$X2" ]; then
+  ok "6) case 1 with the same xmax (a quiet cluster): the read before the commit had more in progress" "$([ "$N1" -gt "$N2" ] && echo more)" more
+  echo "  info  6) case 1: the same xmax ($X1) either side of the commit, nxip $N1 then $N2"
+else
+  echo "  info  6) case 1: xmax $X1 then $X2 (other work on the cluster in between), nxip $N1 then $N2"
+fi
 ok "6) case 4, after a newer transaction's commit: larger (the till drops a list read before it, if it comes late)" \
    "$([ "$X6" -gt "$X5" ] && echo ok)" ok
 

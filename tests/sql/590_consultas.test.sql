@@ -9,6 +9,9 @@
 -- 5) open or not (fix round of version 5): public.consultas_horario on the server's clock, the café's published hours
 --    and the owner's room-ordering window (app_settings, when room ordering is on), each with its margin; closed, the
 --    seconds until the next window opens. Every answer carries it, and the xmax of the read's snapshot.
+-- 6) (integration review 2026-12-09) version 5's own off switch, consultas_en_vivo: «off» makes both reads answer an
+--    error on purpose (the pages go back to today's read), with nothing reverted (0046 stays).
+-- 7) (integration review 2026-12-09) nxip, the in-progress count of the read's snapshot, for two reads with the same xmax.
 begin;
 select now() as t0, public.cr_today_start() as d0, public.cr_today_start() - interval '30 days' as c0 \gset
 
@@ -56,7 +59,7 @@ begin
                   case screen when 'caja' then test.caja_ref(public.cr_today_start(), public.cr_today_start() - interval '30 days')
                                           else test.cocina_ref(public.cr_today_start()) end, label || ': the list is the page''s own read');
   perform test.eq(case screen when 'caja' then public.caja_en_vivo(s, public.cr_today_start(), public.cr_today_start() - interval '30 days')
-                                          else public.cocina_en_vivo(s, public.cr_today_start()) end - 'abierto' - 'abre_en' - 'xmax',
+                                          else public.cocina_en_vivo(s, public.cr_today_start()) end - 'abierto' - 'abre_en' - 'xmax' - 'nxip',
                   '{"igual": true, "quieto": false}'::jsonb, label || ': with the new stamp, «igual»');
   insert into seen (screen, label, sello) values (screen, label, s);
   return case when prev is null then 'first' else 'changed' end;
@@ -127,9 +130,15 @@ select test.eq((select count(*)::int from jsonb_array_elements((:'caja0'::jsonb)
 select test.eq(public.caja_en_vivo(), public.caja_en_vivo(null, :'d0', :'c0'), '2 without dates: the server''s Costa Rica day and 30 days before');
 select test.eq(public.cocina_en_vivo(), public.cocina_en_vivo(null, :'d0'), '2 the kitchen without a date: the server''s Costa Rica day');
 select test.eq(jsonb_array_length(public.caja_en_vivo(null, now() + interval '1 day', now() + interval '1 day') -> 'pedidos'), 0, '2 the dates the device sends are the ones used');
-select test.eq(public.caja_en_vivo('x') - 'sello' - 'pedidos', '{"quieto": false}'::jsonb || public.consultas_horario() || jsonb_build_object('xmax', pg_snapshot_xmax(pg_current_snapshot())::text::bigint),
-               '2 a stamp that is not the current one: the full answer, with the quiet setting, open or not, and the read''s xmax');
-select test.eq(length(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello')::text) <= 90, true, '2 «igual» is a few bytes, closed or open (the full answer here is ' || length(:'caja0') || ')');
+select test.eq(public.caja_en_vivo('x') - 'sello' - 'pedidos', '{"quieto": false}'::jsonb || public.consultas_horario() || jsonb_build_object('xmax', pg_snapshot_xmax(pg_current_snapshot())::text::bigint,
+                                                                                                                                'nxip', (select count(*) from pg_snapshot_xip(pg_current_snapshot()))::int),
+               '2 a stamp that is not the current one: the full answer, with the quiet setting, open or not, and the read''s xmax and nxip');
+-- the size of «igual» whatever the hour: closed adds abre_en (integration review 2026-12-09: with nxip a closed «igual» is
+-- about 96 bytes here, so the old «90 or less» failed at night), and production's xmax may have more digits than here
+select test.eq(length((public.caja_en_vivo(public.caja_en_vivo() ->> 'sello') || '{"abierto": false, "abre_en": 86399, "xmax": 9999999999, "nxip": 99}'::jsonb)::text) <= 110,
+               true, '2 «igual» is a few bytes: 110 or less even closed, with a 10-digit xmax (the full answer here is ' || length(:'caja0') || ')');
+select test.eq(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello') ?& array['igual', 'quieto', 'abierto', 'xmax', 'nxip']
+               and not (public.caja_en_vivo(public.caja_en_vivo() ->> 'sello') ? 'pedidos'), true, '2 «igual» carries no list, only the verdicts');
 select test.eq((public.caja_en_vivo() ->> 'xmax')::bigint = pg_snapshot_xmax(pg_current_snapshot())::text::bigint
                and (public.cocina_en_vivo(public.cocina_en_vivo() ->> 'sello') ->> 'xmax')::bigint = pg_snapshot_xmax(pg_current_snapshot())::text::bigint, true,
                '2 xmax: the snapshot''s own (the list''s read), in the full answer and in «igual»');
@@ -216,7 +225,7 @@ reset role;
 -- 4) the quiet setting travels in every answer; the 1000-row cap ---------------------------------------------------------------
 insert into public.settings (key, value, updated_by) values ('consultas_quieto', '"on"', 'prueba 590');
 select test.login('cafe'); set role authenticated;
-select test.eq(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello') - 'abierto' - 'abre_en' - 'xmax', '{"igual": true, "quieto": true}'::jsonb, '4 quiet on: «igual» says so');
+select test.eq(public.caja_en_vivo(public.caja_en_vivo() ->> 'sello') - 'abierto' - 'abre_en' - 'xmax' - 'nxip', '{"igual": true, "quieto": true}'::jsonb, '4 quiet on: «igual» says so');
 select test.eq(public.cocina_en_vivo() -> 'quieto', 'true'::jsonb, '4 quiet on: the full kitchen answer says so');
 reset role;
 update public.settings set value = '"off"' where key = 'consultas_quieto';
@@ -265,10 +274,40 @@ create or replace function public.consultas_horario_cafe(out abre time, out cier
   language sql stable set search_path = public, pg_temp as $$ select time '00:00', time '00:00', 0 $$;   -- (rolled back) no café hours
 update public.app_settings set room_orders_enabled = false where id = 1;
 select test.login('accountant', 'aal2'); set role authenticated;
-select test.eq(public.caja_en_vivo() - 'sello' - 'pedidos' - 'xmax', '{"quieto": false, "abre_en": null, "abierto": false}'::jsonb, '5 no window at all: closed, never opening (the accountant''s login too)');
+select test.eq(public.caja_en_vivo() - 'sello' - 'pedidos' - 'xmax' - 'nxip', '{"quieto": false, "abre_en": null, "abierto": false}'::jsonb, '5 no window at all: closed, never opening (the accountant''s login too)');
 reset role;
 select test.login('owner', 'aal2'); set role authenticated;
 select test.eq(public.consultas_horario('2026-12-09 12:00 America/Costa_Rica'), '{"abre_en": null, "abierto": false}'::jsonb, '5 the owner''s login runs it');
+reset role;
+
+-- 6) (integration review 2026-12-09) version 5's own off switch, consultas_en_vivo: on as it ships; «off» makes both reads
+--    answer an error on purpose (the pages read as before in the same look: spec 460 13), with nothing reverted: the
+--    ledger, the index and every later migration stay as they are; «on» again: they answer again ----------------------------
+select test.eq((select kind || ' ' || choices::text || ' ' || default_value::text || ' ' || coalesce(guard, '-') from canopy.setting_defs where key = 'consultas_en_vivo'),
+               'choice {on,off} "on" -', '6 consultas_en_vivo exists, on by default, no confirmation needed (it is not a regulated rule)');
+select test.eq(public.setting('consultas_en_vivo'), '"on"'::jsonb, '6 and nobody has turned it off');
+insert into public.settings (key, value, updated_by) values ('consultas_en_vivo', '"off"', 'prueba 590');
+select test.login('cafe'); set role authenticated;
+select test.throws($$select public.caja_en_vivo()$$, 'consultas_en_vivo: apagada por el dueño', '6 off: the till''s read answers an error on purpose');
+select test.throws($$select public.cocina_en_vivo()$$, 'consultas_en_vivo: apagada por el dueño', '6 off: the kitchen''s too');
+select test.throws($$select public.caja_en_vivo(md5('x'))$$, 'consultas_en_vivo: apagada por el dueño', '6 off: also with a stamp (never «igual»)');
+select test.eq(jsonb_typeof(public.consultas_horario()), 'object', '6 off: the hours still answer (nothing of 0045 is removed)');
+reset role;
+select test.eq((select string_agg(version::text, ',' order by version) from canopy.migrations where version in (45, 46))
+               || ' ' || (to_regclass('public.orders_en_vivo_idx') is not null)::text
+               || ' ' || (select count(*)::int from pg_proc where proname in ('caja_en_vivo', 'cocina_en_vivo', 'reloj_marcar')),
+               '45,46 true 3', '6 off reverts nothing: 0045 and 0046 stay in the ledger, the index and the functions stay (version 6 untouched)');
+update public.settings set value = '"on"' where key = 'consultas_en_vivo';
+select test.login('cafe'); set role authenticated;
+select test.eq(public.caja_en_vivo() ? 'pedidos' and public.cocina_en_vivo() ? 'comandas', true, '6 on again: both read again');
+reset role;
+-- 7) (integration review 2026-12-09) nxip: with the same xmax, the transactions still in progress at the read. A later
+--    read never has more (no transaction below xmax can start after it), so the till tells the older of two lists with
+--    the same xmax (the two-connection case: tests/sql/concurrency-consultas.sh 6)
+select test.login('cafe'); set role authenticated;
+select test.eq((public.caja_en_vivo() ->> 'nxip')::int = (select count(*)::int from pg_snapshot_xip(pg_current_snapshot()))
+               and (public.cocina_en_vivo(public.cocina_en_vivo() ->> 'sello') ->> 'nxip')::int = (select count(*)::int from pg_snapshot_xip(pg_current_snapshot())), true,
+               '7 nxip: the snapshot''s own in-progress count, in the full answer and in «igual»');
 reset role;
 
 select test.done();
