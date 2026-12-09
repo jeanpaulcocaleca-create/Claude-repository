@@ -421,7 +421,7 @@ if [ "$PART" = fotos ]; then
   mkdir -p "$PACK/storage"
   python3 -I - "$WORK/fotos-lista.jsonl" "${STATE_OLD:+$STATE_OLD/manifest.json}" "$PACK" "${SUPABASE_URL%/}" "$STARTED" "$RENOVAR" \
                "$NAME.tar.age" "$WORK/fotos-linea.txt" <<'PY'
-import collections, datetime as dt, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import collections, datetime as dt, hashlib, http.client, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 listing, prev_path, pack, base, started, renovar, archive, line_out = sys.argv[1:9]
 renovar = int(renovar)
 now = dt.datetime.strptime(started, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
@@ -497,8 +497,8 @@ for o in listed:
             code = ex.code
             if code < 500: break
             ex.close()
-        except (urllib.error.URLError, OSError):
-            code = 'sin respuesta'
+        except (urllib.error.URLError, OSError, http.client.HTTPException):   # also a body cut off half way
+            code, body = 'sin respuesta', None
         if attempt < 2: time.sleep(2 * (attempt + 1))
     refused = code in STOP_CODES or code == 'sin respuesta' or (isinstance(code, int) and code >= 500)
     in_a_row = in_a_row + 1 if refused else 0
