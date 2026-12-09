@@ -67,7 +67,10 @@ SAFE = {'price_mode': 'inclusive', 'ledger_auto_post': False, 'einvoice_mode': '
         'ledger_start_date': '',
         # 0038: the old free discount window stays on until the owner turns it off at the end of the activation (older
         # pages and queued sales keep working); Guía Turista stays off until the accountant confirms its IVA (A-13)
-        'pos_free_discount': 'on', 'pos_discount_guia': 'off'}
+        'pos_free_discount': 'on', 'pos_discount_guia': 'off',
+        # 0045: the quiet rhythm of tills and kitchen ships off (D-078); 0046: punches kept on the tablet ship off until
+        # the accountant answers A-17 (D-079)
+        'consultas_quieto': 'off', 'clock_offline': 'off'}
 
 
 def migrated(sb, sa, cb, ca, rc):
