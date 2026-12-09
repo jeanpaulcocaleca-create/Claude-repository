@@ -1,4 +1,5 @@
-/* Owner Home shows whether last night's backup worked (migration 0002, ops/backup). */
+/* Owner Home shows whether last night's backup worked (migration 0002, ops/backup). Since version 4 (migration 0044)
+   the database and the photos each have their own row (450_avisos_inicio.spec.js); without 0044, the card before. */
 'use strict';
 const assert = require('assert');
 const { page, goto, until, sql } = require('../lib');
@@ -15,7 +16,7 @@ module.exports.tests = [
       assert.match(await pg.locator('#bkCard').getAttribute('class'), /green/);
       // lang.js translates right after the page writes the English text
       await until(async () => (await pg.locator('#bkTitle').textContent()) === 'Respaldos al día', 5000, 'title in Spanish');
-      await until(async () => (await pg.locator('#bkSub').textContent()) === 'Última copia verificada · hace 2 h · prueba de restauración aprobada', 5000, 'detail in Spanish');
+      await until(async () => (await pg.locator('#bkBase .t').textContent()) === 'Base de datos · Última copia verificada · hace 2 h · prueba de restauración aprobada', 5000, 'detail in Spanish');
       assert.deepStrictEqual(pg.errors, []);
     }
   },
@@ -29,7 +30,8 @@ module.exports.tests = [
       await until(async () => !(await pg.locator('#bkCard').isHidden()), 10000, 'backup card');
       assert.match(await pg.locator('#bkCard').getAttribute('class'), /red/);
       assert.strictEqual(await pg.locator('#bkTitle').textContent(), 'No verified backup in 2 days');
-      assert.match(await pg.locator('#bkSub').textContent(), /3 days ago · 1 failed this week/);
+      assert.match(await pg.locator('#bkBase .t').textContent(), /^Database · Last verified copy · 3 days ago · .* · 1 failed this week$/);
+      assert.strictEqual(await pg.locator('#bkBase').getAttribute('class'), 'bkrow red');
     }
   }
 ];

@@ -80,6 +80,13 @@ h2.section{font-size:1.1rem;margin:0 0 .8rem}
 .bkdot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--muted)}
 .bkcard.green .bkdot{background:var(--ok)} .bkcard.amber .bkdot{background:var(--gold)} .bkcard.red .bkdot{background:var(--bad)}
 .bkcard.amber{border-color:var(--gold)} .bkcard.red{border-color:var(--bad)}
+/* version 4: the backup in two parts and the usage estimate, one row each with its own dot */
+.bkcard.parts{align-items:flex-start} .bkcard.parts > .bkdot{margin-top:.3rem}
+.bkbody{flex:1;min-width:0}
+.bkrow{display:flex;gap:.55rem;align-items:baseline;padding-top:.3rem;overflow-wrap:anywhere}
+.bkrow .s{margin-top:0}
+.bkpt{flex:none;width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.bkrow.green .bkpt{background:var(--ok)} .bkrow.amber .bkpt{background:var(--gold)} .bkrow.red .bkpt{background:var(--bad)}
 .invhead{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.4rem}
 .invhead .btnlink{display:inline-flex;align-items:center;min-height:36px;padding:.3em .9em;border-radius:10px;border:1.5px solid var(--muted);color:var(--accent);text-decoration:none;font-weight:600;font-size:.85rem}
 .invrow{display:flex;justify-content:space-between;gap:.6rem;padding:.4rem 0;border-bottom:1px solid rgba(201,207,182,.5);font-size:.92rem;color:inherit;text-decoration:none;min-height:44px;align-items:center}
@@ -151,7 +158,19 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
   <div class="card bkcard" id="bkCard" hidden>
     <span class="bkdot" id="bkDot" aria-hidden="true"></span>
-    <div><b id="bkTitle">Backups</b><div class="s" id="bkSub"></div></div>
+    <div class="bkbody"><b id="bkTitle">Backups</b><div class="s" id="bkSub"></div>
+      <div id="bkParts" hidden>
+        <div class="bkrow" id="bkBase"><span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span></div>
+        <div class="bkrow" id="bkFotos"><span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card bkcard parts" id="useCard" hidden>
+    <span class="bkdot" aria-hidden="true"></span>
+    <div class="bkbody"><b id="useTitle">Usage of the free plan</b><div class="s"><span id="useSub"></span><span id="useWhy" data-no-translate></span></div>
+      <div id="useRows"></div>
+    </div>
   </div>
 
   <h2 class="section">Your café, one tap away</h2>
@@ -449,11 +468,110 @@ function ago(iso){
   var h = Math.round((Date.now() - new Date(iso)) / 3600000);
   return h < 1 ? 'less than an hour ago' : h < 48 ? h + ' h ago' : Math.round(h / 24) + ' days ago';
 }
+/* version 4 (migration 0044, avisos_inicio): the backup in two parts, the database and the photos, each with its own dot
+   and age; the database turns red after 50 h without a verified copy, whatever the photos say (docs/RESPALDOS.md), so
+   no green line ever hides an old copy of the database. Without 0044 the card is the one before (backup_status). */
+var BK_CLASS = {verde: 'green', ambar: 'amber', rojo: 'red'};
+function bkRow(row, estado, parts, extra){
+  row.className = 'bkrow ' + (BK_CLASS[estado] || '');
+  row.querySelector('.t').textContent = parts.filter(Boolean).join(' · ');
+  row.querySelector('.x').textContent = extra ? ' · ' + extra : '';
+}
+function bkCount(p){ return p.copiadas != null && p.total != null ? 'copied ' + p.copiadas + ' of ' + p.total : null; }
+function showBackupParts(rs){
+  var card = document.getElementById('bkCard'), title = document.getElementById('bkTitle'), sub = document.getElementById('bkSub');
+  var b = rs.base || {}, f = rs.fotos || {}, parts = document.getElementById('bkParts');
+  card.className = 'card bkcard parts ' + (BK_CLASS[rs.salud] || '');
+  if (rs.formato === 'ninguno'){
+    parts.hidden = true; sub.hidden = false;
+    title.textContent = 'Backups are not running yet';
+    sub.textContent = 'Set up the nightly backup: see docs/RESPALDOS.md.';
+    card.hidden = false; return;
+  }
+  title.textContent = rs.salud === 'verde' ? 'Backups OK'
+                    : b.estado === 'rojo' ? (b.ultima_at ? 'No verified backup in 2 days' : 'No verified backup yet')
+                    : b.estado === 'ambar' ? 'The backup is late' : 'The photos backup needs attention';
+  sub.textContent = rs.salud === 'verde' ? '' : 'see docs/RESPALDOS.md';
+  sub.hidden = rs.salud === 'verde';
+  /* the database: its last VERIFIED copy (copied, restored in a test database and compared) */
+  var bp = ['Database'].concat(b.ultima_at ? ['Last verified copy', ago(b.ultima_at), b.prueba === 'passed' ? 'restore test passed' : null] : ['no verified copy yet']);
+  if (b.estado !== 'verde' && b.sin_prueba_at) bp.push('newer copy without the restore test', ago(b.sin_prueba_at));
+  if (b.ultimo_intento === 'failed') bp.push('Last attempt failed', ago(b.ultimo_intento_at));
+  if (b.estado !== 'verde' && b.fallos_7d) bp.push(b.fallos_7d + ' failed this week');
+  bkRow(document.getElementById('bkBase'), b.estado, bp, b.ultimo_intento === 'failed' ? b.fallo : null);
+  /* the photos: the newest «fotos:» line of the nightly photo backup, or the old one-part copy */
+  var fp, fx = null;
+  switch (f.palabra){
+    case 'completas':   fp = ['Photos', 'complete copy', bkCount(f), f.at && ago(f.at)]; break;
+    case 'incompletas': fp = ['Photos', 'incomplete copy', bkCount(f), f.at && ago(f.at)]; fx = f.motivo; break;
+    case 'omitidas':    fp = ['Photos', 'photos skipped', ago(f.anotada_at)]; fx = f.motivo; break;
+    case 'vieja':       fp = ['Photos', 'no copy in the last 36 h', 'last copy', ago(f.at || f.anotada_at),
+                              f.fue === 'completas' ? 'complete copy' : f.fue === 'incompletas' ? 'incomplete copy' : f.fue === 'omitidas' ? 'photos skipped' : null]; break;
+    case 'misma-copia': fp = ['Photos', 'in the same copy as the database (one-part backup)', f.at && ago(f.at)]; break;
+    case 'nunca':       fp = ['Photos', 'never copied']; break;
+    default:            fp = ['Photos', 'nothing noted', f.anotada_at && ago(f.anotada_at)]; fx = f.motivo;
+  }
+  bkRow(document.getElementById('bkFotos'), f.estado, fp, fx);
+  parts.hidden = false;
+  card.hidden = false;
+}
+/* the usage estimate (every 6 h, ops/backup/repositorio-respaldos/consumo.yml): each Free-plan quota with its level;
+   75 % and 90 % red, 50 % amber (the job's run turns red at 75 and 90 %; 50 % shows here only) */
+var USE_NAME = {egreso_cache: 'Photos from the fast copy (Cached Egress)', egreso: 'Other traffic (Egress)', registros: 'Logged requests (Logs Ingest)',
+                base: 'Database (Database Size)', archivos: 'Files (Storage Size)', disco: 'Disk (Disk)'};
+function usePct(p){ p = Number(p); return p > 0 && p < 1 ? '<1' : String(Math.round(p)); }
+function showUsage(c){
+  var card = document.getElementById('useCard'), title = document.getElementById('useTitle'), sub = document.getElementById('useSub');
+  var why = document.getElementById('useWhy'), rows = document.getElementById('useRows');
+  rows.textContent = ''; why.textContent = '';
+  if (!c){ card.hidden = true; return; }
+  if (!c.lecturas || !c.resumen){
+    card.className = 'card bkcard parts';
+    title.textContent = 'Usage of the free plan';
+    sub.textContent = 'No reading yet · see docs/ACTIVACION-AVISOS.md';
+    card.hidden = false; return;
+  }
+  var r = c.resumen, nivel = Number(r.nivel) || 0, fallida = r.estado === 'fallida';
+  card.className = 'card bkcard parts ' + (fallida || nivel >= 75 ? 'red' : c.vieja || nivel >= 50 ? 'amber' : 'green');
+  title.textContent = fallida ? 'The usage reading failed' : nivel >= 75 ? "Usage near the free plan's limit"
+                    : c.vieja ? 'The usage reading is late' : nivel >= 50 ? 'Usage over half of the free plan' : 'Usage within the free plan';
+  sub.textContent = ['Last reading', ago(r.medido_en || new Date(Date.now() - (Number(c.horas) || 0) * 3600000).toISOString()),
+                     c.vieja ? 'it runs every 6 h: see docs/ACTIVACION-AVISOS.md' : null,
+                     r.calibrada === false ? 'traffic estimates not calibrated yet' : null].filter(Boolean).join(' · ');
+  if (fallida && r.motivos && r.motivos.length) why.textContent = ' · ' + r.motivos.join('; ');
+  (r.items || []).forEach(function (it){
+    var row = document.createElement('div');
+    row.innerHTML = '<span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span>';
+    var n = it.nivel == null ? null : Number(it.nivel), parts = [USE_NAME[it.clave] || it.clave], extra = null;
+    if (!it.disponible){ parts.push('not available'); extra = it.motivo; }
+    else if (it.tipo === 'ritmo'){
+      parts.push(usePct(it.porcentaje) + (r.ciclo ? ' % of the free plan by the end of the cycle' : ' % of the free plan in 31 days'));
+      if (it.dias != null) parts.push((r.ciclo ? 'what is left lasts about ' : 'the whole quota lasts about ') + Math.round(it.dias) + ' days');
+      if (it.calibrada === false) parts.push('estimate not calibrated');
+    } else {
+      parts.push(usePct(it.porcentaje) + ' % of the free plan');
+      if (it.dias != null) parts.push('full in about ' + Math.round(it.dias) + ' days');
+    }
+    bkRow(row, !it.disponible || n == null ? '' : n >= 75 ? 'rojo' : n >= 50 ? 'ambar' : 'verde', parts, extra);
+    rows.appendChild(row);
+  });
+  card.hidden = false;
+}
 async function loadBackupStatus(){
+  var r = await db.rpc('avisos_inicio');
+  if (!r.error && r.data && r.data.ok === false){   /* not the owner */
+    document.getElementById('bkCard').hidden = true; document.getElementById('useCard').hidden = true; return;
+  }
+  if (!r.error && r.data && r.data.respaldo){ showBackupParts(r.data.respaldo); showUsage(r.data.consumo); return; }
+  document.getElementById('useCard').hidden = true;   /* 0044 not applied yet: the card as before */
+  return loadBackupStatusOne();
+}
+async function loadBackupStatusOne(){
   var card = document.getElementById('bkCard');
   var r = await db.rpc('backup_status');
   if (r.error || !r.data || r.data.ok === false){ card.hidden = true; return; }   /* not the owner, or 0002 not applied */
   var b = r.data, title = document.getElementById('bkTitle'), sub = document.getElementById('bkSub');
+  document.getElementById('bkParts').hidden = true; sub.hidden = false;
   card.className = 'card bkcard ' + b.health;
   if (!b.last_ok_at){
     title.textContent = 'Backups are not running yet';

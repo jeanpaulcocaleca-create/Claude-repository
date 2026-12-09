@@ -24,12 +24,15 @@
    - Si estuvo apagada varios días, al encender **trae todo lo que falta**. El café nunca depende de que
      esa computadora esté encendida.
 3. **Una vez al mes**, copie la carpeta a una memoria USB y guárdela desconectada, fuera del café.
-4. En **Inicio** (área del dueño), la tarjeta **Respaldos** muestra (por ahora, solo la copia de la **base**; las fotos
-   se verán aparte en la tarjeta desde la versión 4 del plan, leyendo la segunda línea de cada fila: "Cómo queda
-   anotado"):
-   - **verde**: respaldo verificado en las últimas 26 h;
-   - **ámbar**: respaldo atrasado o con la prueba fallida;
-   - **rojo**: más de 50 h sin respaldo.
+4. En **Inicio** (área del dueño), la tarjeta **Respaldos** muestra **dos filas**, cada una con su punto de color y su
+   edad (desde la versión 4 del plan y la migración 0044, `docs/ACTIVACION-AVISOS.md`; antes, una sola línea de la base):
+   - **Base de datos**, por su última copia **verificada** (restaurada y comparada): **verde** en las últimas 26 h,
+     **ámbar** después, **rojo** con más de 50 h, digan lo que digan las fotos. Una copia más nueva sin la prueba de
+     restauración se nombra, pero no cuenta como verificada; el último intento fallido y las fallas de la semana, también.
+   - **Fotos**, por la línea «fotos:» más nueva ("Cómo queda anotado"): **verde** «copia completa» de las últimas 36 h;
+     **ámbar** incompleta, sin dato o más vieja de 36 h; **rojo** «fotos omitidas»; con las copiadas (N de M) y el motivo.
+     Una fila del respaldo viejo de una parte se muestra «en la misma copia que la base».
+   - La tarjeta toma el color de la peor de las dos: **nunca una línea verde tapa una copia vieja de la base**.
 
    La tarjeta muestra lo que el respaldo anota de sí mismo. La prueba de que el volcado sirve es el resumen verde de
    la corrida en GitHub; la prueba de que **usted** puede leerlo es descifrarlo y restaurarlo con su llave cada tres
