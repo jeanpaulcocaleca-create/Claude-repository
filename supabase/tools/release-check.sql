@@ -15,7 +15,7 @@
 --     reglas de fotos del menú solo si existe ese depósito (menu_photos_bucket; un proyecto de PRUEBAS no lo tiene).
 -- Las listas van en orden de bytes (collate "C"): el mismo resultado en cualquier servidor, sea cual sea su idioma.
 -- =====================================================================================================
-with expected as (select generate_series(0, 45) as v),
+with expected as (select generate_series(0, 46) as v),
 applied as (select version from canopy.migrations),
 needed(fn) as (values
   ('pos_record_sale'), ('pos_record_tender'), ('register_open'), ('register_close'), ('register_expected'), ('register_today'),
@@ -42,7 +42,9 @@ needed(fn) as (values
   ('proveedor_pedido_cancelar'), ('proveedor_pedido_cerrar'), ('proveedor_pedido_confirmar'), ('proveedor_pedido_asignar'),
   ('proveedor_recibir'), ('proveedor_recepcion_corregir'), ('proveedor_factura_registrar'), ('proveedor_factura_anular'),
   ('proveedor_anticipos_aplicar'), ('proveedor_pago_registrar'), ('proveedor_pago_anular'), ('proveedores_bitacora'),
-  ('papel_interruptor_estado'), ('papel_interruptor'), ('papel_dia'), ('papel_registrar'), ('papel_anular'), ('papel_asentar')),
+  ('papel_interruptor_estado'), ('papel_interruptor'), ('papel_dia'), ('papel_registrar'), ('papel_anular'), ('papel_asentar'),
+  ('reloj_guardadas_estado'), ('reloj_guardada_subir'), ('reloj_marcar'), ('reloj_guardada_confirmar'), ('reloj_guardadas_lista'),
+  ('reloj_guardadas_revisar'), ('reloj_guardadas_periodo')),
 menu_photos as (select exists (select 1 from storage.buckets where id = 'menu-photos') as present),
 storage_rules(name) as (select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects')
 select jsonb_pretty(jsonb_build_object(

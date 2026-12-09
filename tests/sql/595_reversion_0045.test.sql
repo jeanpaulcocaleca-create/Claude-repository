@@ -2,7 +2,8 @@
 -- 0045 then applies again. It refuses while 0045 is not applied or a later migration is; it drops the four functions and
 -- the index of 0045 and nothing else, deletes or changes no row (no order, line or setting: consultas_quieto stays, with
 -- the value the owner gave it), and takes version 45 off the ledger; release-check then says [45] is missing and no
--- function a page needs is (the pages of version 5 fall back to today's read by themselves: spec 460). 0045 then applies
+-- function a page needs is (the pages of version 5 fall back to today's read by themselves: spec 460). 0046 (version 6)
+-- comes after 0045: it is reverted first, so [45, 46] are missing and so are the seven functions of 0046. 0045 then applies
 -- again over that: the same functions (text and rights) and index, no row added or changed. Twice.
 begin;
 create function test.fns595() returns table (k text, h text, acl text) language sql stable as $$
@@ -31,6 +32,11 @@ begin
                  || '(select j ->> ''k'' from (select to_jsonb(y) from %2$s y except select to_jsonb(x) from %1$s x) q(j))) z(k)', a, b) into res;
   return res;
 end $$;
+
+-- 0046 (version 6, the kept punches) comes after: reverted first (a reversal refuses while a later migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0046.sql
+\o
 
 -- 0) under 0045: a live order on the till, the quiet setting turned on by the owner --------------------------------------------
 insert into public.orders (id, total_crc, payment_method, status, paid, source, station, needs_kitchen, pickup_number, accepted_at)
@@ -96,8 +102,9 @@ reset role;
 \set j595 `cat :'tmp595'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j595'::jsonb) -> 'migrations_missing', '[45]'::jsonb, '2 release-check.sql: migrations_missing = [45]');
-select test.eq((:'j595'::jsonb) -> 'functions_missing', '[]'::jsonb, '2 release-check.sql: no function the pages need is missing (they work without 0045)');
+select test.eq((:'j595'::jsonb) -> 'migrations_missing', '[45, 46]'::jsonb, '2 release-check.sql: migrations_missing = [45, 46] (46 reverted first)');
+select test.eq((:'j595'::jsonb) -> 'functions_missing', '["reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb,
+               '2 release-check.sql: no function the pages need is missing but the seven of 0046, reverted first (the pages work without 0045)');
 create temp table d44 as select * from test.data595();
 
 -- 3) 0045 again ----------------------------------------------------------------------------------------------------------------

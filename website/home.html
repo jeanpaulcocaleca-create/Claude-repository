@@ -252,6 +252,7 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
         <select id="confKey" aria-label="Rule"></select>
         <input id="confWho" maxlength="80" placeholder="Confirmed by (name)">
         <input id="confRef" maxlength="120" placeholder="Document or reference">
+        <input id="confDate" type="date" aria-label="Date of the confirmation" title="Date of the confirmation" hidden>
         <button class="small" id="confGo">Record the confirmation</button>
       </div>
     </div>
@@ -605,14 +606,19 @@ var SET_LABEL = {operator_mode: 'Who rings up each sale', fx_rate_kind: 'Exchang
                  pos_free_discount: 'Old free discount window (tills not reloaded yet)',
                  pos_discount_guia: "Tour guide courtesy 100 % (needs the accountant's IVA confirmation, A-13)",
                  /* version 5 (migration 0045): how often the tills and the kitchen look when nothing happens (E-50) */
-                 consultas_quieto: 'Tills and kitchen when the café is quiet'};
+                 consultas_quieto: 'Tills and kitchen when the café is quiet',
+                 /* the time clock's punches kept on the tablet (version 6, migration 0046), locked until the accountant
+                    says how an approved one counts (A-17) and the owner records it below with its date */
+                 clock_offline: "Punches kept on the tablet (needs the accountant's decision, A-17)"};
 var CHOICE_LABEL = {off: 'Off (as before)', record: 'Record who rings up', enforce: 'Require clock-in to ring up', on: 'On',
                     buy: 'Buy rate of the day', sell: 'Sell rate of the day', inclusive: 'IVA included (as today)', exclusive: 'Before IVA, IVA added at checkout',
                     shadow: 'Record only, send nothing (to check the data)'};
 /* a setting whose choices read differently from the shared ones above (the shared "Off (as before)" is wrong for these) */
 var KEY_CHOICE_LABEL = {pos_free_discount: {on: 'On (until the activation ends)', off: 'Off (only the four discounts)'},
                         pos_discount_guia: {off: "Off (until the accountant confirms the IVA)", on: 'On (IVA confirmed by the accountant)'},
-                        consultas_quieto: {off: 'Off (every 5 s and 4 s while the café is open)', on: 'On (every 15 s after 10 quiet minutes)'}};
+                        consultas_quieto: {off: 'Off (every 5 s and 4 s while the café is open)', on: 'On (every 15 s after 10 quiet minutes)'},
+                        clock_offline: {off: 'Off: the paper sheet (as before)', note: 'On: an approved punch is a note (no hours)',
+                                        hours: 'On: an approved punch adds its hours'}};
 var SET_ERR = {owner_only: 'Only the owner login, with the phone code, can change settings.', bad_value: 'That value is not allowed.',
                needs_confirmation: 'Locked: record the confirmation of this rule first.'};
 async function loadSettingsCard(){
@@ -645,6 +651,7 @@ async function loadSettingsCard(){
   var keys = Object.keys(guards), ck = document.getElementById('confKey'); ck.replaceChildren();
   keys.forEach(function(k){ var o = document.createElement('option'); o.value = k; o.textContent = k + (guards[k] ? '' : ' ✓'); ck.appendChild(o); });
   document.getElementById('confBox').hidden = !keys.length;
+  confDateShow();
   card.hidden = false; head.hidden = false;
   loadFxRow();
 }
@@ -667,14 +674,24 @@ document.getElementById('fxGo').addEventListener('click', async function(){
   document.getElementById('fxBuy').value = ''; document.getElementById('fxSell').value = '';
   msg.className = 'err ok'; msg.textContent = 'Saved.'; loadFxRow();
 });
+/* the date of the confirmation: asked only for the kept punches (the server requires it for that rule, migration 0046) */
+function confDateShow(){
+  var on = document.getElementById('confKey').value === 'clock_offline_rules', d = document.getElementById('confDate');
+  d.hidden = !on; if (!on) d.value = '';
+}
+document.getElementById('confKey').addEventListener('change', confDateShow);
 document.getElementById('confGo').addEventListener('click', async function(){
   var msg = document.getElementById('setMsg'); msg.className = 'err'; msg.textContent = '';
   var who = document.getElementById('confWho').value.trim(), ref = document.getElementById('confRef').value.trim();
+  var day = document.getElementById('confDate').value, key = document.getElementById('confKey').value;
   if (!who || !ref){ msg.textContent = 'Write who confirmed it and the document.'; return; }
-  if (!confirm('Record that "' + document.getElementById('confKey').value + '" was confirmed by ' + who + '?')) return;
-  var r = await db.rpc('compliance_confirm', {p_key: document.getElementById('confKey').value, p_confirmed_by: who, p_reference: ref});
+  /* the kept punches (version 6): who, the date and the reference of the accountant's decision (A-17), all three */
+  if (key === 'clock_offline_rules' && !/^\d{4}-\d{2}-\d{2}$/.test(day)){ msg.textContent = 'Write the date the accountant confirmed it.'; document.getElementById('confDate').focus(); return; }
+  if (!confirm('Record that "' + key + '" was confirmed by ' + who + '?')) return;
+  var r = await db.rpc('compliance_confirm', {p_key: key, p_confirmed_by: who, p_reference: ref,
+                                              p_note: key === 'clock_offline_rules' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? 'Fecha de la confirmación: ' + day : null});
   if (r.error || !r.data || !r.data.ok){ msg.textContent = r.error ? 'Could not save. Check the connection and try again.' : (SET_ERR[r.data.error] || 'Could not save. Try again.'); return; }
-  document.getElementById('confWho').value = ''; document.getElementById('confRef').value = '';
+  document.getElementById('confWho').value = ''; document.getElementById('confRef').value = ''; document.getElementById('confDate').value = '';
   msg.className = 'err ok'; msg.textContent = 'Confirmation recorded.'; loadSettingsCard();
 });
 document.getElementById('acctGrant').addEventListener('click', async function(){

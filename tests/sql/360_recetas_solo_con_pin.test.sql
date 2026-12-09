@@ -50,7 +50,8 @@ select test.ok(not has_table_privilege('authenticated', 'public.recipes', 'inser
 
 -- the rollback gives the old rights back (and only that)
 \o /dev/null
--- 0045 (version 5) and 0044 (version 4) come after: reverted first, newest first
+-- 0046 (version 6), 0045 (version 5) and 0044 (version 4) come after: reverted first, newest first
+\ir ../../supabase/tools/reversion-0046.sql
 \ir ../../supabase/tools/reversion-0045.sql
 \ir ../../supabase/tools/reversion-0044.sql
 \ir ../../supabase/tools/reversion-0043.sql

@@ -73,6 +73,9 @@ function runFile(f) {
   const r = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-d', process.env.CANOPY_E2E_DB, '-f', path.join(ROOT, f)], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0, f + ' runs: ' + r.stderr);
 }
+/* reversion-0045.sql, after reversion-0046.sql: 0046 (version 6, the kept punches) comes after 0045, and each reversal
+   refuses while a later migration is applied; nothing of 0046 is on the till or the kitchen */
+function revert0045() { runFile('supabase/tools/reversion-0046.sql'); runFile('supabase/tools/reversion-0045.sql'); }
 const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const estado = (pg) => pg.evaluate(() => (window.ritmoCaja || window.kRitmo).estado());
 const espera = async (pg) => (await estado(pg)).espera;
@@ -157,7 +160,7 @@ module.exports = {
           await sleep(W);
           const after = count(requests(), names, t0, W);
           // the same pages, the function reverted (as before 0045): they read as before in the same look
-          runFile('supabase/tools/reversion-0045.sql');
+          revert0045();
           await sleep(8000);
           t0 = Date.now();
           await sleep(W);
@@ -258,7 +261,7 @@ module.exports = {
           // on again, quiet again; then 0045 reverted: from its next look, every 5 s and today's read
           sql(`update public.settings set value = '"on"' where key = 'consultas_quieto'`);
           await until(async () => (await espera(q)) === 15000, 40000, 'quiet again');
-          runFile('supabase/tools/reversion-0045.sql');
+          revert0045();
           const rev = await took(async () => (await espera(q)) === 5000, Date.now(), 25000);
           await sleep(2000);
           t0 = Date.now();
@@ -296,7 +299,7 @@ module.exports = {
         };
         const withFn = [];
         for (let i = 0; i < 5; i++) withFn.push(await trial(46201 + i, 46301 + i));
-        runFile('supabase/tools/reversion-0045.sql');
+        revert0045();
         await sleep(1500);
         const withoutFn = [];
         for (let i = 0; i < 5; i++) withoutFn.push(await trial(46211 + i, 46311 + i));
@@ -358,7 +361,7 @@ module.exports = {
         await goto(k, '/kitchen');
         await until(() => onKitchen(k, ID(46001)), 20000, 'the kitchen\'s tickets');
         await until(() => onTill(till, 11), 20000, 'the till\'s orders');
-        runFile('supabase/tools/reversion-0045.sql');
+        revert0045();
         const t0 = Date.now();
         otherDevice(46501);
         const [a, b] = await Promise.all([took(() => onKitchen(k, ID(46501)), t0, 15000), took(() => onTill(till, 46501), t0, 15000)]);
@@ -475,7 +478,7 @@ module.exports = {
           await hide(pages['r-oculta'], true);
           await until(async () => (await espera(pages['r-oculta'])) === 30000 && (await espera(pages['r-caja'])) === 60000 && (await espera(pages['r-cocina'])) === 60000,
                       40000, 'all three slowed down (30 s, 60 s, 60 s)');
-          runFile('supabase/tools/reversion-0045.sql');
+          revert0045();
           const t = Date.now();
           const back = await Promise.all(names.map((n) => took(async () => (await espera(pages[n])) === normal[n], t, 75000)));
           // a till opened now, on the reverted database (an older database), hidden and quiet: no answer of the call, no slowing

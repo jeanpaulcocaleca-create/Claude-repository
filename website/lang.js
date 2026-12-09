@@ -154,6 +154,98 @@
     'It is not known whether this punch was saved: the system did not answer. Write your time on the paper sheet with a «?» (a manager checks Hours before entering it); when the system answers, look at your name here (green = on the clock) before punching again.':
       'No se sabe si la marca se guardó: el sistema no contestó. Anote su hora en la hoja de papel con un «?» (un encargado revisa Horas antes de pasarla); cuando el sistema responda, mire su nombre aquí (verde = en turno) antes de marcar otra vez.',
 
+    /* version 6 (migration 0046): punches kept on the tablet, the person's confirmation and the manager's review */
+    'Kept on this tablet, not in the system': 'Guardadas en esta tableta, no están en el sistema',
+    'The system did not take these punches. Write each one on the paper sheet; a manager enters it in Hours.':
+      'El sistema no tomó estas marcas. Anote cada una en la hoja de papel; un encargado la pasa a Horas.',
+    'Written on the paper sheet: remove them from this tablet': 'Ya están en la hoja de papel: quitarlas de esta tableta',
+    'A manager removes them once they are on the paper sheet.': 'Un encargado las quita cuando ya estén en la hoja de papel.',
+    'Kept punches to confirm': 'Marcas guardadas por confirmar',
+    'Punches this tablet kept while the system did not answer. Each person confirms their own with their PIN, then a manager reviews them. Until then they do not count.':
+      'Marcas que esta tableta guardó mientras el sistema no respondía. Cada persona confirma las suyas con su PIN y después un encargado las revisa. Hasta entonces no cuentan.',
+    'Punches kept on the tablet': 'Marcas guardadas en la tableta', 'Select all': 'Seleccionar todas', 'Select': 'Seleccionar',
+    'Reason (needed to reject)': 'Motivo (necesario para rechazar)', 'Approve selected': 'Aprobar las seleccionadas',
+    'Reject selected': 'Rechazar las seleccionadas', 'Not mine': 'No es mía', 'Keep the punch': 'Guardar la marca', 'Clock out': 'Salida',
+    'Cancel: the paper sheet': 'Cancelar: la hoja de papel', 'Approve': 'Aprobar', 'Reject': 'Rechazar',
+    'The system is not answering. This tablet keeps your punch and sends it when the system answers. It adds no hours until you confirm it with your PIN and a manager reviews it.':
+      'El sistema no responde. Esta tableta guarda su marca y la envía cuando el sistema responda. No suma horas hasta que usted la confirme con su PIN y un encargado la revise.',
+    'The system did not answer: it is not known whether your punch was saved. This tablet can keep it too; if both arrive, the manager approves only one.':
+      'El sistema no contestó: no se sabe si su marca se guardó. Esta tableta puede guardarla también; si llegan las dos, el encargado aprueba solo una.',
+    'Tap your name: this tablet keeps your punch and sends it when the system answers. It adds no hours until you confirm it with your PIN and a manager reviews it. Without this tablet, the paper sheet.':
+      'Toque su nombre: esta tableta guarda su marca y la envía cuando el sistema responda. No suma horas hasta que usted la confirme con su PIN y un encargado la revise. Sin esta tableta, la hoja de papel.',
+    'Tap to keep your punch': 'Toque para guardar su marca',
+    'This tablet cannot keep more punches for this person today. Write this one on the paper sheet.':
+      'Esta tableta no puede guardar más marcas de esta persona hoy. Anote esta en la hoja de papel.',
+    '{n}: clock-in kept on this tablet · pending': '{n}: entrada guardada en esta tableta · pendiente',
+    '{n}: clock-out kept on this tablet · pending': '{n}: salida guardada en esta tableta · pendiente',
+    '{n}: clock-in kept · pending review': '{n}: entrada guardada · pendiente de revisión',
+    '{n}: clock-out kept · pending review': '{n}: salida guardada · pendiente de revisión',
+    'Clock-in at {t}': 'Entrada a las {t}', 'Clock-out at {t}': 'Salida a las {t}',
+    'Kept clock-in at {t} · pending': 'Entrada guardada a las {t} · pendiente', 'Kept clock-out at {t} · pending': 'Salida guardada a las {t} · pendiente',
+    'the switch is off': 'el interruptor está apagado', 'too many for one day': 'demasiadas para un día', 'the date is not valid': 'la fecha no es válida',
+    'person not found': 'persona no encontrada', 'not valid': 'no es válida', 'refused by the system': 'rechazada por el sistema',
+    'Confirm with my PIN': 'Confirmar con mi PIN',
+    'Remove these punches from this tablet? Only once each one is written on the paper sheet.':
+      '¿Quitar estas marcas de esta tableta? Solo cuando cada una esté anotada en la hoja de papel.',
+    'Tick your kept punches and type your PIN. OK: they are yours. «Not mine»: they are not.':
+      'Marque sus marcas guardadas y escriba su PIN. OK: son suyas. «No es mía»: no lo son.',
+    'Tick at least one.': 'Marque al menos una.',
+    'The system is not answering. Confirm them when it answers.': 'El sistema no responde. Confírmelas cuando responda.',
+    '{n}: kept punches confirmed. A manager reviews them.': '{n}: marcas guardadas confirmadas. Un encargado las revisa.',
+    '{n}: kept punches marked as not yours. A manager reviews them.': '{n}: marcas guardadas indicadas como no suyas. Un encargado las revisa.',
+    'Too many kept punches for this person today. Write it on the paper sheet and tell a manager.':
+      'Demasiadas marcas guardadas de esta persona hoy. Anótela en la hoja de papel y avise a un encargado.',
+    'Pick at least one kept punch.': 'Elija al menos una marca guardada.', 'Too many at once. Pick fewer.': 'Demasiadas a la vez. Elija menos.',
+    'Kept punches approved': 'Marcas guardadas aprobadas', 'Kept punches rejected': 'Marcas guardadas rechazadas',
+    'The switch is off: kept punches can only be rejected. Enter the shift by hand in Hours.':
+      'El interruptor está apagado: las marcas guardadas solo se pueden rechazar. Pase el turno a mano en Horas.',
+    'Note mode: an approved punch is a note for the payroll, it adds no hours (except a shift punched with the PIN at the clock).':
+      'Modo nota: una marca aprobada es una nota para la planilla, no suma horas (salvo un turno marcado con el PIN en el reloj).',
+    'Hours mode: an approved punch adds its hours as a shift.': 'Modo horas: una marca aprobada suma sus horas como un turno.',
+    'confirmed by the person': 'confirmada por la persona', 'the person says it is not theirs': 'la persona dice que no es suya',
+    'not confirmed by the person yet': 'la persona todavía no la confirma', 'over the daily cap': 'sobre el tope del día',
+    "the tablet's clock was off": 'el reloj de la tableta no estaba en hora', 'time in the future': 'hora en el futuro',
+    'over 14 days old': 'de hace más de 14 días', 'a copy of a punch in the system': 'copia de una marca que ya está en el sistema',
+    'person not active': 'persona no activa', 'already reviewed': 'ya revisada', 'waiting for the person to confirm it': 'espera que la persona la confirme',
+    'flagged: reject it, or enter the shift by hand': 'señalada: rechácela o pase el turno a mano',
+    'no clock-in or clock-out to pair it with': 'no tiene entrada o salida con que emparejarla', 'over 16 hours': 'más de 16 horas',
+    'overlaps a shift in the system': 'se cruza con un turno del sistema', 'not found': 'no encontrada',
+    'its pay period is approved': 'su periodo de pago está aprobado', 'a manager never reviews their own': 'un encargado nunca revisa las suyas',
+    'Cannot be approved': 'No se puede aprobar', 'Approving records it as a note: no hours': 'Al aprobarla queda como nota: sin horas',
+    'Approving adds the shift {x}': 'Al aprobarla se agrega el turno {x}', 'Approving closes the open shift at {x}': 'Al aprobarla se cierra el turno abierto a las {x}',
+    'No kept punches in the last 14 days.': 'No hay marcas guardadas en los últimos 14 días.',
+    'with PIN at the clock, after a kept clock-in': 'con PIN en el reloj, después de una entrada guardada',
+    'another punch approved at the same time changed it: look at it again': 'otra marca aprobada al mismo tiempo la cambió: revísela de nuevo',
+    'over 12 hours: check it with the person': 'más de 12 horas: verifíquelo con la persona',
+    'The switch is off: reject it, or enter the shift by hand': 'El interruptor está apagado: rechácela o pase el turno a mano',
+    'None of those can be approved: look at what each one says.': 'Ninguna de esas se puede aprobar: vea lo que dice cada una.',
+    'left out (cannot be approved): {n}': 'no incluidas (no se pueden aprobar): {n}',
+    'This tablet kept a clock-in for you at {t}. Is it yours? Type your PIN again. OK: it is mine. «Not mine»: it is not.':
+      'Esta tableta guardó una entrada a su nombre a las {t}. ¿Es suya? Escriba su PIN otra vez. OK: es mía. «No es mía»: no lo es.',
+    'This tablet kept a clock-out for you at {t}. Is it yours? Type your PIN again. OK: it is mine. «Not mine»: it is not.':
+      'Esta tableta guardó una salida a su nombre a las {t}. ¿Es suya? Escriba su PIN otra vez. OK: es mía. «No es mía»: no lo es.',
+    '{n}: nothing was recorded. Punch again when you are ready.': '{n}: no se registró nada. Marque otra vez cuando quiera.',
+    '{n} clocked in at {t} · a new shift: the earlier one waits for its kept clock-out to be reviewed':
+      '{n} marcó entrada a las {t} · un turno nuevo: el anterior espera que se revise su salida guardada',
+    '{n} open shifts whose clock-out is a kept punch: review it in Time clock, or close the shift by hand':
+      '{n} turnos abiertos cuya salida es una marca guardada: revísela en Reloj de marcas o cierre el turno a mano',
+    'Decision: approved': 'Decisión: aprobada', 'Decision: rejected': 'Decisión: rechazada', 'its hours count': 'sus horas cuentan',
+    'as a note: no hours': 'como nota: sin horas', 'Write the reason to reject.': 'Escriba el motivo para rechazar.',
+    'Approve kept punches: {n}': 'Aprobar marcas guardadas: {n}', 'Reject kept punches: {n}': 'Rechazar marcas guardadas: {n}',
+    'Approved: {n}': 'Aprobadas: {n}', 'Rejected: {n}': 'Rechazadas: {n}', 'shifts: {n}': 'turnos: {n}', 'hours: {n}': 'horas: {n}',
+    'Approved as a note (no hours): {n}': 'Aprobadas como nota (sin horas): {n}', 'not done: {n}': 'no hechas: {n}',
+    'clock-out from a kept punch': 'salida de una marca guardada', 'from kept punches': 'de marcas guardadas',
+    'Kept punches waiting for review (not counted)': 'Marcas guardadas por revisar (no cuentan)',
+    "Punches kept on the tablet (needs the accountant's decision, A-17)": 'Marcas guardadas en la tableta (necesita la decisión del contador, A-17)',
+    'Off: the paper sheet (as before)': 'Apagado: la hoja de papel (como antes)',
+    'On: an approved punch is a note (no hours)': 'Encendido: una marca aprobada es una nota (sin horas)',
+    'On: an approved punch adds its hours': 'Encendido: una marca aprobada suma sus horas',
+    'Date of the confirmation': 'Fecha de la confirmación', 'Write the date the accountant confirmed it.': 'Escriba la fecha en que el contador lo confirmó.',
+    '{n} kept punches waiting for review (not counted)': '{n} marcas guardadas por revisar (no cuentan)',
+    '{n} kept punches approved (in the hours)': '{n} marcas guardadas aprobadas (en las horas)',
+    '{n} kept punches approved as a note (not counted)': '{n} marcas guardadas aprobadas como nota (no cuentan)',
+    '{n} kept punches rejected': '{n} marcas guardadas rechazadas', '{n} kept punches over the daily cap': '{n} marcas guardadas sobre el tope del día',
+
     /* Canopy OS · Phase 0: updates, refunds, inventory history */
     'A new version is ready. It updates by itself when you finish what you are doing.': 'Hay una versión nueva. Se actualiza sola cuando termine lo que está haciendo.',
     'Update now': 'Actualizar ahora', 'update ready': 'actualización lista',

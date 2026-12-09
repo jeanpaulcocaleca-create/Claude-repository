@@ -59,6 +59,11 @@ CHANGED+=(website/home.html)
 # start keeps login.js), the till and the kitchen, and the owner's setting consultas_quieto on Home with its Spanish strings
 NEW+=(supabase/migrations/0045_menos_consultas.sql)
 CHANGED+=(website/pos.html website/kitchen.html website/login.js website/home.html website/lang.js)
+# Version 6, «Marcas guardadas en la tableta» (docs/ACTIVACION-MARCAS-GUARDADAS.md; ships OFF): migration 0046; the time
+# clock keeps a punch on the tablet when the switch is on, each person confirms it with their PIN, a manager reviews it in
+# the approvals log; Home records the accountant's confirmation with its date; the payroll's period view lists them
+NEW+=(supabase/migrations/0046_marcas_guardadas.sql)
+CHANGED+=(website/time.html website/home.html website/accounting.html website/lang.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 
