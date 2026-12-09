@@ -12,7 +12,7 @@
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="keypad.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
 <script src="access.js"></script>
 <script src="login.js"></script>
 <style>
@@ -149,6 +149,12 @@ header.top h1{font-size:1.4rem;margin-right:auto}
 .start li{margin:.35rem 0}
 .start button{margin-top:.9rem}
 .toast.big{font-size:1.15rem;padding:.9em 1.4em}
+/* the system does not answer (version 1): the team's names from the last good read, and the paper sheet */
+.card.downcard{border:2px solid var(--gold);background:#FFF8E6}
+.card.downcard h2{margin-bottom:.3rem}
+.card.downcard p{margin:.2rem 0}
+.card.downcard a{color:var(--accent);font-weight:700;font-size:.9rem}
+.scard.paper .st{color:var(--bad)}
 button.linkbtn{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;font-size:.85rem;margin-top:.8rem;display:inline-block;min-height:0;width:auto}
 button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .err.ok{color:var(--ok,#4A7A4E)}
@@ -224,7 +230,13 @@ input[data-pin]{-webkit-text-security:disc}
       <p class="hint" style="margin:.6rem 0 0">Forgot a PIN later? The owner login changes any PIN from Hours &amp; team, no other PIN needed.</p>
       <button id="startAddBtn">Add the first manager</button>
     </div>
-    <p class="hint" style="margin:0 0 .9rem">Tap your name, type your PIN. Green means you're on the clock.</p>
+    <div class="card downcard" id="downCard" role="status" hidden>
+      <h2>The system is not answering</h2>
+      <p>Punches cannot be saved now. Write your name, the date and the time you start or finish on the paper sheet; a manager enters it in Hours later.</p>
+      <p class="hint" id="downWhen"></p>
+      <a href="contingencia.html" target="_blank" rel="noopener">What to do on paper</a>
+    </div>
+    <p class="hint" id="clockHint" style="margin:0 0 .9rem">Tap your name, type your PIN. Green means you're on the clock.</p>
     <div class="staffgrid" id="staffGrid"></div>
   </section>
 
@@ -435,7 +447,10 @@ var idleTimer = null;
 function armIdle(){
   clearTimeout(idleTimer);
   if (ACCOUNT !== 'owner' && ACCOUNT !== 'owner_needs_code') return;
-  idleTimer = setTimeout(async function(){ await db.auth.signOut({scope: 'local'}); location.reload(); }, 30 * 60000);
+  idleTimer = setTimeout(async function(){
+    if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; } else await db.auth.signOut({scope: 'local'});
+    location.reload();
+  }, 30 * 60000);
 }
 ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(function(ev){
   document.addEventListener(ev, armIdle, {passive: true});
@@ -464,7 +479,8 @@ function toast(msg, big){
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){t.classList.remove('show')}, big ? 4000 : 2600);
 }
 function isMissingTables(err){
-  return err && /relation .* does not exist|schema cache|could not find the function/i.test(err.message || '');
+  /* never PostgREST's own «cannot reach the database» (PGRST000-003, a 503 that names its schema cache): that is an outage */
+  return err && !/^PGRST00/.test(err.code || '') && /relation .* does not exist|schema cache|could not find the function/i.test(err.message || '');
 }
 function showSetup(){
   document.getElementById('appView').hidden = true;
@@ -473,8 +489,8 @@ function showSetup(){
 
 /* ---------- auth ---------- */
 async function refreshAuth(){
-  var s = await db.auth.getSession();
-  var authed = !!(s.data && s.data.session);
+  /* the library's sign-in, or the one this device holds when the system could not renew it (login.js, version 1) */
+  var authed = !!(window.HG_LOGIN && HG_LOGIN.session ? await HG_LOGIN.session(db) : ((await db.auth.getSession()).data || {}).session);
   var needCode = authed && await codeNeeded();
   document.getElementById('loginView').hidden = authed && !needCode;
   document.getElementById('loginForm').hidden = needCode;
@@ -503,7 +519,15 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
   var res = await HG_LOGIN.signIn(db);   /* login.js: says why a sign-in failed */
   if (res.ok) refreshAuth();
 });
-document.getElementById('outBtn').addEventListener('click', async function(){ await db.auth.signOut({scope: 'local'}); refreshAuth(); });
+document.getElementById('outBtn').addEventListener('click', async function(){
+  if (clockDown && !confirm('The system is not answering: once signed out, this device cannot sign in again until it answers. Sign out anyway?')) return;
+  var b = this; b.disabled = true; b.textContent = 'Signing out…';
+  try {
+    if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
+    else await db.auth.signOut({scope: 'local'});
+  } finally { b.disabled = false; b.textContent = 'Sign out'; }
+  refreshAuth();
+});
 db.auth.onAuthStateChange(function(){ refreshAuth(); });
 
 /* ---------- tabs ---------- */
@@ -557,7 +581,15 @@ function approvalNeeded(r){
 }
 function toggleApprove(box, show){ box.hidden = !show; }
 function csvSafe(s){ return /^[=+\-@\t\r]/.test(s) && !/^-?\d+([.,]\d+)?$/.test(s) ? "'" + s : s; }   /* a cell never starts a spreadsheet formula */
-function errMsg(r){
+/* no answer from the system: no connection, a timeout, a refusal of the whole service (402, 429, 5xx) */
+function noAnswer(r){ return !!(r && r.error) && (!r.status || r.status === 402 || r.status === 408 || r.status === 429 || r.status >= 500 || /^PGRST00/.test(r.error.code || '')); }
+/* sent while this device had a connection and never answered (a timeout, a reply lost on the way): it may be saved.
+   Only a readable refusal (402, 429, 5xx) or no connection at the time says surely «not saved» */
+function unknownOutcome(r, wasOnline){ return !!(r && r.error) && !r.status && wasOnline; }
+var UNKNOWN_MSG = 'It is not known whether this was saved: the system did not answer. Check it here when the system answers, before trying again.';
+function errMsg(r, wasOnline){
+  if (unknownOutcome(r, wasOnline === undefined ? navigator.onLine !== false : wasOnline)) return UNKNOWN_MSG;
+  if (noAnswer(r)) return 'The system is not answering, so this was not saved. Try again when it answers.';
   if (r.error){
     if (/period_locked/.test(r.error.message || '')) return 'That pay period is approved: its hours can no longer change. Ask the owner to reopen it.';
     if (isMissingTables(r.error)) return 'The manager approval setup has not been run in Supabase yet.';
@@ -590,9 +622,47 @@ function fillManagers(sel){
 async function loadStaff(){
   var r = await db.from('staff').select('id,name,active,role,can_see_sales').order('name');
   if (r.error && /can_see_sales/.test(r.error.message || '')) r = await db.from('staff').select('id,name,active,role').order('name');
-  if (r.error){ if (isMissingTables(r.error)) showSetup(); else toast('Could not load the team. Check the connection.'); return false; }
+  if (r.error){
+    if (noAnswer(r) || r.status === 401) clockOnPaper();            /* an outage first: never the setup screen for it */
+    else if (isMissingTables(r.error)) showSetup();
+    else toast('Could not load the team. Check the connection.');
+    return false;
+  }
   staffList = r.data || [];
+  /* the names (never a PIN) kept for a day the system does not answer */
+  try { localStorage.setItem(TEAM_KEY, JSON.stringify({at: Date.now(), list: staffList.filter(function(s){ return s.active; }).map(function(s){ return {id: s.id, name: s.name}; })})); } catch (e){}
   return true;
+}
+/* ---------- version 1: the system does not answer ----------
+   The clock keeps no punch on the device (that is version 6, off until the accountant agrees): it shows the team's
+   names from the last good read and sends everyone to the paper sheet (docs/ACTIVACION-PINES.md §6). It looks again
+   every 30 s and goes back to normal by itself. */
+var TEAM_KEY = 'hg-time-team', clockDown = false, clockRetry = null;
+function clockOnPaper(){
+  clockDown = true;
+  var team = null; try { team = JSON.parse(localStorage.getItem(TEAM_KEY) || 'null'); } catch (e){}
+  document.getElementById('downCard').hidden = false;
+  document.getElementById('clockHint').hidden = true;
+  document.getElementById('startCard').hidden = true;
+  var d = team && team.at ? new Date(team.at) : null;
+  document.getElementById('downWhen').textContent = d ? 'Names as of ' + fmtDay(d) + ' ' + fmtTime(d) + '.' : 'This device has no list of the team yet.';
+  var g = document.getElementById('staffGrid'); g.textContent = '';
+  ((team && team.list) || []).forEach(function(st){
+    var card = document.createElement('button'); card.className = 'scard paper';
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = st.name;
+    var stat = document.createElement('span'); stat.className = 'st'; stat.textContent = 'Write it on the paper sheet';
+    card.appendChild(nm); card.appendChild(stat);
+    card.addEventListener('click', function(){ toast(st.name + ': write your time on the paper sheet. It cannot be saved now.', true); });
+    g.appendChild(card);
+  });
+  clearTimeout(clockRetry);
+  clockRetry = setTimeout(function(){ if (!document.getElementById('appView').hidden && curTab === 'clock') loadClock(); }, 30000);
+}
+function clockBack(){
+  if (!clockDown) return;
+  clockDown = false; clearTimeout(clockRetry);
+  document.getElementById('downCard').hidden = true;
+  document.getElementById('clockHint').hidden = false;
 }
 function staffName(id){
   var st = staffList.find(function(s){ return s.id === id; });
@@ -607,7 +677,11 @@ async function loadClock(){
     db.from('time_entries').select('*').is('clock_out', null),
     db.from('time_entries').select('*').gte('clock_in', start.toISOString())
   ]);
-  if (rs[0].error || rs[1].error){ toast('Could not load the clock. Check the connection.'); return; }
+  if (rs[0].error || rs[1].error){
+    if (noAnswer(rs[0]) || noAnswer(rs[1])){ clockOnPaper(); return; }
+    toast('Could not load the clock. Check the connection.'); return;
+  }
+  clockBack();
   openByStaff = {};
   (rs[0].data || []).forEach(function(e){ openByStaff[e.staff_id] = e; });
   var seen = {};
@@ -700,9 +774,20 @@ document.getElementById('pinForm').addEventListener('submit', async function(e){
   var val = document.getElementById('pinInput').value.trim();
   var btn = document.getElementById('pinGo');
   btn.disabled = true;
+  var wasOnline = navigator.onLine !== false;
   /* the PIN is checked inside the database; the page never sees anyone's PIN */
   var r = await db.rpc('clock_punch', {p_staff_id: pinTarget.id, p_pin: val});
   btn.disabled = false;
+  if (noAnswer(r)){
+    /* not kept on this device: the paper sheet (version 1). A punch sent and never answered may be in the system
+       (clock_punch toggles in and out: punching again would undo it), so the paper line gets a «?» for the manager */
+    document.getElementById('pinInput').value = '';
+    document.getElementById('pinErr').textContent = unknownOutcome(r, wasOnline)
+      ? 'It is not known whether this punch was saved: the system did not answer. Write your time on the paper sheet with a «?» (a manager checks Hours before entering it); when the system answers, look at your name here (green = on the clock) before punching again.'
+      : 'Not saved: the system is not answering. Write your time on the paper sheet; a manager enters it later.';
+    clockOnPaper();
+    return;
+  }
   if (r.error || !r.data || !r.data.ok){
     document.getElementById('pinErr').textContent = errMsg(r);
     document.getElementById('pinInput').value = '';
@@ -1617,6 +1702,19 @@ document.addEventListener('visibilitychange', function(){
   }
 });
 
+/* the system answers again: the clock as usual; it stops answering: the paper sheet at once, even while the library
+   is still waiting to renew the sign-in */
+addEventListener('hg-health', function(e){
+  if (document.getElementById('appView').hidden || curTab !== 'clock') return;
+  if (e.detail && e.detail.ok){ if (clockDown) loadClock(); }
+  else if (!clockDown) clockOnPaper();
+});
+/* the page from the sign-in this device holds, at once (version 1); without internet, the paper sheet */
+if (window.HG_LOGIN && HG_LOGIN.held && HG_LOGIN.held()){
+  document.getElementById('loginView').hidden = true; document.getElementById('appView').hidden = false;
+  if (navigator.onLine === false) clockOnPaper();
+  else document.getElementById('staffGrid').innerHTML = '<p class="empty" style="grid-column:1/-1">Loading…</p>';
+}
 refreshAuth();
 </script>
 <script>

@@ -100,6 +100,8 @@ module.exports.tests = [
         ['cafe', '/kitchen', async (pg) => {
           await pg.waitForSelector('#appView:not([hidden])', { timeout: 15000 });
           await visible(pg, '#board .empty');
+          /* «Loading…» until the kitchen's first read (version 1: it never says «nothing» before it knows), then its empty state */
+          await until(async () => (await text(pg, '#board .empty')) !== 'Loading…', 15000, 'the kitchen\'s first read');
           assert.strictEqual(await text(pg, '#board .empty'), 'Nothing to prepare right now.');
         }],
         [null, '/tv', async (pg) => {
