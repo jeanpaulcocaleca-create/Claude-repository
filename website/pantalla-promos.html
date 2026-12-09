@@ -182,6 +182,8 @@ body.apagado,#stage.apagado{background:#000}
 
 <script src="config.js"></script>
 <script src="lang.js"></script>
+<script src="fotos-lista.js"></script>
+<script src="fotos.js"></script>
 <script>
 /* the screen updates itself after a release (version.js), without a notice to the guests, at any moment (not the
    owner's preview frame, which would lose the slide it was sent) */
@@ -336,7 +338,10 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     var t = null; try { t = window.HG_EXACT ? window.HG_EXACT(en) : null; } catch (e) {}
     return plano(t) || plano(en);
   }
-  function foto(u) { u = plano(u); return /^https?:\/\/\S+$/i.test(u) && u.length <= 500 ? u : null; }
+  /* a photo's address: this site's copy when the publish listed it (version 3, fotos.js: never Supabase for a listed one;
+     one that does not load is a photo that failed, as before), else the address as given; always the large photo, so
+     each photo has one address and one preloaded image (precargas) for every use */
+  function foto(u) { u = plano(u); return /^https?:\/\/\S+$/i.test(u) && u.length <= 500 ? (window.HG_FOTOS ? HG_FOTOS.tv(u) : u) : null; }
   function cmp(a, b) { return (a.orden - b.orden) || (a.inicio - b.inicio) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); }
   /* a menu item as a zone or a product slide may show it: only what the till sells as shown (available, a price
      above zero, a name, never a till helper of Extras & Combos: condition 7); otherwise null */

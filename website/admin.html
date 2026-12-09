@@ -15,6 +15,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 <script src="access.js"></script>
 <script src="login.js"></script>
+<script src="fotos-lista.js"></script>
 <script src="fotos.js"></script>
 <script src="fotos-reducir.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -188,6 +189,7 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
     <div class="card" id="photoCard">
       <h2 style="font-size:1.15rem;border-bottom:1px solid var(--muted);padding-bottom:.5rem;margin-bottom:.8rem">Menu photos</h2>
       <p class="hint" style="margin:0">A new photo is made lighter on this device before it is uploaded: a copy of at most 1600 px for the enlarged photo and the TVs, and a small one for the lists. The file as chosen is never uploaded.</p>
+      <p class="hint" id="publishWait" style="margin:.6rem 0 0" hidden></p>
       <p class="hint" id="redOwnerOnly" style="margin:.6rem 0 0" hidden>The owner with the phone code can reduce here the photos saved before this version.</p>
       <div id="redBox" hidden>
         <p class="hint" id="redStatus" style="margin:.6rem 0"></p>
@@ -1091,8 +1093,16 @@ function redShow(){
     list.appendChild(li);
   });
 }
+/* version 3: the photos still served by Supabase until the next publish copies them into the website (fotos-lista.js) */
+function showWaiting(){
+  var n = redItems().filter(function(it){ return bucketName(it.photo_url) !== null && !HG_FOTOS.copia(it.photo_url); }).length;
+  $id('publishWait').textContent = n ? 'Menu photos that still come from Supabase until the next publish copies them to the website: ' + n + '.'
+                                     : 'Every menu photo is copied to the website.';
+  $id('publishWait').hidden = false;
+}
 async function redRefresh(cats){
   if (cats) red.cats = cats;
+  showWaiting();
   var owner = await ownerWithCode();
   $id('redOwnerOnly').hidden = owner || ACCOUNT !== 'owner';
   $id('redBox').hidden = !owner;

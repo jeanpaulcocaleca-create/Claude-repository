@@ -27,6 +27,10 @@ CHANGED=(website/index.html website/lang.js website/gabriel-barboza.html)
 # the thumbnails; Pantallas steps its photos under the bucket's new limit, migration 0042
 NEW+=(website/fotos.js website/fotos-reducir.js supabase/migrations/0042_fotos_tope.sql)
 CHANGED+=(website/admin.html website/m.html website/room.html website/pantallas.js)
+# Version 3 «Fotos públicas fuera de la cuota de las cajas» (docs/ACTIVACION-FOTOS.md): pages.yml copies the public photos
+# into the site with their list (fotos-lista.js, empty in the repository); the old TV board and both TV pages use the copies
+CHANGED+=(website/tv.html website/pantalla-menu.html website/pantalla-promos.html .github/workflows/pages.yml)
+NEW+=(website/fotos-lista.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 

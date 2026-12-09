@@ -169,6 +169,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="lang.js"></script>
+<script src="fotos-lista.js"></script>
 <script src="fotos.js"></script>
 <script>
 /* The menu at the tables: the QR code opens https://hanginggardencafe.com/m. It reads the menu the Menu Manager
@@ -399,8 +400,11 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
     $('lb').hidden = false;
     $('lbClose').focus();
   }
+  /* the large photo: this site's copy when the publish listed it (version 3, fotos.js); one that does not load is hidden */
+  $('lbImg').addEventListener('error', function(){ this.style.visibility = 'hidden'; });
   function fillPhoto(i){
-    $('lbImg').src = i.photo_url;
+    var src = window.HG_FOTOS ? HG_FOTOS.direcciones(i.photo_url, false)[0] : i.photo_url;
+    if ($('lbImg').getAttribute('src') !== src){ $('lbImg').style.visibility = ''; $('lbImg').src = src; }
     $('lbName').textContent = tx(i.name, i.name_es);
     $('lbPrice').textContent = price(i.price_crc);
     var d = tx(i.description, i.description_es);

@@ -114,4 +114,87 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
 
 ## Versión 3 · Fotos públicas fuera de la cuota de las cajas
 
-(Se completa con la versión 3.)
+### Qué cambia
+
+- **Al publicar, cada foto que muestran las páginas públicas y las TV se copia dentro del sitio** (GitHub Pages, sin
+  costo): la grande y la miniatura de cada producto, las fotos de las diapositivas de la TV de promociones y de las
+  promociones intercaladas en la TV de menú (incluidas la foto de respaldo y las fotos de cada zona de una composición),
+  y el logo y demás imágenes de `website/ASSETS.md` (que la publicación ya trae a `assets/`). Lo hace el flujo «Publish
+  website» (`.github/workflows/pages.yml`) con `tools/fotos/copiar-fotos.py`: solo lee, con la llave pública del sitio;
+  no escribe nada en Supabase.
+  - Las copias quedan en `fotos/` con un nombre sacado de su contenido, y la lista en `fotos/manifest.json` y
+    `fotos-lista.js`: para cada dirección original, la ruta de la copia, sus bytes y su huella SHA-256.
+  - Solo copia del depósito de fotos de Supabase y de los servidores de `ASSETS.md`; una foto de otro servidor no se
+    copia y el resumen lo dice.
+- **Menú QR, portada, habitaciones, la TV vieja (`tv.html`) y las dos TV nuevas** usan la copia del sitio para toda foto
+  de la lista: **cero pedidos a Supabase** por esas fotos.
+  - **Si una copia no carga, no se muestra foto** (nunca se vuelve a pedir a Supabase): el cuadro se quita en las listas
+    y la diapositiva queda con el fondo de la marca.
+  - **Una foto subida después de la última publicación** (todavía no está en la lista) sale de Supabase, su miniatura
+    primero en las listas y la grande en las TV. Al publicar otra vez, se copia.
+  - Las TV usan una sola dirección por foto (la grande) y guardan una imagen por dirección mientras están abiertas: no
+    vuelven a bajar una foto en cada diapositiva, aunque el navegador de la TV no guarde nada en su memoria (la trampa
+    que tuvo el prototipo: miniaturas en el tablero y grandes en las diapositivas).
+  - La TV vieja y la página de habitaciones toman el logo, el fondo del bosque y los adornos de `assets/` del sitio, ya no
+    del servidor ajeno.
+- **Gestor del menú:** la tarjeta «Fotos del menú» dice cuántas fotos siguen saliendo de Supabase hasta la próxima
+  publicación («Fotos del menú que siguen saliendo de Supabase hasta que la próxima publicación las copie al sitio: N.»),
+  o «Todas las fotos del menú están copiadas en el sitio.».
+- **Publicar durante un corte:** si el menú no se puede leer o llega vacío, la publicación **conserva las copias del
+  sitio publicado ahora** (la rama `gh-pages`), comprobando cada una por su huella, y el resumen de la corrida lo dice
+  («Se reutilizan las N copias de la publicación anterior…»). Si no hay copias que conservar, **no publica** (nunca una
+  lista vacía) y lo dice en rojo: «Fotos: NO SE PUBLICÓ…». Una sola foto que no se puede bajar conserva su copia anterior
+  si la tenía; si no, queda en Supabase y el resumen la nombra.
+- Ningún cambio de base de datos.
+
+### Orden
+
+1. Versión 2 publicada, el botón presionado y la 0042 aplicada (arriba). La versión 3 funciona sin ellos, pero copiaría
+   las fotos pesadas tal como están.
+2. **Publicar la versión 3** con su etiqueta, como siempre (docs/PUBLICAR.md), con el sitio guardado antes
+   (`sitio-AAAA-MM-DD`). Al terminar, en la página de la corrida («Summary») debe aparecer «**Fotos:** N copiadas al
+   sitio…».
+3. **Después de subir o cambiar fotos, publique otra vez** (la misma etiqueta sirve, o la siguiente) para sacarlas de
+   Supabase. Mientras tanto se ven igual, servidas por Supabase.
+
+### Comprobaciones
+
+- En el resumen de la corrida: «Fotos: N copiadas al sitio (X MB)…» y, si los hay, los avisos (fotos de otro servidor,
+  fotos que no se pudieron bajar).
+- Abra `https://hanginggardencafe.com/fotos/manifest.json`: la lista, con `"origen": "menu"` y la versión publicada.
+- En el Gestor: «Todas las fotos del menú están copiadas en el sitio.»
+- En una computadora, abra el menú QR con las herramientas del navegador (pestaña «Red»/«Network», filtro `supabase`):
+  ninguna foto. Repita con la portada y con cada TV.
+- Una semana después, en Supabase «Usage»: el tráfico de fotos debe bajar casi a cero (queda el del respaldo nocturno y
+  el de las fotos nuevas hasta su publicación).
+
+### Riesgos
+
+- **Una foto nueva sale de Supabase hasta la siguiente publicación** (en noviembre llegaron 13 en 19 días). La copia
+  automática es la versión 7 (decisión 7 del plan).
+- **Volver a publicar una versión anterior a la 3 devuelve todas las fotos a Supabase** (las páginas viejas no conocen la
+  lista). Restaurar un sitio guardado (`sitio-AAAA-MM-DD`) trae las copias que ese sitio tenía.
+- GitHub Pages sostiene ahora también las fotos (unos 10 a 15 MB por publicación; su límite blando es 100 GB al mes de
+  tráfico y 1 GB de sitio). Sus condiciones no contemplan operar un negocio (riesgo que ya existía con las cajas).
+- Si GitHub Pages cae, las fotos de la lista no se ven (no vuelven a Supabase, a propósito); las páginas siguen.
+- Las TV y teléfonos se probaron solo en Chromium de computadora; falta un iPhone y las dos TV reales.
+- Una TV que estuvo en otra dirección de foto la baja una vez al publicarse la versión (se recarga sola).
+
+### Vuelta atrás
+
+- **Paso 2:** volver a publicar la versión anterior o el sitio guardado (`sitio-AAAA-MM-DD`). Las fotos vuelven a salir de
+  Supabase (vuelve el consumo de antes).
+- Una copia mala (se ve otra foto o ninguna): publique otra vez la misma etiqueta: las copias se hacen de nuevo desde el
+  menú. Si el problema sigue, vuelva a la versión anterior.
+- Nada que revertir en la base: la versión 3 no la cambia.
+
+---
+
+## Lo que no se verificó
+
+- Ningún aparato del café (iPhone, iPad, las dos TV) ni Safari: todo se probó en Chromium de computadora, contra copias
+  locales (`tests/e2e/specs/440_fotos_livianas.spec.js` y `445_fotos_publicas.spec.js`).
+- La corrida real de «Publish website» en GitHub (el paso nuevo se probó como programa local contra la base de prueba).
+- El tope de la 0042 en el Storage real de Supabase (se probó la fila en una base local y el comportamiento con una
+  imitación en las pruebas del navegador).
+- El valor que el depósito `menu-photos` tiene hoy en producción (la 0042 lo guarda antes de cambiarlo).
