@@ -141,11 +141,11 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
 document.getElementById('outBtn').addEventListener('click', async function(){
   if (kDown && !confirm('The system is not answering: once signed out, this screen cannot sign in again until it answers. Sign out anyway?')) return;
   var b = this; b.disabled = true; b.textContent = 'Signing out…';
+  try { localStorage.removeItem(KEPT); } catch (e) {} /* the kept tickets go first: signOut may end in a reload */
   try {
     if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
     else await db.auth.signOut({scope: 'local'});
   } finally { b.disabled = false; b.textContent = 'Sign out'; }
-  try { localStorage.removeItem(KEPT); } catch (e) {}
   refreshAuth();
 });
 db.auth.onAuthStateChange(function(){ refreshAuth(); });

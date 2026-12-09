@@ -226,12 +226,14 @@ module.exports.tests = [
           assert.strictEqual((await stored(pg)).refresh_token, s0.refresh_token, where + ': the sign-in is kept');
           if (where === '/kitchen') await until(async () => await pg.isVisible('#kNote'), 20000, 'the kitchen notice');
           else { await pg.evaluate(() => loadClock()); await until(async () => await pg.isVisible('#downCard'), 20000, 'the paper sheet'); }
+          if (where === '/kitchen') assert.ok(await pg.evaluate(() => localStorage.getItem('hg-kitchen-last')), 'the kitchen keeps its last read');
           const t0 = Date.now();
           await pg.click('#outBtn');
           await pg.waitForSelector('#loginView:not([hidden])', { timeout: 15000 });
           assert.ok(Date.now() - t0 < 8000, where + ': signed out in ' + (Date.now() - t0) + ' ms');
           assert.ok(pg.alerts.some((m) => /El sistema no responde: si cierra la sesión/.test(m)), where + ': it asked first: ' + pg.alerts.join(' | '));
           assert.strictEqual(await stored(pg), null, where + ': signed out on this device');
+          if (where === '/kitchen') assert.strictEqual(await pg.evaluate(() => localStorage.getItem('hg-kitchen-last')), null, 'the kitchen forgot the tickets it kept');
           setFault(null);
           await pg.fill('#em', 'cafe@test.local'); await pg.fill('#pw', 'nope');
           await pg.click('#loginForm button[type=submit]');
