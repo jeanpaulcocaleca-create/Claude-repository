@@ -20,8 +20,12 @@ create function test.objects560() returns text language sql stable as $$
 create function test.bucket560(b text) returns text language sql stable as $$
   select row(public, file_size_limit, allowed_mime_types)::text from storage.buckets where id = b $$;
 
+-- 0043 (the chat guard) comes after: reverted first (a reversal refuses while a later migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0043.sql
+\o
 -- 1) as built: the limit, the types, what was there before
-select test.eq(public.canopy_schema_version(), 42, '1 the build ends at 0042');
+select test.eq(public.canopy_schema_version(), 42, '1 the build is at 0042 (0043 reverted first)');
 select test.eq((select name from canopy.migrations where version = 42), 'fotos_tope', '1 registered as fotos_tope');
 select test.eq(test.bucket560('menu-photos'), '(t,1048576,"{image/jpeg,image/png,application/json}")',
                '1 menu-photos: still public, 1 MB a file, JPEG, PNG and JSON only');

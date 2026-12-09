@@ -18,6 +18,10 @@ create function test.bucket565() returns text language sql stable as $$
   select row(public, file_size_limit, allowed_mime_types)::text from storage.buckets where id = 'menu-photos' $$;
 create function test.objects565() returns text language sql stable as $$
   select count(*) || ':' || coalesce(md5(string_agg(o::text, E'\n' order by o.name)), '-') from storage.objects o $$;
+-- 0043 (the chat guard) comes after: reverted first (a reversal refuses while a later migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0043.sql
+\o
 insert into storage.objects (bucket_id, name, metadata) values
   ('menu-photos', 'a1000000-0000-4000-8000-000000000565-1761700000000.png', '{"size": 2730000}'),
   ('menu-photos', 'a1000000-0000-4000-8000-000000000565-1761700000000-1374x1145.g.jpg', '{"size": 310000}');

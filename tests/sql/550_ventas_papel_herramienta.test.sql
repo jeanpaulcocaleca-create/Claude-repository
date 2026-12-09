@@ -107,7 +107,7 @@ create function pg_temp.val(variadic path text[]) returns text language sql stab
 -- info
 select test.eq(pg_temp.val('info', 'solo_lectura'), 'on', 'info: read only');
 select test.eq(pg_temp.val('info', 'informe'), 'Canopy OS · ventas en papel · solo lectura · v2', 'info: its name and version');
-select test.eq(pg_temp.val('info', 'migracion'), '41', 'info: the migration');
+select test.eq(pg_temp.val('info', 'migracion'), (select max(version)::text from canopy.migrations), 'info: the migration (the newest applied: 41 or later)');
 select test.eq(pg_temp.val('info', 'interruptor', 'encendido') || ' · ' || pg_temp.val('info', 'interruptor', 'desde') || ' · ' || pg_temp.val('info', 'interruptor', 'hasta')
                || ' · ' || pg_temp.val('info', 'interruptor', 'aprobo_el_contador') || ' · ' || pg_temp.val('info', 'interruptor', 'donde_consta'),
                'true · ' || :'d1' || ' · ' || :'d3' || ' · Contadora 550 · correo del 550', 'info: the switch with its days and its approval');
