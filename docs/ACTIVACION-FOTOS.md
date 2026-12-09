@@ -153,9 +153,14 @@ la portada 12,0 MB → 0,86 MB; la página de habitaciones 14,5 MB → 1,0 MB. L
     y la diapositiva queda con el fondo de la marca.
   - **Una foto subida después de la última publicación** (todavía no está en la lista) sale de Supabase, su miniatura
     primero en las listas y la grande en las TV. Al publicar otra vez, se copia.
-  - Las TV usan una sola dirección por foto (la grande) y guardan una imagen por dirección mientras están abiertas: no
-    vuelven a bajar una foto en cada diapositiva, aunque el navegador de la TV no guarde nada en su memoria (la trampa
-    que tuvo el prototipo: miniaturas en el tablero y grandes en las diapositivas).
+  - Las TV usan una sola dirección por foto (la grande). Bajan una vez cada foto del sitio, guardan sus bytes en la
+    memoria de la página mientras están abiertas, y el tablero, cada diapositiva y cada zona dibujan esa copia. No
+    vuelven a bajar una foto en cada diapositiva ni en cada lectura del menú, haga lo que haga la memoria del navegador
+    de la TV. Se evita así la trampa que tuvo el prototipo: miniaturas en el tablero y grandes en las diapositivas.
+    - Antes guardaban solo una imagen por dirección, y eso no bastaba: en GitHub la TV vieja bajó cada foto de 2 a 5
+      veces por minuto.
+    - Una foto que todavía sale de Supabase (más nueva que la última publicación) se sigue dibujando por su dirección,
+      como antes.
   - La TV vieja y la página de habitaciones toman el logo, el fondo del bosque y los adornos de `assets/` del sitio, ya no
     del servidor ajeno.
 - **Gestor del menú:** la tarjeta «Fotos del menú» dice cuántas fotos siguen saliendo de Supabase hasta la próxima

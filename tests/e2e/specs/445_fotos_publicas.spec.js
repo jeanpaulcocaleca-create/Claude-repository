@@ -83,7 +83,11 @@ async function preparar(browser) {
 async function visita(browser, ruta, opts) {
   opts = opts || {};
   const pg = await page(browser, { lang: opts.lang || 'es', viewport: opts.viewport || { width: 390, height: 844 } });
-  if (opts.sinCache) { const c = await pg.context().newCDPSession(pg); await c.send('Network.enable'); await c.send('Network.setCacheDisabled', { cacheDisabled: true }); }
+  if (opts.sinCache) {
+    const c = pg.cdp = await pg.context().newCDPSession(pg);
+    await c.send('Network.enable'); await c.send('Network.setCacheDisabled', { cacheDisabled: true });
+    if (opts.cpu) await c.send('Emulation.setCPUThrottlingRate', { rate: opts.cpu });
+  }
   pg.pedidas = [];
   pg.on('request', (r) => { const u = r.url(); if (/\/storage\/v1\/object\/|\/fotos\//.test(u)) pg.pedidas.push(u); });
   await goto(pg, ruta);
@@ -182,8 +186,10 @@ module.exports.tests = [
           if (sel) {
             await until(async () => (await pg.locator(sel).count()) >= 5, 15000, ruta + ': the photos drawn');
             for (const im of await pg.locator(sel).all()) { await im.scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {}); await new Promise((r) => setTimeout(r, 100)); }
-            await until(() => pg.evaluate((q) => [...document.querySelectorAll(q)].filter((i) => /\/fotos\//.test(i.src)).every((i) => i.complete && i.naturalWidth > 0), sel), 10000, ruta + ': the copies loaded');
-            const srcs = await pg.$$eval(sel, (l) => l.map((i) => i.src));
+            /* the address each picture draws: its src, or on the old TV board (which draws this site's copies from the
+               page's memory, blob: addresses) the address it downloaded, data-foto */
+            await until(() => pg.evaluate((q) => [...document.querySelectorAll(q)].filter((i) => /\/fotos\//.test(i.dataset.foto || i.src)).every((i) => i.complete && i.naturalWidth > 0), sel), 10000, ruta + ': the copies loaded');
+            const srcs = await pg.$$eval(sel, (l) => l.map((i) => i.dataset.foto ? new URL(i.dataset.foto, location.href).href : i.src));
             const latte = ruta === '/tv.html' ? copiaDe(s, P.Latte) : copiaDe(s, P.Latte.replace('.g.jpg', '.t.jpg'));
             assert.ok(srcs.includes(latte), ruta + ': Latte from the site (' + (ruta === '/tv.html' ? 'the large photo, one address per photo on a TV' : 'its thumbnail') + '): ' + srcs.join(' '));
             assert.ok(srcs.includes(copiaDe(s, P.Tea)), ruta + ': an older original from the site too');
@@ -248,7 +254,14 @@ module.exports.tests = [
     }
   },
   {
-    name: 'C4: the three TV pages download each photo once over a long run, without an HTTP cache too (the old TV board keeps one image per address for its board and slides; the trap of thumbnails on the board, large files on the slides, is not there)',
+    name: 'C4: the three TV pages download each photo once over a long run, without an HTTP cache, with the CPU 4 times slower and the browser\'s own memory copy of every picture dropped every 10 s (each page keeps the bytes of each of this site\'s photos in memory and every board picture, slide and zone draws that copy; the trap of thumbnails on the board, large files on the slides, is not there)',
+    /* GitHub's runner (Chromium 141, the cache off) downloaded each photo of the old TV board 2 to 5 times in 60 s: it
+       kept one image object per address, but each slide (a new background) and each reading of the menu (a new board)
+       asked the browser for the address again, and the browser downloads it whenever its own memory copy is gone.
+       Here (Chromium 158, full and headless shell) that copy stays, so the test drops it every 10 s
+       (Network.clearBrowserCache, which empties the renderer's memory cache): this test with the pages of dc79082
+       failed on all three TVs in both browsers, the old board with 2 to 5 downloads of each photo (17 for 6 photos in
+       60 s, as on GitHub), the promotions TV 11 for 7 in 70 s, the menu TV 9 for 7 in 75 s. */
     run: async ({ browser }) => {
       await preparar(browser);
       const s = nuevoSitio();
@@ -256,14 +269,26 @@ module.exports.tests = [
         assert.strictEqual((await copiar(s)).code, 0);
         gw.OVERLAY.dir = s; gw.OVERLAY.cache = 'max-age=600';
         for (const [ruta, ms] of [['/tv.html', 60000], ['/pantalla-promos.html?tv=promos-1', 70000], ['/pantalla-menu.html?tv=menu-1', 75000]]) {
-          const pg = await visita(browser, ruta, { viewport: { width: 1920, height: 1080 }, sinCache: true });
-          await new Promise((r) => setTimeout(r, ms));
+          const pg = await visita(browser, ruta, { viewport: { width: 1920, height: 1080 }, sinCache: true, cpu: 4 });
+          const olvido = setInterval(() => { pg.cdp.send('Network.clearBrowserCache').catch(() => {}); }, 10000);
+          try { await new Promise((r) => setTimeout(r, ms)); } finally { clearInterval(olvido); }
           const veces = {};
           pg.pedidas.forEach((u) => { veces[u] = (veces[u] || 0) + 1; });
           assert.ok(Object.keys(veces).length >= (ruta.includes('menu-1') ? 3 : 4), ruta + ': its photos were shown: ' + JSON.stringify(veces));
           assert.deepStrictEqual(Object.entries(veces).filter(([, n]) => n > 1), [], ruta + ': each photo downloaded once in ' + ms / 1000 + ' s: ' + JSON.stringify(veces));
           assert.deepStrictEqual(deSupabase(pg), [], ruta + ': nothing from Supabase');
-          if (ruta === '/tv.html') assert.ok(await pg.evaluate(() => Object.keys(window.VIVAS).length) >= 5, 'one image kept per address');
+          if (ruta === '/tv.html') {
+            /* this site's copies (the Tres Leches photo is on a host that never answers: no photo, by its address) */
+            const v = (await pg.evaluate(() => Object.keys(window.VIVAS).map((a) => [a, VIVAS[a].ok, /^blob:/.test(VIVAS[a].src || '')]))).filter((x) => x[0].startsWith(SITE + '/fotos/'));
+            assert.ok(v.length >= 5 && v.every((x) => x[1] === true && x[2]), 'one photo in memory per address, each drawn from there: ' + JSON.stringify(v));
+            assert.ok(await pg.evaluate(() => [...document.querySelectorAll('.it img.ph')].every((i) => /^blob:/.test(i.src) && i.complete && i.naturalWidth > 0)),
+                      'every picture of the board shows its photo, from memory');
+            assert.ok(await pg.evaluate(() => [...document.querySelectorAll('#slideA [data-foto], #slideB [data-foto]')].some((e) => /url\("?blob:/.test(e.style.backgroundImage))),
+                      'the slides draw their photo from memory');
+          } else {
+            assert.ok(await pg.evaluate(() => [...document.querySelectorAll('img.foto, img.zfoto')].filter((i) => /\/fotos\//.test(i.dataset.foto || '')).every((i) => /^blob:/.test(i.src))),
+                      ruta + ': the photos on screen are drawn from memory');
+          }
           assert.deepStrictEqual(pg.errors, [], ruta);
           await pg.context().close();
         }

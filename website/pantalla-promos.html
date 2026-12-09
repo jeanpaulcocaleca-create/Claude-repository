@@ -515,15 +515,36 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     /* a photo that failed is asked for again on a later read (one bad answer never hides an entry for the day) */
     if (r && !(r.ok === false && performance.now() - r.desde > T.reintento)) return r;
     var era = !!r;   /* a retry of a photo that failed */
-    r = precargas[u] = { im: new Image(), ok: null, avisar: [], desde: performance.now() };
-    r.im.referrerPolicy = 'no-referrer';
-    r.im.onload = function () { if (r.ok !== null) return; r.ok = true; r.avisar.splice(0).forEach(function (f) { try { f(true); } catch (e) {} }); if (era) fotoVolvio(); };
-    r.im.onerror = function () { if (r.ok !== null) return; r.ok = false; r.avisar.splice(0).forEach(function (f) { try { f(false); } catch (e) {} }); };
-    r.im.src = u;
-    /* a request that neither answers nor fails within the page's own limit counts as failed: a zone waiting for
-       it goes on (the product keeps its name, a photo-only entry is skipped) and the reads reach it again */
-    setTimeout(function () { if (r.ok === null) r.im.onerror(); }, T.limite);
+    r = precargas[u] = { im: null, src: u, memoria: false, ok: null, avisar: [], desde: performance.now() };
+    var listo = function (ok) {
+      if (r.ok !== null) return;
+      r.ok = ok; r.avisar.splice(0).forEach(function (f) { try { f(ok); } catch (e) {} });
+      if (ok && era) fotoVolvio();
+    };
+    /* this site's copy (version 3): downloaded ONCE into the page's memory, and every layer draws that memory copy
+       (fotos.js, enMemoria; ponerFoto): a slide or a zone drawn again never asks for the address again, whatever the
+       TV browser's cache does (445 C4). A request that neither answers nor fails within the page's own limit counts
+       as failed: a zone waiting for it goes on (the product keeps its name, a photo-only entry is skipped) and the
+       reads reach it again */
+    r.memoria = !!(window.HG_FOTOS && HG_FOTOS.enMemoria && HG_FOTOS.enMemoria(u, function (b) { if (b) r.src = b; listo(!!b); }, T.limite));
+    if (!r.memoria) {   /* another host (Supabase: a photo newer than the last publish): one image object, drawn by its address */
+      r.im = new Image();
+      r.im.referrerPolicy = 'no-referrer';
+      r.im.onload = function () { listo(true); };
+      r.im.onerror = function () { listo(false); };
+      r.im.src = u;
+      setTimeout(function () { listo(false); }, T.limite);
+    }
     return r;
+  }
+  /* an <img> of a photo: this site's copy draws the page's memory copy once it is here, never its address again;
+     another host's photo (or one not preloaded) its address, as before. quitar(): what to do when it does not load */
+  function ponerFoto(im, u, quitar) {
+    im.setAttribute('data-foto', u);
+    var r = precargas[u];
+    if (!r || !r.memoria) { im.src = u; return; }
+    var poner = function (ok) { if (ok) im.src = r.src; else if (quitar) setTimeout(quitar, 0); };
+    if (r.ok !== null) poner(r.ok); else r.avisar.push(poner);
   }
   /* calls f(ok) once the photo is here or has failed (at once if already known) */
   function cuandoCargue(u, f) {
@@ -624,7 +645,7 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     im.className = 'foto'; im.alt = ''; im.decoding = 'async'; im.referrerPolicy = 'no-referrer';
     im.onload = function () { im.classList.add('ok'); };
     im.onerror = function () { im.remove(); };     /* no photo: the brand background stays */
-    im.src = u;
+    ponerFoto(im, u, function () { im.remove(); });
     return im;
   }
   /* the QR code as squares of whole pixels, dark on white, with a quiet zone of 4 modules */
@@ -689,7 +710,7 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     sl.appendChild(fondoNodo());
     if (vm.foto) {
       var img = null;
-      if (viejo) { var o = viejo.querySelector('img.foto'); if (o && o.getAttribute('src') === vm.foto) img = o; }   /* no flash */
+      if (viejo) { var o = viejo.querySelector('img.foto'); if (o && o.getAttribute('data-foto') === vm.foto) img = o; }   /* no flash */
       sl.appendChild(img || fotoNodo(vm.foto));
       sl.appendChild(el('div', 'velo'));
     }
@@ -796,10 +817,10 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
   /* the content of one image layer: the photo as framed (focus and zoom), the labels or the brand design */
   function llenarCapa(capa, c, z) {
     var im = capa.querySelector('img.zfoto');
-    if (im && im.getAttribute('src') !== c.foto) { im = null; }
+    if (im && im.getAttribute('data-foto') !== c.foto) { im = null; }
     capa.textContent = '';
     if (c.foto) {
-      if (!im) { im = document.createElement('img'); im.className = 'zfoto'; im.alt = ''; im.decoding = 'async'; im.referrerPolicy = 'no-referrer'; im.src = c.foto; }
+      if (!im) { im = document.createElement('img'); im.className = 'zfoto'; im.alt = ''; im.decoding = 'async'; im.referrerPolicy = 'no-referrer'; ponerFoto(im, c.foto); }
       var fx = c.focus[0], fy = c.focus[1];
       im.style.objectPosition = fx + '% ' + fy + '%'; im.style.transformOrigin = fx + '% ' + fy + '%';
       im.style.transform = c.zoom && c.zoom !== 100 ? 'scale(' + (c.zoom / 100) + ')' : '';

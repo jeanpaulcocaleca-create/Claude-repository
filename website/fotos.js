@@ -17,14 +17,23 @@
    HG_FOTOS.copia(url)      the full address of this site's copy, or null (not on the list, or no list)
    HG_FOTOS.lista()         the list as published ({v, hecho, version, origen, fotos}), or null
    HG_FOTOS.tv(url)         the address a TV uses: always the large photo (the same address for every use of a photo,
-                            so a TV keeps one image per address), the copy when listed
+                            so a TV downloads each photo once), the copy when listed
    HG_FOTOS.direcciones(url, chica)  what an <img> asks for first and the one other address it may try (only for a
                             photo not on the list)
    HG_FOTOS.poner(img, url, {chica, ancho, alto, nitida, falla})  fills an <img>: loading="lazy" BEFORE the address (a
      browser starts the download the moment src is set), width and height, the thumbnail for a small one (chica, the
      default); nitida (a card wider than a tile, like the QR menu's favourites): the large photo instead when the screen
      would stretch the 480 px thumbnail more than 1.25 times (ancho x devicePixelRatio over 600: a 3x phone); when it
-     does not load, the other address once (only off the list); then falla(img). */
+     does not load, the other address once (only off the list); then falla(img).
+   HG_FOTOS.enMemoria(url, listo, limite)  for the TVs: one download of an address of THIS site (its copies, assets/) into
+     the page's memory; listo(blobUrl) once the bytes are here and decode as a picture, listo(null) when they do not
+     (or after limite ms). Every <img> or background then draws blobUrl, from memory: the address is never asked again
+     for the page's life, whatever the browser's cache does. An image object kept per address was not enough: a new
+     element or background with the same address goes back to the browser, which serves it from its memory cache only
+     while that cache still holds it (GitHub's runner, Chromium 141 with the cache off, downloaded each photo of the old
+     TV board 2 to 5 times a minute; Chromium 158 does the same on the three TV pages once its memory cache is cleared:
+     445 C4). Returns false, and does nothing, for another host's address (Supabase, for a photo newer than the last
+     publish): reading it would need that server's CORS permission, so the page draws it by its address as before. */
 (function () {
   'use strict';
   var RE = /^(.+\/[^\/?#]+-(\d{1,5})x(\d{1,5}))\.g\.(jpg|png)$/;
@@ -72,6 +81,28 @@
     return im;
   }
 
+  function propia(url) { try { return new URL(url, location.href).origin === location.origin; } catch (e) { return false; } }
+  function enMemoria(url, listo, limite) {
+    url = limpio(url);
+    if (!url || !propia(url) || typeof fetch !== 'function' || !window.URL || !URL.createObjectURL) return false;
+    var hecho = false, ctl = window.AbortController ? new AbortController() : null, t = null;
+    var fin = function (b) {
+      if (hecho) { if (b) URL.revokeObjectURL(b); return; }
+      hecho = true; clearTimeout(t); listo(b);
+    };
+    if (limite) t = setTimeout(function () { if (ctl) ctl.abort(); fin(null); }, limite);
+    fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.blob();
+    }).then(function (bytes) {
+      var b = URL.createObjectURL(bytes), im = new Image();   /* decoded once, from memory: not a picture fails as an <img> would */
+      im.onload = function () { fin(b); };
+      im.onerror = function () { URL.revokeObjectURL(b); fin(null); };
+      im.src = b;
+    }).catch(function () { fin(null); });
+    return true;
+  }
+
   window.HG_FOTOS = Object.freeze({ miniatura: miniatura, medidas: medidas, reducida: reducida, poner: poner, direcciones: direcciones,
-                                    copia: copia, tv: tv, lista: function () { return LISTA; } });
+                                    copia: copia, tv: tv, enMemoria: enMemoria, lista: function () { return LISTA; } });
 })();

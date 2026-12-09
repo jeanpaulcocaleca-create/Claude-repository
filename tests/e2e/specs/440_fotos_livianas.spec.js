@@ -3,8 +3,9 @@
    orientation applied, camera and GPS gone, transparency kept as PNG, HEIC and non-pictures refused in Spanish); the
    owner with the phone code reduces the photos saved before (nothing deleted or overwritten, resumable, a record that
    survives a reload, an undo that never puts an old photo over a newer one); the QR menu, the home page and the room
-   page show the thumbnails, lazy before the address, with their size; and a byte budget: what a first visit of those
-   three pages asks of Supabase, with every file at the real weights of 2026-11-29 and then reduced. */
+   page show the thumbnails, lazy before the address, with their size; and a byte budget: what those three pages ask of
+   Supabase with every photo loaded (the worst case), with every file at the real weights of 2026-11-29 and then reduced
+   to its cap. */
 'use strict';
 const assert = require('assert');
 const { page, goto, until, sql, STAFF, PINS } = require('../lib');
@@ -14,6 +15,11 @@ const F = require('../fotos-prueba');
 const id = (name) => sql(`select id from menu_items where name = '${name}'`);
 const photoOf = (name) => sql(`select coalesce(photo_url, '') from menu_items where name = '${name}'`);
 const KB = 1024;
+/* R7: the photos a page asks of Supabase, and each file's cap (fotos-reducir.js, GRANDE and MINI: a thumbnail at most
+   60 KB, 120 KB as a PNG with transparency; a large photo at most 350 KB, 700 KB as a PNG); an original has none */
+const FOTO = 'img[src*="/storage/v1/object/public/"]';
+const TOPES = { 't.jpg': 60 * KB, 't.png': 120 * KB, 'g.jpg': 350 * KB, 'g.png': 700 * KB };
+const tope = (key) => { const m = /\.([tg]\.(?:jpg|png))$/.exec(key || ''); return m ? TOPES[m[1]] : Infinity; };
 const sinMetadatos = (b) => !/Exif|CamaraPrueba|ModeloSecreto|GPS/.test(b.toString('latin1'));
 
 async function admin(browser, opts) {
@@ -200,6 +206,9 @@ module.exports.tests = [
         const mochaReducida = photoOf('Mocha');
         /* a reload: the record and the state are read again */
         await pg.reload(); await until(async () => /por reducir: 0\. Reducidas con este botón: 3\./.test(await pg.textContent('#redStatus')), 10000, 'the state after a reload');
+        /* the page writes the record in English and lang.js translates it on the next frame (a MutationObserver): read it
+           once translated (2026-12-09, Chromium 158 once read it in the frame between) */
+        await until(async () => (await pg.textContent('#redLogSum')) === 'Registro de cambios (4)', 10000, 'the record translated').catch(() => {});
         assert.strictEqual(await pg.textContent('#redLogSum'), 'Registro de cambios (4)');
         const rows = await pg.$$eval('#redList li', (l) => l.map((x) => x.textContent));
         assert.ok(rows.some((r) => /Cappuccino, reducida de \d+ KB a \d+ KB · no se aplicó \(otro aparato ya lo había hecho, o la foto había cambiado\)$/.test(r)), 'a line whose change did not happen says so: ' + rows.join(' | '));
@@ -383,7 +392,7 @@ module.exports.tests = [
     }
   },
   {
-    name: 'R7: byte budget: with 49 products as in production on 2026-11-29 (37 photos in Supabase, 13 of them PNG of 2.0-2.7 MB, 34.2 MB; 10 elsewhere; 2 without; 6 favourites), a first visit of the QR menu, the home page and the room page asks Supabase for megabytes before the reduction and stays under its budget after it, every thumbnail at its 60 KB cap; the same budgets hold if the 13 PNG had real transparency (PNG kept, thumbnails at their 120 KB cap); a phone with a 3x screen asks the large photo for the favourites and stays under its own budget',
+    name: 'R7: byte budget: with 49 products as in production on 2026-11-29 (37 photos in Supabase, 13 of them PNG of 2.0-2.7 MB, 34.2 MB; 10 elsewhere; 2 without; 6 favourites) and every photo of the QR menu, the home page and the room page loaded (each scrolled into view: the worst case, whatever a browser\'s lazy loading reaches), each page asks Supabase for megabytes before the reduction; after it, each photo once, a thumbnail within its cap (60 KB; 120 KB for the 13 PNG with real transparency), no large photo on a 1x screen, the page within the sum of those caps (n x cap) and at least 8 times less; a phone with a 3x screen adds only the favourites\' large photos, each within its 350 KB cap',
     run: async ({ browser }) => {
       F.limpiarStore();
       try {
@@ -413,14 +422,22 @@ module.exports.tests = [
           for (const [p, vp] of (densa ? [['/m', { width: 390, height: 844 }]] : [['/m', { width: 390, height: 844 }], ['/', { width: 1280, height: 860 }], ['/room.html?r=' + room, { width: 390, height: 844 }]])) {
             /* a new device: nothing in its cache (densa: a phone with three device pixels per CSS pixel) */
             const pg = await page(browser, { lang: 'en', viewport: vp, context: densa ? await browser.newContext({ viewport: vp, deviceScaleFactor: 3, locale: 'en-US', timezoneId: 'America/Costa_Rica' }) : null });
-            const from = gw.SEEN.length;
+            const from = gw.SEEN.length, q = label + ' ' + p;
             await goto(pg, p);
+            await until(async () => (await pg.locator(FOTO).count()) >= 3, 15000, q + ': the photos drawn');
             await pg.waitForLoadState('networkidle');
-            await new Promise((r) => setTimeout(r, 1500));
+            /* the worst case: every photo of the page loaded, each scrolled into view in turn, the favourites row too */
+            for (const im of await pg.locator(FOTO).all()) await im.scrollIntoViewIfNeeded();
+            await until(() => pg.evaluate((s) => [...document.querySelectorAll(s)].every((i) => i.complete && i.naturalWidth > 0), FOTO), 60000, q + ': every photo loaded');
             await pg.waitForLoadState('networkidle');
+            const shown = await pg.$$eval(FOTO, (l) => [...new Set(l.map((i) => i.currentSrc || i.src))]);
             const seen = gw.SEEN.slice(from).filter((s) => s.method === 'GET');
-            out[p.replace(/\?.*/, '')] = { n: seen.length, bytes: seen.reduce((a, s) => a + s.bytes, 0), grandes: seen.filter((s) => /\.g\.(jpg|png)$/.test(s.key || '')).length };
-            assert.deepStrictEqual(pg.errors, [], label + ' ' + p);
+            const keys = seen.map((s) => s.key).sort(), want = shown.map((u) => 'menu-photos/' + decodeURIComponent(u.slice(F.PUB.length))).sort();
+            assert.deepStrictEqual(keys, want, q + ': each photo the page shows asked once, nothing else');
+            seen.forEach((s) => assert.ok(s.bytes <= tope(s.key), q + ': ' + s.key + ' within its cap: ' + s.bytes));
+            out[p.replace(/\?.*/, '')] = { n: seen.length, bytes: seen.reduce((a, s) => a + s.bytes, 0), grandes: seen.filter((s) => /\.g\.(jpg|png)$/.test(s.key || '')).length,
+                                            tope: want.reduce((a, k) => a + tope(k), 0) };   /* Infinity (shown as null) for the originals */
+            assert.deepStrictEqual(pg.errors, [], q);
             await pg.context().close();
           }
           console.log('        ' + label + ': ' + JSON.stringify(out));
@@ -438,21 +455,33 @@ module.exports.tests = [
           sql(`update menu_items set photo_url = '${F.PUB + n}.g.jpg' where id = '${o.id}'`);
         }
         const despues = await visit('after');
-        /* the budgets of a first visit, every thumbnail at its 60 KB cap: the QR menu 1.5 MB (25 thumbnails; on 2026-11-29 a phone
-           asked for 20 photos), the home page and the room page 2.5 MB (more than all 37 thumbnails, 2.2 MB) */
-        const BUDGET = { '/m': 1.5e6, '/': 2.5e6, '/room.html': 2.5e6 };
-        for (const p of Object.keys(BUDGET)) {
+        /* the budget, from the caps: visit() has checked that a page asks each photo it shows once and nothing else, each
+           within its cap, so a page's total is at most the sum of the caps of the photos it shows (n x 60 KB here, every
+           file at its cap: each page shows the 37, 2.27 MB, against 34.2 MB before) and it needs nothing more of Supabase.
+           The worst case is measured, every photo loaded. A first visit asks fewer, as many as the browser's lazy loading
+           reaches: on 2026-12-09, 13 of the QR menu's 37 with Chromium 158, 28 with the headless shells (1.72 MB, over
+           the first visit's former 1.5 MB on GitHub's runner); that figure depends on the browser, so it is not the
+           guarantee. */
+        const PAGINAS = ['/m', '/', '/room.html'];
+        for (const p of PAGINAS) {
           assert.ok(antes[p].bytes > 5e6, p + ': before, megabytes (' + antes[p].bytes + ' bytes in ' + antes[p].n + ' photos)');
-          assert.ok(despues[p].bytes <= BUDGET[p], p + ': after, within ' + BUDGET[p] + ' bytes: ' + despues[p].bytes + ' in ' + despues[p].n + ' photos');
+          assert.strictEqual(despues[p].n, antes[p].n, p + ': the same photos as before, a thumbnail for each');
+          assert.strictEqual(despues[p].grandes, 0, p + ': no large photo on a 1x screen');
+          assert.strictEqual(despues[p].tope, despues[p].n * 60 * KB, p + ': every photo a 60 KB thumbnail');
+          assert.ok(despues[p].bytes <= despues[p].tope, p + ': after, within the sum of its caps, ' + despues[p].tope + ' bytes: ' + despues[p].bytes + ' in ' + despues[p].n + ' photos');
           assert.ok(antes[p].bytes / despues[p].bytes >= 8, p + ': at least 8 times less: ' + (antes[p].bytes / despues[p].bytes).toFixed(1));
-          assert.strictEqual(despues[p].grandes, 0, p + ': no large photo on a first visit of a 1x screen');
         }
-        /* a phone with a 3x screen: the favourites card (240 px, 720 device px) asks the large photo instead of
-           stretching the 480 px thumbnail 1.5 times; the tiles stay thumbnails. Budget: 3 MB */
+        /* a phone with a 3x screen: each favourite's card (240 px, 720 device px) asks the large photo instead of stretching
+           the 480 px thumbnail 1.5 times; the tiles stay thumbnails. Its budget, from the caps: the 1x page plus the six
+           favourites' large photos at 350 KB each (4.42 MB with every photo loaded) */
         const densa = await visit('after, a 3x phone', true);
-        assert.ok(densa['/m'].grandes >= 1 && densa['/m'].grandes <= 6, '/m on a 3x phone: the visible favourites ask the large photo: ' + JSON.stringify(densa['/m']));
-        assert.ok(densa['/m'].bytes <= 3e6, '/m on a 3x phone, within 3 MB: ' + densa['/m'].bytes);
-        /* if the 13 PNG had real transparency: kept as PNG, each large at 700 KB and each thumbnail at its 120 KB cap */
+        assert.strictEqual(densa['/m'].grandes, 6, '/m on a 3x phone: each of the six favourites asks its large photo: ' + JSON.stringify(densa['/m']));
+        assert.strictEqual(densa['/m'].n, despues['/m'].n + 6, '/m on a 3x phone: the same thumbnails as on a 1x screen, plus the six large photos');
+        assert.strictEqual(densa['/m'].tope, despues['/m'].tope + 6 * 350 * KB, '/m on a 3x phone: its caps');
+        assert.ok(densa['/m'].bytes <= densa['/m'].tope, '/m on a 3x phone, within the sum of its caps, ' + densa['/m'].tope + ': ' + densa['/m'].bytes);
+        assert.ok(antes['/m'].bytes / densa['/m'].bytes >= 5, '/m on a 3x phone, at least 5 times less than before: ' + (antes['/m'].bytes / densa['/m'].bytes).toFixed(1));
+        /* if the 13 PNG had real transparency: kept as PNG, each large at 700 KB and each thumbnail at its 120 KB cap
+           (24 x 60 KB + 13 x 120 KB, 3.07 MB with every photo loaded) */
         F.limpiarStore();
         for (const o of originals) {
           const n = `${o.id}-1761700000000-1600x1200`, ext = o.isPng ? 'png' : 'jpg', tipo = o.isPng ? 'image/png' : 'image/jpeg', base = o.isPng ? baseP : baseJ;
@@ -460,8 +489,12 @@ module.exports.tests = [
           sql(`update menu_items set photo_url = '${F.PUB + n}.g.${ext}' where id = '${o.id}'`);
         }
         const conPng = await visit('after, the 13 PNG with transparency');
-        for (const p of Object.keys(BUDGET)) {
-          assert.ok(conPng[p].bytes <= BUDGET[p], p + ': with PNG thumbnails, within ' + BUDGET[p] + ' bytes: ' + conPng[p].bytes + ' in ' + conPng[p].n + ' photos');
+        for (const p of PAGINAS) {
+          assert.strictEqual(conPng[p].n, despues[p].n, p + ': with PNG thumbnails, the same photos');
+          assert.strictEqual(conPng[p].grandes, 0, p + ': with PNG thumbnails, no large photo on a 1x screen');
+          assert.ok(conPng[p].tope > despues[p].tope, p + ': some of its thumbnails are PNG, with the 120 KB cap');
+          assert.ok(conPng[p].bytes <= conPng[p].tope, p + ': with PNG thumbnails, within the sum of its caps, ' + conPng[p].tope + ' bytes: ' + conPng[p].bytes + ' in ' + conPng[p].n + ' photos');
+          assert.ok(antes[p].bytes / conPng[p].bytes >= 8, p + ': with PNG thumbnails, at least 8 times less: ' + (antes[p].bytes / conPng[p].bytes).toFixed(1));
         }
       } finally { F.limpiarStore(); }
     }

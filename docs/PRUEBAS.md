@@ -574,16 +574,23 @@ No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local
   - R4, deshacer: nunca tapa una foto nueva (tampoco si llega durante el deshacer) e ignora una línea falsificada. Si otro aparato ya redujo la foto, lo dice. Nada se borra ni se sube dos veces.
   - R5: solo el dueño con el código ve el botón.
   - R6: menú QR, portada y habitaciones usan miniaturas, perezosas, con su tamaño.
-  - R7: presupuesto de bytes de la primera visita a Supabase, con 6 favoritos:
-    - menú QR 11,75 → 0,80 MB, portada 11,98 → 0,86 MB, habitaciones 14,49 → 1,04 MB;
-    - con los 13 PNG transparentes: 1,11 / 1,17 / 1,41 MB (límites 1,5 / 2,5 / 2,5 MB);
-    - un teléfono 3x en el menú QR: 2,23 MB con los favoritos en grande (límite 3 MB).
+  - R7: presupuesto de bytes que cada página pide a Supabase con todas sus fotos cargadas (el peor caso: cada foto se
+    lleva a la vista, llegue o no hasta ahí la carga perezosa del navegador), con 6 favoritos:
+    - cada foto se pide una vez y nada más, cada archivo dentro de su tope, y la página dentro de la suma de esos topes;
+    - menú QR, portada y habitaciones: 34,2 → 2,27 MB cada una (37 miniaturas de 60 KB), al menos 8 veces menos;
+    - con los 13 PNG transparentes: 3,07 MB (24 × 60 KB + 13 × 120 KB);
+    - un teléfono 3x en el menú QR: las mismas miniaturas más la grande de los seis favoritos (350 KB cada una), 4,42 MB.
+    - Antes medía la primera visita, que depende del navegador: en el menú QR, 13 de 37 fotos con Chromium 158 y 28 con
+      el navegador sin ventana (en GitHub, 1,72 MB, más que el límite de 1,5 MB).
   - R8: con el tope de la 0042 imitado, todo lo nuevo sube y se rechaza lo de más de 1 MB o WebP. Usa los mensajes en singular.
 - `tests/e2e/specs/445_fotos_publicas.spec.js` (7 pruebas):
   - C1: el programa copia cada foto del menú y de las TV con sus bytes y SHA-256.
   - C2: con la copia publicada, seis páginas piden cero fotos a Supabase.
   - C3: una copia que falta no muestra foto ni pide a Supabase; una foto nueva sale de Supabase.
-  - C4: las TV bajan cada foto una sola vez en 60–75 s.
+  - C4: las tres TV bajan cada foto una sola vez en 60–75 s, sin caché HTTP, con la CPU 4 veces más lenta y la copia en
+    memoria del navegador borrada cada 10 s. Cada página guarda en memoria los bytes de cada foto del sitio, y el
+    tablero, las diapositivas y las zonas dibujan esa copia (antes, en GitHub, la TV vieja bajaba cada foto de 2 a 5
+    veces por minuto).
   - C5: durante un corte se conservan las copias anteriores. Sin copias, no se escribe ninguna lista, queda la del repositorio (null), el resumen lo dice y la publicación sigue (código 0).
   - C6: el Gestor cuenta las fotos del menú y, para el dueño, las de las TV que esperan la publicación.
   - C7: solo se lista una descarga entera. Se rechazan:
@@ -661,6 +668,9 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
 - 25 preguntas de cinco visitas: la guía contesta todas, cada envío recibe 201 y se guardan 20.
 - Con el registro lleno no se guarda nada nuevo.
 - Un 400, un 402 o un envío sin respuesta no cambian nada de lo que ve el visitante.
+- Se cuenta un resultado por cada POST de la página (su código, o «failed» si no tuvo respuesta) y que haya un POST por
+  pregunta. Lo demás que se vea para esa dirección (como la petición fallida que el navegador de GitHub informó después de
+  cada 201, probablemente su consulta previa CORS) se muestra en el mensaje, sin contarlo.
 
 **Pruebas de reversión anteriores:** con la 0043, la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0043, la 0042 y la 0041. La 310 mueve sus preguntas un minuto atrás antes de la última visita.
 

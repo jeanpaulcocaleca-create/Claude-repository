@@ -4445,7 +4445,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
 - **Version 3, the pages:**
   - A listed photo is shown only from the site copy; a failing copy means no photo, never Supabase. An unlisted photo
     comes from Supabase.
-  - The TVs use one address per photo (the large file) and keep one image per address.
+  - The TVs use one address per photo (the large file) and keep one image per address. Since the CI fix below, each
+    TV page keeps the photo's bytes in memory instead, for this site's copies.
   - The Menu Manager counts the menu photos waiting for the next publish and, for the owner, the TV photos the next
     publish would copy.
   - Known limits: if `fotos-lista.js` itself fails to load, that visit falls back to Supabase; slides starting more than
@@ -4474,6 +4475,42 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - SQL 560 (18) and 565 (18); browser 440 (8) and 445 (7).
   - The migration rehearsal green to 0042 on the version's branch, and 0000–0043 on the integrated tree.
   - Regression specs 010, 090, 110, 130 and 135; the full suite on `25bc645` (D-072).
+- **CI fix (2026-12-09, after GitHub's run of `25bc645`; PR #8):** GitHub's runner (Playwright 1.56.1, its own headless
+  Chromium 141) failed R7 and C4. Both had passed here with Chromium 158.
+  - **R7 measured a browser, not the photos.**
+    - It counted what a first visit asks, and that is as many photos as the browser's lazy loading reaches. On the
+      QR menu that was 13 of 37 with Chromium 158 and 28 with the headless shells.
+    - On GitHub that came to 1,720,320 bytes, over the former 1.5 MB.
+    - The test now loads every photo of each page (each scrolled into view) and checks three things:
+      - each photo is asked once and nothing else;
+      - each file is within its cap;
+      - the page is within the sum of those caps.
+    - Each page now measures 34.2 → 2.27 MB, 37 thumbnails at 60 KB. With the 13 PNG transparent it is 3.07 MB.
+      A 3x phone measures 4.42 MB: the six favourites' large photos at 350 KB each.
+    - The figures under «Measured» above are first visits with the full Chromium (13 photos on the QR menu).
+  - **C4: the TVs downloaded photos again.**
+    - The old board downloaded each photo 2 to 5 times in 60 s with the HTTP cache off. It kept one Image per address,
+      but two things asked the browser for that address again:
+      - each slide drew a new CSS background;
+      - each menu reading drew new board pictures.
+    - The browser downloads the address again whenever its own memory copy is gone. Holding an Image does not keep
+      that copy.
+    - This was reproduced here by dropping that copy every 10 s (`Network.clearBrowserCache`), with the CPU 4x slower:
+      - the pages of `dc79082` failed on all three TVs, in Chromium 158 full and headless shell;
+      - `tv.html` made 17 downloads for 6 photos;
+      - the promotions TV made 11 for 7, and the menu TV 9 for 7.
+    - The fix, `HG_FOTOS.enMemoria` in `fotos.js`: each TV page fetches each of this site's photos once and keeps its
+      bytes as an object address. Every board picture, slide and zone draws from that copy, so no later download
+      depends on the browser's cache.
+    - The screens look and behave as before. A board photo that fails still shows the empty square, and is asked for
+      again after the retry time. A slide whose photo fails shows the canopy background, which before it did only once
+      the failure was already known.
+    - A photo on another host (Supabase, newer than the last publish) is still drawn by its address. Reading its bytes
+      would need CORS, and that path is unchanged.
+    - C4 now runs under those conditions in both browsers.
+  - **R4, seen once here while checking:** it read the record's summary after a reload in the frame before `lang.js`
+    translated it, and got «Record of changes (4)». It now waits up to 10 s for the Spanish text and then checks it as
+    before.
 - **Not verified:**
   - any café device, Safari and the TVs;
   - the real «Publish website» run;
@@ -4622,6 +4659,22 @@ docs-only scope; a comment only) until the next commit, which replaces them with
 - Browser spec 446 (3 tests).
 - The migration rehearsal 0000–0043 as the non-superuser editor; lint; the no-touch check; the full suite on `25bc645`
   (D-072).
+
+**CI fix (2026-12-09, after GitHub's run of `25bc645`; PR #8).** On GitHub's runner (Playwright 1.56.1, Chromium 141
+headless shell) spec 446 failed C1 to C3.
+- **What was seen.** A 'failed' request to the questions address came after every 201 the gateway gave, but never after
+  an answer the test itself fulfilled. C1 counted 50 outcomes for 25 questions.
+- **What it was not.** Here (Chromium 153 and 158, full and headless shell) every request, response and failure was
+  logged:
+  - the page sends one POST per question;
+  - its CORS preflight is answered inside Playwright's interception and reported to no listener.
+  So the page does not post twice, and `index.html` is unchanged.
+- **The likely cause.** Playwright 1.56.1 turns a network failure of a request it had not announced into a 'request'
+  plus 'requestfailed'. An older browser's report of the preflight produces exactly that. This is inferred, not
+  observed: Chromium 141 cannot be run here.
+- **The fix, in the test.** The listeners count POSTs only, one outcome each. A POST that got no answer is still
+  'failed', and a page that posted twice still fails (checked with a page changed to do so). Anything else seen for
+  the address is shown in the messages.
 
 **Not verified.**
 - Nothing ran on GitHub.

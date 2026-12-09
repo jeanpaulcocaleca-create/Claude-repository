@@ -2,16 +2,36 @@
    unchanged. The page posts each chat question anonymously and never reads the answer: with the guard a question over a
    cap is simply not kept (the API answers 201 and stores nothing), and any other refusal (400 for a question too long,
    402 like the November outage, no answer at all) leaves the visitor's chat exactly as it was. Each question here waits
-   for its post's answer before the next one, so none arrives in the same instant as another. */
+   for its post's answer before the next one, so none arrives in the same instant as another.
+   What is counted: one outcome for each POST the page sends, its HTTP status, or 'failed' when it got no answer at all.
+   GitHub's runner (Playwright 1.56.1's own headless shell, Chromium 141) reported a 'failed' request to this address
+   after every 201 the gateway gave (2026-12-09, commit 25bc645: 50 outcomes for 25 questions), never after an answer
+   the test itself fulfilled. With Chromium 153 and 158 here the page sends one POST per question and its CORS preflight
+   (an OPTIONS to the same address, the headers apikey/authorization/prefer ask for one) is answered by Playwright's
+   own interception and reported to no listener; Playwright 1.56.1 turns a network failure of a request it had not
+   announced into a 'request' plus 'requestfailed' (crNetworkManager _onLoadingFailed), which is what an older
+   browser's report of the preflight produces. So the listeners count POSTs only, one outcome each: a POST that failed
+   after its answer stays its answer, a POST that never got one is 'failed'. Everything else seen for the address is
+   kept in pg.otras and shown in the messages, so a run that disagrees says what it saw. */
 'use strict';
 const assert = require('assert');
 const { page, goto, until, sql } = require('../lib');
 
 async function openChat(browser, lang) {
   const pg = await page(browser, { lang: lang || 'en', viewport: { width: 1280, height: 860 } });
-  pg.posts = [];
-  pg.on('response', (r) => { if (/\/rest\/v1\/chat_questions/.test(r.url()) && r.request().method() === 'POST') pg.posts.push(r.status()); });
-  pg.on('requestfailed', (r) => { if (/\/rest\/v1\/chat_questions/.test(r.url())) pg.posts.push('failed'); });
+  pg.posts = []; pg.sent = 0; pg.otras = [];
+  const log = (r) => /\/rest\/v1\/chat_questions/.test(r.url()), answered = new WeakSet();
+  pg.on('request', (r) => { if (log(r) && r.method() === 'POST') pg.sent++; });
+  pg.on('response', (r) => {
+    if (!log(r)) return;
+    if (r.request().method() === 'POST') { answered.add(r.request()); pg.posts.push(r.status()); }
+    else pg.otras.push(r.request().method() + ' ' + r.status());
+  });
+  pg.on('requestfailed', (r) => {
+    if (!log(r)) return;
+    if (r.method() === 'POST' && !answered.has(r)) pg.posts.push('failed');
+    else pg.otras.push(r.method() + (answered.has(r) ? ' failed after its answer: ' : ' failed: ') + (r.failure() || {}).errorText);
+  });
   await goto(pg, '/');
   await pg.click('#chatFab');
   await until(() => pg.isVisible('#chatInput'), 8000, 'the chat opened');
@@ -42,8 +62,9 @@ module.exports.tests = [
           assert.ok(/6|open|hour/i.test(a), 'answered with the hours: ' + a);
         }
       }
-      const posts = [].concat(...pages.map((p) => p.posts));
-      assert.strictEqual(posts.length, 25);
+      const posts = [].concat(...pages.map((p) => p.posts)), otras = [].concat(...pages.map((p) => p.otras));
+      assert.strictEqual(pages.reduce((a, p) => a + p.sent, 0), 25, 'one POST for each question; also seen: ' + JSON.stringify(otras));
+      assert.strictEqual(posts.length, 25, 'one outcome for each POST; also seen: ' + JSON.stringify(otras));
       assert.deepStrictEqual([...new Set(posts)], [201], 'every post answered 201: kept or not, the page is told nothing else');
       assert.strictEqual(kept(), 20, 'the log keeps 20 questions a minute for all the visitors together');
       assert.strictEqual(sql("select count(distinct session) || ' ' || string_agg(distinct matched, ',') from public.chat_questions"), '5 hours',
@@ -66,7 +87,8 @@ module.exports.tests = [
       const a1 = await ask(pg, '¿Cuál es el horario?');
       const a2 = await ask(pg, '¿Cómo llego?');
       assert.ok(a1 && a2 && a1 !== a2, 'two answers: ' + a1 + ' / ' + a2);
-      assert.deepStrictEqual(pg.posts, [201, 201]);
+      assert.deepStrictEqual(pg.posts, [201, 201], 'also seen: ' + JSON.stringify(pg.otras));
+      assert.strictEqual(pg.sent, 2, 'one POST for each question');
       assert.strictEqual(kept(), 20000, 'nothing new kept');
       assert.deepStrictEqual(pg.errors, []);
     }
@@ -93,7 +115,9 @@ module.exports.tests = [
       }
       const a = await ask(pg, 'Where can I see a quetzal?');
       assert.ok(/quetzal/i.test(a), 'and after them, as before: ' + a);
-      assert.deepStrictEqual(pg.posts, [400, 201, 400, 402, 'failed', 201], 'what was answered, in order (the first, the test\'s own post)');
+      assert.deepStrictEqual(pg.posts, [400, 201, 400, 402, 'failed', 201],
+                             'what was answered, in order (the first, the test\'s own post); also seen: ' + JSON.stringify(pg.otras));
+      assert.strictEqual(pg.sent, 6, 'one POST for each question, and the test\'s own');
       assert.strictEqual(kept(), 2, 'the two the API accepted');
       assert.deepStrictEqual(pg.errors, []);
     }

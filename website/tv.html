@@ -181,23 +181,58 @@ var SKIP_CATS = {'Extras & Combos': 1};
 var LEAF = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 3.3C9.5 3.6 4.6 9 4.4 15.9c0 1.8.4 3.4 1.2 4.8.5-4 2.3-8.1 5.9-11-2.7 3.5-4.2 7.8-4.3 11.6.7.3 1.5.4 2.3.4 3 0 5.6-1.2 7.4-3.3 2.6-3.1 3-9.6.7-15.1z"/></svg>';
 /* version 3 (docs/ACTIVACION-FOTOS.md): the brand pictures are this site's own copies (assets/, ASSETS.md, fetched at
    every publish), and a menu photo is this site's copy when the publish listed it (fotos.js): never Supabase for a listed
-   one. One address per photo for the board and the slides (the large photo), and ONE image object kept per address for
-   the page's life: a slide drawn again (a new background) then reuses the picture this page already holds instead of
-   downloading it again, even on a TV browser without an HTTP cache. A photo that does not load counts as no photo, and
-   is asked for again after 5 minutes (one bad answer never hides it for the day). */
+   one. One address per photo for the board and the slides (the large photo), downloaded ONCE for the page's life: this
+   site's copy is kept in memory (fotos.js, enMemoria) and the board's pictures, every slide and every mosaic cell draw
+   that memory copy, so a slide drawn again, or the board drawn again at each reading, never asks for the address again,
+   whatever the TV browser's cache does. An image object kept per address was not enough: a new picture or background
+   with the same address goes back to the browser, which downloaded it again whenever its own memory copy was gone
+   (GitHub's runner: each photo 2 to 5 times a minute; 445 C4). A photo on another host (Supabase: newer than the last
+   publish) is kept as one image object and drawn by its address, as before. A photo that does not load counts as no
+   photo, and is asked for again after 5 minutes (one bad answer never hides it for the day).
+   VIVAS[address]: {src: what to draw once it is here (the memory copy, or the address itself on another host),
+   ok: true, false, or null while on its way, avisar: what waits for it} */
 var CANOPY = 'assets/canopy.jpg';
 var VIVAS = {}, FALLO = {};
-function guardada(u){
-  var a = window.HG_FOTOS ? HG_FOTOS.tv(u) : u;
-  if (!VIVAS[a] || (FALLO[a] && Date.now() - FALLO[a] > 300000)){
-    var im = new Image();
-    im.onload = function(){ delete FALLO[a]; };
-    im.onerror = function(){ FALLO[a] = Date.now(); };
-    delete FALLO[a]; im.src = a; VIVAS[a] = im;
+function direccion(u){ return window.HG_FOTOS ? HG_FOTOS.tv(u) : u; }
+/* the photo at u: f(src) once it is here, f(null) when it does not load (at once when already known) */
+function guardada(u, f){
+  var a = direccion(u), v = VIVAS[a];
+  if (!v || (FALLO[a] && Date.now() - FALLO[a] > 300000)){
+    var w = v = VIVAS[a] = {src: null, ok: null, avisar: []};
+    var listo = function(src){
+      if (w.ok !== null) return;
+      w.ok = !!src; w.src = src || null;
+      if (src) delete FALLO[a]; else FALLO[a] = Date.now();
+      w.avisar.splice(0).forEach(function(g){ try { g(w.src); } catch (e) {} });
+    };
+    delete FALLO[a];
+    if (!(window.HG_FOTOS && HG_FOTOS.enMemoria && HG_FOTOS.enMemoria(a, listo))){
+      var im = new Image(); w.im = im;
+      im.onload = function(){ listo(a); };
+      im.onerror = function(){ listo(null); };
+      im.src = a;
+    }
   }
-  return a;
+  if (f){ if (v.ok !== null) f(v.src); else v.avisar.push(f); }
+  return v;
 }
-function slideFoto(u){ if (!u) return CANOPY; var a = guardada(u); return FALLO[a] ? CANOPY : a; }
+/* a slide's photo: its address as data-foto, drawn by pintar() once the slide is on the page; no photo: the canopy */
+function slideFoto(u){
+  if (!u) return 'style="background-image:url(\'' + CANOPY + '\')"';
+  return 'data-foto="' + esc(direccion(u)).replace(/"/g, '&quot;') + '"';
+}
+/* the photos of a slide just drawn: each one's background once the photo is here (the memory copy), the canopy when it
+   does not load */
+function pintar(capa){
+  var els = capa.querySelectorAll('[data-foto]');
+  for (var i = 0; i < els.length; i++) (function(el){
+    guardada(el.getAttribute('data-foto'), function(src){
+      el.style.backgroundImage = "url('" + String(src || CANOPY).replace(/'/g, '%27') + "')";
+    });
+  })(els[i]);
+}
+/* a picture of the board: the photo once it is here, the empty square when it does not load */
+function sinFoto(im){ var sp = document.createElement('span'); sp.className = 'noph'; if (im.parentNode) im.parentNode.replaceChild(sp, im); }
 
 var settings = {mode:'cycle', rotation:'auto', menu_seconds:25, slide_seconds:8, theme:'auto',
   tagline:'coffee + pastry save ₡500 · sandwich + coffee save ₡500'};
@@ -323,9 +358,10 @@ function renderBoard(cats){
           var row = document.createElement('div'); row.className = 'it';
           if (it.photo_url){
             var im = document.createElement('img'); im.className='ph'; im.alt='';
-            im.onerror = function(){ var sp = document.createElement('span'); sp.className = 'noph'; if (this.parentNode) this.parentNode.replaceChild(sp, this); };
-            im.src = guardada(it.photo_url);
+            im.setAttribute('data-foto', direccion(it.photo_url));
+            im.onerror = function(){ sinFoto(this); };
             row.appendChild(im);
+            (function(im){ guardada(it.photo_url, function(src){ if (src) im.src = src; else sinFoto(im); }); })(im);
           } else {
             var sp = document.createElement('span'); sp.className='noph'; row.appendChild(sp);
           }
@@ -454,8 +490,7 @@ function slideHTML(s){
     var cols = odd ? (n + 1) / 2 : (n <= 4 ? 2 : (n <= 6 ? 3 : 4));
     var rows = odd ? 2 : Math.ceil(n / cols);
     var cells = s.items.map(function(gi, i){
-      var ph = slideFoto(gi.photo_url).replace(/'/g,'%27');
-      return '<div class="cell' + (odd && i === 0 ? ' hero' : '') + '" style="background-image:url(\'' + ph + '\')"></div>';
+      return '<div class="cell' + (odd && i === 0 ? ' hero' : '') + '" ' + slideFoto(gi.photo_url) + '></div>';
     }).join('');
     var names = s.items.map(function(gi){ return gi.name; }).join(' \u00b7 ');
     return '<div class="mosaic" style="grid-template-columns:repeat(' + cols + ',1fr);grid-template-rows:repeat(' + rows + ',1fr)">' + cells + '</div>' +
@@ -467,8 +502,7 @@ function slideHTML(s){
       '</div>';
   }
   var it = s.it;
-  var photo = slideFoto(it.photo_url);
-  return '<div class="photo" style="background-image:url(\'' + photo.replace(/'/g,'%27') + '\')"></div>' +
+  return '<div class="photo" ' + slideFoto(it.photo_url) + '></div>' +
     '<div class="scrim"></div>' +
     '<div class="txt">' +
       '<div class="kick">' + esc(s.cat) + '</div>' +
@@ -484,6 +518,7 @@ function showSlide(ix){
   var front = document.getElementById(frontIsA ? 'slideB' : 'slideA');
   var back  = document.getElementById(frontIsA ? 'slideA' : 'slideB');
   front.innerHTML = slideHTML(slides[ix % slides.length]);
+  pintar(front);
   front.classList.add('on');
   back.classList.remove('on');
   frontIsA = !frontIsA;
