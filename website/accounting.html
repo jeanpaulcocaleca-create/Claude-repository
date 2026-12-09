@@ -1575,6 +1575,10 @@ async function loadPayroll(){
      and never hold the approval back. A database without 0046: nothing */
   var kept = {}, kr; try { kr = await db.rpc('reloj_guardadas_periodo', {p_period_id: PAYP.id}); } catch (x){ kr = {error: x}; }
   ((!kr.error && kr.data && kr.data.ok && kr.data.people) || []).forEach(function(k){ kept[k.staff_id] = k; });
+  /* an open shift whose clock-out is a kept punch still stops the approval (as any open shift): named, so the manager
+     reviews that punch in Time clock (approving it closes the shift in «hours» mode) or closes the shift by hand */
+  var keptOpen = {};
+  ((!kr.error && kr.data && kr.data.ok && kr.data.abiertos) || []).forEach(function(a){ keptOpen[a.staff_id] = (keptOpen[a.staff_id] || 0) + 1; });
   var people = (r.data.people || []).slice(), had = {};
   people.forEach(function(x){ had[x.staff_id] = 1; });
   Object.keys(kept).forEach(function(id){ if (!had[id]) people.push({staff_id: id, name: kept[id].name, hours: 0, shifts: 0}); });
@@ -1593,6 +1597,7 @@ async function loadPayroll(){
       if (+k.rechazadas) flags.push(k.rechazadas + ' kept punches rejected');
       if (+k.tope) flags.push(k.tope + ' kept punches over the daily cap');
     }
+    if (keptOpen[x.staff_id]) flags.push(keptOpen[x.staff_id] + ' open shifts whose clock-out is a kept punch: review it in Time clock, or close the shift by hand');
     var t = document.createElement('tr');
     t.innerHTML = '<td>' + esc(x.name) + '</td><td class="num">' + esc(Number(x.hours || 0).toLocaleString('fr-FR', {maximumFractionDigits: 2})) + '</td><td class="num">' + esc(x.shifts) +
       '</td><td' + (flags.length ? ' style="color:var(--bad)"' : '') + '>' + esc(flags.join(' · ')) + '</td>';

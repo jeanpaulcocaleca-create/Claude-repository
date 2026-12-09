@@ -626,7 +626,8 @@ var ERR = {
   owner_lock_needs_code: "Only the owner, from their own login with the phone code, can remove an owner's PIN lock.",
   /* version 6 (migration 0046): punches kept on the tablet */
   tope_duro: 'Too many kept punches for this person today. Write it on the paper sheet and tell a manager.',
-  nada: 'Pick at least one kept punch.', demasiadas: 'Too many at once. Pick fewer.'
+  nada: 'Pick at least one kept punch.', demasiadas: 'Too many at once. Pick fewer.',
+  apagado: 'The switch is off: kept punches can only be rejected. Enter the shift by hand in Hours.'
 };
 /* Approval blocks are hidden for the owner login (supabase/access.sql lets it act directly).
    If the database still asks for a manager PIN, the block reappears with an explanation. */
@@ -723,7 +724,7 @@ function clockOnPaper(){
   clockRetry = setTimeout(function(){ if (!document.getElementById('appView').hidden && curTab === 'clock') loadClock(); }, 30000);
 }
 var DOWN_PAPER = 'Punches cannot be saved now. Write your name, the date and the time you start or finish on the paper sheet; a manager enters it in Hours later.';
-var DOWN_KEPT = 'Tap your name: this tablet keeps your punch and sends it when the system answers. It counts only after you confirm it with your PIN and a manager approves it. Without this tablet, the paper sheet.';
+var DOWN_KEPT = 'Tap your name: this tablet keeps your punch and sends it when the system answers. It adds no hours until you confirm it with your PIN and a manager reviews it. Without this tablet, the paper sheet.';
 function clockBack(){
   if (!clockDown) return;
   clockDown = false; clearTimeout(clockRetry);
@@ -873,37 +874,41 @@ async function keptSync(){
   if (f.sent) await keptLoad(true);
   return f;
 }
-/* the person's last kept punch still waiting: on this tablet, or in the system (their chain) */
+/* the person's last kept punch still waiting: on this tablet, or in the system (their chain), with what their next
+   punch does (next: 'in' or 'out'; the system's word for it, reloj_guardadas_estado › cadena › siguiente) */
 function keptLast(id){
   var mine = keptPending().filter(function(k){ return k.staff_id === id; });
-  if (mine.length) return mine[mine.length - 1];
+  if (mine.length){ var k = mine[mine.length - 1]; return Object.assign({}, k, {next: k.kind === 'in' ? 'out' : 'in'}); }
   var c = keptEst && (keptEst.cadena || []).find(function(x){ return x.staff_id === id; });
-  return c ? {kind: c.kind, at: c.device_at} : null;
+  return c ? {kind: c.kind, at: c.device_at, next: c.siguiente === 'out' ? 'out' : c.siguiente === 'in' ? 'in' : (c.kind === 'in' ? 'out' : 'in')} : null;
 }
 function keptWhen(iso){ var d = new Date(iso); return d.toDateString() === new Date().toDateString() ? fmtTime(d) : fmtDay(d) + ' ' + fmtTime(d); }
 function keptAtText(k){ return (k.kind === 'in' ? 'Clock-in at ' : 'Clock-out at ') + keptWhen(k.at || k.device_at); }
 function keptCardText(k){ return (k.kind === 'in' ? 'Kept clock-in at ' : 'Kept clock-out at ') + keptWhen(k.at || k.device_at) + ' · pending'; }
 /* keep a punch: never more than the day's cap for one person (the system's rule, 4), counting what it already holds */
-function keptAdd(st, kind, why){
+function keptAdd(st, kind, why, id){
   var day = crDayKey(new Date().toISOString()), ids = {}, n = 0;
   keptList().concat((keptEst && keptEst.pendientes) || []).forEach(function(k){
     var at = k.at || k.device_at;
     if (k.staff_id === st.id && !ids[k.id] && crDayKey(at) === day){ ids[k.id] = 1; n++; }
   });
   if (n >= (keptRules().tope || 4)) return null;
-  var k = {id: keptUuid(), staff_id: st.id, name: st.name, kind: kind, at: new Date().toISOString(), why: why, state: 'pendiente'};
+  var k = {id: id || keptUuid(), staff_id: st.id, name: st.name, kind: kind, at: new Date().toISOString(), why: why, state: 'pendiente'};
   var list = keptList(); list.push(k); keptSave(list);
   return k;
 }
-var keptTarget = null, keptWhy = null;
-var KM_DOWN = 'The system is not answering. This tablet keeps your punch and sends it when the system answers. It counts only after you confirm it with your PIN and a manager approves it.';
+var keptTarget = null, keptWhy = null, keptReuse = null;
+var KM_DOWN = 'The system is not answering. This tablet keeps your punch and sends it when the system answers. It adds no hours until you confirm it with your PIN and a manager reviews it.';
 var KM_UNKNOWN = 'The system did not answer: it is not known whether your punch was saved. This tablet can keep it too; if both arrive, the manager approves only one.';
 function keptOpen(st, how){
   keptTarget = st;
   keptWhy = how === 'unknown' ? 'sin respuesta del sistema' : navigator.onLine === false ? 'sin conexión' : 'el sistema no responde';
+  /* the copy of a punch with a PIN that got no answer keeps that punch's number: if the system did save it, the copy
+     arriving later is answered «ya estaba» and nothing is counted twice */
+  keptReuse = pinRetry && pinRetry.staff_id === st.id && Date.now() - pinRetry.t < PIN_RETRY_MS ? pinRetry.id : null;
   document.getElementById('kmTitle').textContent = st.name;
   document.getElementById('kmSub').textContent = how === 'unknown' ? KM_UNKNOWN : KM_DOWN;
-  var kl = keptLast(st.id), likely = kl ? (kl.kind === 'in' ? 'out' : 'in') : (openByStaff[st.id] ? 'out' : 'in');
+  var kl = keptLast(st.id), likely = kl ? kl.next : (openByStaff[st.id] ? 'out' : 'in');
   document.getElementById('kmIn').className = likely === 'in' ? '' : 'ghost';
   document.getElementById('kmOut').className = likely === 'out' ? '' : 'ghost';
   document.getElementById('kmErr').textContent = '';
@@ -912,9 +917,9 @@ function keptOpen(st, how){
 }
 function keptChoose(kind){
   if (!keptTarget) return;
-  var st = keptTarget, k = keptAdd(st, kind, keptWhy);
+  var st = keptTarget, k = keptAdd(st, kind, keptWhy, keptReuse);
   if (!k){ document.getElementById('kmErr').textContent = 'This tablet cannot keep more punches for this person today. Write this one on the paper sheet.'; return; }
-  document.getElementById('keptModal').hidden = true; keptTarget = null;
+  document.getElementById('keptModal').hidden = true; keptTarget = null; keptReuse = null;
   toast(st.name + (kind === 'in' ? ': clock-in kept on this tablet · pending' : ': clock-out kept on this tablet · pending'), true);
   if (clockDown) clockOnPaper(); else renderClock();
 }
@@ -956,13 +961,16 @@ document.getElementById('keptLeftDone').addEventListener('click', function(){
   keptSave(keptList().filter(function(k){ return k.state === 'pendiente'; }));
   keptRender();
 });
-/* the PIN window, in «confirm» mode: the person ticks their kept punches; OK says they are theirs, «Not mine» that not */
-var pinMode = 'punch';
+/* the PIN window, in «confirm» mode: the person ticks their kept punches; OK says they are theirs, «Not mine» that not.
+   In «ask» mode (a punch with a PIN answered «por_confirmar»): the clock asks about the one kept punch the system named
+   before it records the punch; OK: it is mine, «Not mine»: it is not; cancel: nothing is recorded */
+var pinMode = 'punch', pinAsk = null;
 function pinModeSet(m){
   pinMode = m;
   document.getElementById('pinList').hidden = m !== 'confirm';
-  document.getElementById('pinNotMine').hidden = m !== 'confirm';
+  document.getElementById('pinNotMine').hidden = m !== 'confirm' && m !== 'ask';
   if (m !== 'confirm') document.getElementById('pinList').textContent = '';
+  if (m !== 'ask') pinAsk = null;
 }
 function keptConfirmOpen(g){
   pinModeSet('confirm');
@@ -972,7 +980,7 @@ function keptConfirmOpen(g){
   var list = document.getElementById('pinList'); list.textContent = '';
   g.items.forEach(function(p){
     var lab = document.createElement('label'); lab.className = 'checkline';
-    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; cb.value = p.id;
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = false; cb.value = p.id;     /* the person ticks each one */
     var t = document.createElement('span'); t.textContent = keptAtText(p);
     lab.appendChild(cb); lab.appendChild(t); list.appendChild(lab);
   });
@@ -997,7 +1005,7 @@ async function keptConfirmGo(si){
   toast(who.name + (si ? ': kept punches confirmed. A manager reviews them.' : ': kept punches marked as not yours. A manager reviews them.'), true);
   keptAt = 0; loadClock();
 }
-document.getElementById('pinNotMine').addEventListener('click', function(){ keptConfirmGo(false); });
+document.getElementById('pinNotMine').addEventListener('click', function(){ if (pinMode === 'ask') pinPunch(false); else keptConfirmGo(false); });
 
 /* ---------- clock view ---------- */
 async function loadClock(){
@@ -1013,7 +1021,7 @@ async function loadClock(){
   }
   clockBack();
   openByStaff = {};
-  (rs[0].data || []).forEach(function(e){ openByStaff[e.staff_id] = e; });
+  (rs[0].data || []).forEach(function(e){ var o = openByStaff[e.staff_id]; if (!o || new Date(e.clock_in) > new Date(o.clock_in)) openByStaff[e.staff_id] = e; });
   var seen = {};
   todayEntries = [];
   (rs[0].data || []).concat(rs[1].data || []).forEach(function(e){
@@ -1087,15 +1095,19 @@ var pinTarget = null;
 function openPin(st){
   pinTarget = st; pinModeSet('punch');
   document.getElementById('pinTitle').textContent = st.name;
-  var kl = keptOn() ? keptLast(st.id) : null;      /* version 6: after a kept punch, its opposite */
-  document.getElementById('pinSub').textContent = (kl ? kl.kind === 'in' : openByStaff[st.id])
+  var kl = keptOn() ? keptLast(st.id) : null;      /* version 6: what the system says the next punch is */
+  document.getElementById('pinSub').textContent = (kl ? kl.next === 'out' : openByStaff[st.id])
     ? 'Type your PIN to clock OUT.' : 'Type your PIN to clock IN.';
   document.getElementById('pinErr').textContent = '';
   document.getElementById('pinInput').value = '';
   document.getElementById('pinModal').hidden = false;
   document.getElementById('pinInput').focus();
 }
-document.getElementById('pinCancel').addEventListener('click', function(){ document.getElementById('pinModal').hidden = true; });
+document.getElementById('pinCancel').addEventListener('click', function(){
+  document.getElementById('pinModal').hidden = true;
+  if (pinMode === 'ask' && pinTarget) toast(pinTarget.name + ': nothing was recorded. Punch again when you are ready.', true);
+  pinModeSet('punch');
+});
 document.getElementById('pinPad').addEventListener('mousedown', function(e){ if (e.target.closest('button')) e.preventDefault(); });   /* keys never steal focus from the PIN box */
 document.getElementById('pinPad').addEventListener('click', function(e){
   var b = e.target.closest('button[data-k]'); if (!b || !e.isTrusted) return;   /* a key pressed by a script types nothing */
@@ -1106,33 +1118,46 @@ document.getElementById('pinPad').addEventListener('click', function(e){
   document.getElementById('pinErr').textContent = '';
 });
 document.getElementById('startAddBtn').addEventListener('click', function(){ openStaffEditor(null); });
-document.getElementById('pinForm').addEventListener('submit', async function(e){
+/* version 6: the number of a punch with a PIN that got no answer is kept for 2 minutes, so that tapping again (or the
+   copy this tablet keeps) is the same punch: if the system saved it, it answers «ya estaba» instead of a second punch */
+var pinRetry = null, PIN_RETRY_MS = 120000;
+document.getElementById('pinForm').addEventListener('submit', function(e){
   e.preventDefault();
   if (!pinTarget) return;
   if (pinMode === 'confirm'){ keptConfirmGo(true); return; }      /* version 6: «these kept punches are mine» */
+  pinPunch(pinMode === 'ask' ? true : null);                       /* version 6, «ask» mode: OK = «it is mine» */
+});
+async function pinPunch(esMia){
+  if (!pinTarget) return;
   var val = document.getElementById('pinInput').value.trim();
-  var btn = document.getElementById('pinGo');
+  var btn = document.getElementById('pinGo'), who = pinTarget, ask = pinMode === 'ask' ? pinAsk : null;
+  if (ask && !val){ document.getElementById('pinErr').textContent = 'Type the PIN.'; document.getElementById('pinInput').focus(); return; }
   btn.disabled = true;
   var wasOnline = navigator.onLine !== false;
   /* the PIN is checked inside the database; the page never sees anyone's PIN. Version 6 on: the kept punches go up
-     first (oldest first), then reloj_marcar (clock_punch itself while the person has no kept punch waiting) */
+     first (oldest first), then reloj_marcar (clock_punch itself unless a kept punch of the person says otherwise) */
   var keep = keptOn(), sent = true, r;
   if (keep){
     var f = await keptFlush();
     if (f.down){ sent = false; r = {error: {message: 'no answer'}, status: 0}; }
     else {
-      try { r = await db.rpc('reloj_marcar', {p_staff_id: pinTarget.id, p_pin: val, p_client_id: keptUuid(), p_station: posStation()}); } catch (x){ r = {error: x}; }
-      if (r.error && isMissingTables(r.error)) r = await db.rpc('clock_punch', {p_staff_id: pinTarget.id, p_pin: val});
+      var cid = pinRetry && pinRetry.staff_id === who.id && Date.now() - pinRetry.t < PIN_RETRY_MS ? pinRetry.id : keptUuid();
+      var args = {p_staff_id: who.id, p_pin: val, p_client_id: cid, p_station: posStation()};
+      if (ask && esMia !== null){ args.p_marca = ask.id; args.p_es_mia = esMia; }
+      try { r = await db.rpc('reloj_marcar', args); } catch (x){ r = {error: x}; }
+      if (r.error && isMissingTables(r.error)) r = await db.rpc('clock_punch', {p_staff_id: who.id, p_pin: val});
+      pinRetry = noAnswer(r) ? {staff_id: who.id, id: cid, t: Date.now()} : null;
     }
-  } else r = await db.rpc('clock_punch', {p_staff_id: pinTarget.id, p_pin: val});
+  } else r = await db.rpc('clock_punch', {p_staff_id: who.id, p_pin: val});
   btn.disabled = false;
   if (noAnswer(r)){
+    pinModeSet('punch');
     if (keep){
       /* version 6: the tablet offers to keep it (in or out: the system's answer is unknown) */
       document.getElementById('pinInput').value = '';
       document.getElementById('pinModal').hidden = true;
       clockOnPaper();
-      keptOpen(pinTarget, sent && unknownOutcome(r, wasOnline) ? 'unknown' : 'down');
+      keptOpen(who, sent && unknownOutcome(r, wasOnline) ? 'unknown' : 'down');
       return;
     }
     /* not kept on this device: the paper sheet (version 1). A punch sent and never answered may be in the system
@@ -1144,25 +1169,40 @@ document.getElementById('pinForm').addEventListener('submit', async function(e){
     clockOnPaper();
     return;
   }
+  /* version 6: a kept punch of the person's, from this tablet and not confirmed, decides what this punch is: the clock
+     asks about it first (nothing was recorded); the answer goes with the PIN typed again */
+  if (!r.error && r.data && r.data.error === 'por_confirmar' && r.data.marca){
+    pinModeSet('ask'); pinAsk = r.data.marca;
+    document.getElementById('pinSub').textContent = (pinAsk.kind === 'in' ? 'This tablet kept a clock-in for you at ' : 'This tablet kept a clock-out for you at ')
+      + keptWhen(pinAsk.device_at) + '. Is it yours? Type your PIN again. OK: it is mine. «Not mine»: it is not.';
+    document.getElementById('pinErr').textContent = '';
+    document.getElementById('pinInput').value = '';
+    document.getElementById('pinInput').focus();
+    return;
+  }
   if (r.error || !r.data || !r.data.ok){
     document.getElementById('pinErr').textContent = errMsg(r);
     document.getElementById('pinInput').value = '';
     document.getElementById('pinInput').focus();
     return;
   }
-  document.getElementById('pinModal').hidden = true;
+  document.getElementById('pinModal').hidden = true; pinModeSet('punch');
+  document.getElementById('pinInput').value = '';
   if (keep) keptAt = 0;
   if (r.data.guardada){
-    /* version 6: the person has kept punches waiting, so this one is kept with them (confirmed by the PIN) */
-    toast(pinTarget.name + (r.data.action === 'out' ? ': clock-out kept · pending review' : ': clock-in kept · pending review'), true);
+    /* version 6: the clock-out of the person's kept clock-in, kept with it (confirmed by the PIN) for the manager */
+    toast(who.name + (r.data.action === 'out' ? ': clock-out kept · pending review' : ': clock-in kept · pending review'), true);
   } else if (r.data.action === 'out'){
     var ms = new Date(r.data.clock_out).getTime() - new Date(r.data.clock_in).getTime();
-    toast(pinTarget.name + ' clocked out · ' + dur(ms) + ' this shift', true);
+    toast(who.name + ' clocked out · ' + dur(ms) + ' this shift', true);
+  } else if (r.data.abierto){
+    /* version 6: the open shift has a kept clock-out waiting for review, so this punch opened a new shift */
+    toast(who.name + ' clocked in at ' + fmtTime(new Date()) + ' · a new shift: the earlier one waits for its kept clock-out to be reviewed', true);
   } else {
-    toast(pinTarget.name + ' clocked in at ' + fmtTime(new Date()), true);
+    toast(who.name + ' clocked in at ' + fmtTime(new Date()), true);
   }
   loadClock();
-});
+}
 
 /* ---------- hours view ---------- */
 document.querySelectorAll('#hoursView .tabs [data-range]').forEach(function(b){
@@ -1556,8 +1596,8 @@ function giveDayBack(dv, row){
    to reject), with their PIN in the log's approval box (#lgApprove), or the owner with the phone code at once.
    Approving one takes its pair with it (the in and the out of one shift). Hidden on a database without 0046 */
 var kpRun = 0, kpData = null;
-var KP_MODE = {off: 'The switch is off: approving records the decision only, it adds no hours.',
-               note: 'Note mode: an approved punch is a note for the payroll, it adds no hours.',
+var KP_MODE = {off: 'The switch is off: kept punches can only be rejected. Enter the shift by hand in Hours.',
+               note: 'Note mode: an approved punch is a note for the payroll, it adds no hours (except a shift punched with the PIN at the clock).',
                hours: 'Hours mode: an approved punch adds its hours as a shift.'};
 var KP_WORD = {confirmada: 'confirmed by the person', negada: 'the person says it is not theirs'};
 var KP_FLAG = {tope: 'over the daily cap', reloj: "the tablet's clock was off", futura: 'time in the future', antigua: 'over 14 days old',
@@ -1565,16 +1605,20 @@ var KP_FLAG = {tope: 'over the daily cap', reloj: "the tablet's clock was off", 
 var KP_WHY = {revisada: 'already reviewed', negada: 'the person says it is not theirs', sin_confirmar: 'waiting for the person to confirm it',
               marcada: 'flagged: reject it, or enter the shift by hand', sin_pareja: 'no clock-in or clock-out to pair it with',
               largo: 'over 16 hours', traslape: 'overlaps a shift in the system', no_existe: 'not found',
-              periodo_aprobado: 'its pay period is approved', propia: 'a manager never reviews their own'};
+              periodo_aprobado: 'its pay period is approved', propia: 'a manager never reviews their own',
+              cambio: 'another punch approved at the same time changed it: look at it again', apagado: 'the switch is off'};
 function kpWhen(iso){ var d = crAt(iso); return d ? EN_DAY[d.getUTCDay()] + ' ' + crDate(iso) : ''; }
 function kpEffect(m, modo){
-  var e = m.efecto || {};
+  var e = m.efecto || {}, warn = e.aviso === 'mas_de_12h' ? 'over 12 hours: check it with the person' : null;
   if (e.motivo) return ['Cannot be approved', KP_WHY[e.motivo] || e.motivo];
-  if (modo !== 'hours') return ['Approving records it as a note: no hours'];
-  if (e.tipo === 'turno') return ['Approving adds the shift ' + crHHMM(e.desde) + ' → ' + crHHMM(e.hasta), Number(e.horas).toFixed(2) + ' h'];
-  if (e.tipo === 'cierra') return ['Approving closes the open shift at ' + crHHMM(e.hasta), Number(e.horas).toFixed(2) + ' h'];
+  if (modo === 'off') return ['The switch is off: reject it, or enter the shift by hand'];
+  if (modo !== 'hours' && !e.pin) return ['Approving records it as a note: no hours', warn];
+  if (e.tipo === 'turno') return ['Approving adds the shift ' + crHHMM(e.desde) + ' → ' + crHHMM(e.hasta), Number(e.horas).toFixed(2) + ' h', warn];
+  if (e.tipo === 'cierra') return ['Approving closes the open shift at ' + crHHMM(e.hasta), Number(e.horas).toFixed(2) + ' h', warn];
   return [];
 }
+/* approvable now: what the list shows (the server approves only that, as it was before the call) */
+function kpCan(m, modo){ return modo !== 'off' && !m.final && !!(m.efecto && m.efecto.tipo); }
 async function kpLoad(){
   var block = document.getElementById('kpBlock'), run = ++kpRun;
   var r; try { r = await db.rpc('reloj_guardadas_lista'); } catch (x){ r = {error: x}; }
@@ -1590,6 +1634,7 @@ function kpRender(){
   block.hidden = !marks.length && d.modo === 'off';
   document.getElementById('kpMode').textContent = KP_MODE[d.modo] || KP_MODE.off;
   document.getElementById('kpBulk').hidden = !pend.length;
+  document.getElementById('kpApprove').hidden = d.modo === 'off';      /* off: rejecting only */
   document.getElementById('kpAll').checked = false;
   list.textContent = '';
   if (!marks.length){ dtNote(list, ['No kept punches in the last 14 days.']); return; }
@@ -1599,10 +1644,10 @@ function kpRender(){
     var l = document.createElement('div'); l.className = 'dtl';
     var b = document.createElement('b'); lgParts(b, [{v: m.name}, (m.kind === 'in' ? 'Clock-in at ' : 'Clock-out at ') + kpWhen(m.device_at)]); l.appendChild(b);
     var s = document.createElement('span'); s.className = 'dts';
-    lgParts(s, [m.persona ? KP_WORD[m.persona.action] : 'not confirmed by the person yet', m.via === 'pin' ? 'with PIN, while kept ones waited' : null, {v: m.station}]
+    lgParts(s, [m.persona ? KP_WORD[m.persona.action] : 'not confirmed by the person yet', m.via === 'pin' ? 'with PIN at the clock, after a kept clock-in' : null, {v: m.station}]
       .concat((m.flags || []).map(function(f){ return KP_FLAG[f] || f; })));
     l.appendChild(s);
-    var e = document.createElement('span'); e.className = 'dts' + (m.final || (m.efecto && m.efecto.tipo) ? '' : ' bad');
+    var e = document.createElement('span'); e.className = 'dts' + (m.final || kpCan(m, d.modo) ? '' : ' bad');
     if (m.final){
       var f = m.final;
       lgParts(e, f.action === 'aprobada' ? ['Decision: approved', f.counted ? 'its hours count' : 'as a note: no hours', lgBy(f.by)] : ['Decision: rejected', lgBy(f.by), {v: f.reason}]);
@@ -1611,7 +1656,7 @@ function kpRender(){
     row.appendChild(l);
     if (!m.final){
       var btns = document.createElement('div'); btns.className = 'btns';
-      if (m.efecto && m.efecto.tipo) btns.appendChild(dtButton('Approve', 'small', function(){ kpReview([m.id], 'aprobar', row); }));
+      if (kpCan(m, d.modo)) btns.appendChild(dtButton('Approve', 'small', function(){ kpReview([m.id], 'aprobar', row); }));
       btns.appendChild(dtButton('Reject', 'danger small', function(){ kpReview([m.id], 'rechazar', row); }));
       row.appendChild(btns);
     }
@@ -1621,8 +1666,15 @@ function kpRender(){
 function kpPicked(){ return [].map.call(document.querySelectorAll('#kpList .kpck:checked'), function(x){ return x.value; }); }
 function kpSay(text, good){ var m = document.getElementById('kpMsg'); m.className = 'err' + (good ? ' ok' : ''); m.textContent = text; }
 function kpReview(ids, decision, anchor){
-  var why = document.getElementById('kpReason').value.trim();
+  var why = document.getElementById('kpReason').value.trim(), left = 0;
   kpSay('');
+  if (decision === 'aprobar'){
+    /* only the ones the list shows as approvable go; the others are named and left for a rejection or a later look */
+    var can = {}; ((kpData && kpData.marcas) || []).forEach(function(m){ if (kpCan(m, kpData.modo)) can[m.id] = 1; });
+    left = ids.filter(function(id){ return !can[id]; }).length;
+    ids = ids.filter(function(id){ return can[id]; });
+    if (!ids.length && left){ kpSay('None of those can be approved: look at what each one says.'); return; }
+  }
   if (!ids.length){ kpSay('Pick at least one kept punch.'); return; }
   if (decision === 'rechazar' && !why){ kpSay('Write the reason to reject.'); document.getElementById('kpReason').focus(); return; }
   lgAsk(anchor, (decision === 'aprobar' ? 'Approve kept punches: ' : 'Reject kept punches: ') + ids.length, async function(a){
@@ -1634,7 +1686,7 @@ function kpReview(ids, decision, anchor){
     var said = decision === 'rechazar' ? 'Rejected: ' + d.hechas
       : d.modo === 'hours' ? 'Approved: ' + d.hechas + ' · shifts: ' + d.turnos + ' · hours: ' + Number(d.horas).toFixed(2)
       : 'Approved as a note (no hours): ' + d.hechas;
-    kpSay(said + (miss ? ' · not done: ' + miss : ''), !miss);
+    kpSay(said + (miss ? ' · not done: ' + miss : '') + (left ? ' · left out (cannot be approved): ' + left : ''), !miss && !left);
     loadHours();                                    /* the hours, the log and this list again */
   });
 }

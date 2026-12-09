@@ -47,7 +47,7 @@ drop function if exists public.reloj_guardadas_periodo(uuid);
 drop function if exists public.reloj_guardadas_revisar(uuid[], text, text, uuid, text, text);
 drop function if exists public.reloj_guardadas_lista(date, date);
 drop function if exists public.reloj_guardada_confirmar(uuid, text, uuid[], boolean);
-drop function if exists public.reloj_marcar(uuid, text, uuid, text);
+drop function if exists public.reloj_marcar(uuid, text, uuid, text, uuid, boolean);
 drop function if exists public.reloj_guardada_subir(uuid, uuid, text, timestamptz, timestamptz, text, text);
 drop function if exists public.reloj_guardadas_estado();
 drop function if exists public._reloj_guardar(uuid, uuid, text, timestamptz, timestamptz, text, text, text);

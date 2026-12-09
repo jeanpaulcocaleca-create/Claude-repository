@@ -233,7 +233,7 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
         <select id="confKey" aria-label="Rule"></select>
         <input id="confWho" maxlength="80" placeholder="Confirmed by (name)">
         <input id="confRef" maxlength="120" placeholder="Document or reference">
-        <input id="confDate" type="date" aria-label="Date of the confirmation" title="Date of the confirmation">
+        <input id="confDate" type="date" aria-label="Date of the confirmation" title="Date of the confirmation" hidden>
         <button class="small" id="confGo">Record the confirmation</button>
       </div>
     </div>
@@ -519,6 +519,7 @@ async function loadSettingsCard(){
   var keys = Object.keys(guards), ck = document.getElementById('confKey'); ck.replaceChildren();
   keys.forEach(function(k){ var o = document.createElement('option'); o.value = k; o.textContent = k + (guards[k] ? '' : ' ✓'); ck.appendChild(o); });
   document.getElementById('confBox').hidden = !keys.length;
+  confDateShow();
   card.hidden = false; head.hidden = false;
   loadFxRow();
 }
@@ -541,6 +542,12 @@ document.getElementById('fxGo').addEventListener('click', async function(){
   document.getElementById('fxBuy').value = ''; document.getElementById('fxSell').value = '';
   msg.className = 'err ok'; msg.textContent = 'Saved.'; loadFxRow();
 });
+/* the date of the confirmation: asked only for the kept punches (the server requires it for that rule, migration 0046) */
+function confDateShow(){
+  var on = document.getElementById('confKey').value === 'clock_offline_rules', d = document.getElementById('confDate');
+  d.hidden = !on; if (!on) d.value = '';
+}
+document.getElementById('confKey').addEventListener('change', confDateShow);
 document.getElementById('confGo').addEventListener('click', async function(){
   var msg = document.getElementById('setMsg'); msg.className = 'err'; msg.textContent = '';
   var who = document.getElementById('confWho').value.trim(), ref = document.getElementById('confRef').value.trim();
@@ -550,7 +557,7 @@ document.getElementById('confGo').addEventListener('click', async function(){
   if (key === 'clock_offline_rules' && !/^\d{4}-\d{2}-\d{2}$/.test(day)){ msg.textContent = 'Write the date the accountant confirmed it.'; document.getElementById('confDate').focus(); return; }
   if (!confirm('Record that "' + key + '" was confirmed by ' + who + '?')) return;
   var r = await db.rpc('compliance_confirm', {p_key: key, p_confirmed_by: who, p_reference: ref,
-                                              p_note: /^\d{4}-\d{2}-\d{2}$/.test(day) ? 'Fecha de la confirmación: ' + day : null});
+                                              p_note: key === 'clock_offline_rules' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? 'Fecha de la confirmación: ' + day : null});
   if (r.error || !r.data || !r.data.ok){ msg.textContent = r.error ? 'Could not save. Check the connection and try again.' : (SET_ERR[r.data.error] || 'Could not save. Try again.'); return; }
   document.getElementById('confWho').value = ''; document.getElementById('confRef').value = ''; document.getElementById('confDate').value = '';
   msg.className = 'err ok'; msg.textContent = 'Confirmation recorded.'; loadSettingsCard();

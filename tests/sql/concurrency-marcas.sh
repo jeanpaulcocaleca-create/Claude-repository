@@ -79,7 +79,7 @@ rev() {  # decision, motivo, manager, pin, ids...: a review, answering «done:wh
 
 # fixture (committed): the accountant's confirmation recorded, the switch on «hours»; two times of the day for Luis and Marta
 q >/dev/null <<SQL
-insert into public.compliance_confirmations (key, confirmed_by, reference) values ('clock_offline_rules', 'Contadora C46', 'correo C46');
+insert into public.compliance_confirmations (key, confirmed_by, reference, note) values ('clock_offline_rules', 'Contadora C46', 'correo C46', 'Fecha de la confirmación: 2026-12-01');
 insert into public.settings (key, value, updated_by) values ('clock_offline', '"hours"', 'prueba C46');
 SQL
 IN1="$(q -c "select date_trunc('minute', now() - interval '9 hours')")"; OUT1="$(q -c "select date_trunc('minute', now() - interval '1 hour')")"

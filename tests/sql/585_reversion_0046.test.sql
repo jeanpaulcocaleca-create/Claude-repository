@@ -3,7 +3,8 @@
 -- line in the log when it was on), drops the 16 functions of 0046 and nothing else, deletes or changes no kept punch,
 -- review or shift (the shifts made by approvals stay), keeps the two tables protected, and takes version 46 off the
 -- ledger. 0046 then applies again over that: the same functions, triggers and indexes, no row added or changed, and the
--- switch still off. Twice. Test PINs only (the seed's: Ana manager 4826, Luis staff 5284).
+-- switch still off. Twice. And when the owner set the switch while it was reverted (Home still lists it), 0046 applied
+-- again starts off all the same, with a line in the log. Test PINs only (the seed's: Ana manager 4826, Luis staff 5284).
 begin;
 create function test.fns585() returns table (k text, h text, acl text) language sql stable as $$
   select p.oid::regprocedure::text, md5(p.prosrc), coalesce(p.proacl::text, '-') from pg_proc p
@@ -35,7 +36,7 @@ create function pg_temp.k(n int) returns uuid language sql immutable as $$ selec
 select (select max(version) from canopy.migrations where version < 46) as before46 \gset
 
 -- 0) under 0046, switched on: kept punches, a confirmation, an approval that made a shift, a rejection ------------------
-insert into public.compliance_confirmations (key, confirmed_by, reference) values ('clock_offline_rules', 'Contadora Prueba', 'correo');
+insert into public.compliance_confirmations (key, confirmed_by, reference, note) values ('clock_offline_rules', 'Contadora Prueba', 'correo', 'Fecha de la confirmación: 2026-12-01');
 insert into public.settings (key, value, updated_by) values ('clock_offline', '"hours"', 'prueba 585');
 select test.login('cafe'); set role authenticated;
 select public.reloj_guardada_subir(pg_temp.k(1), 'a1000000-0000-4000-8000-000000000002', 'in', now() - interval '9 hours', now(), 'Tableta 585', 'sin conexión'),
@@ -78,7 +79,7 @@ select test.eq((select string_agg(f.k, ' ' order by f.k) from f46 f where not ex
                '_reloj_cadena(uuid) _reloj_dicho(uuid,boolean) _reloj_efecto(uuid) _reloj_falta(uuid) _reloj_guardar(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,text,text) '
                || '_reloj_lock(uuid) _reloj_modo() _reloj_reglas() _reloj_vivas(uuid) reloj_guardada_confirmar(uuid,text,uuid[],boolean) '
                || 'reloj_guardada_subir(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,text) reloj_guardadas_estado() reloj_guardadas_lista(date,date) '
-               || 'reloj_guardadas_periodo(uuid) reloj_guardadas_revisar(uuid[],text,text,uuid,text,text) reloj_marcar(uuid,text,uuid,text)',
+               || 'reloj_guardadas_periodo(uuid) reloj_guardadas_revisar(uuid[],text,text,uuid,text,text) reloj_marcar(uuid,text,uuid,text,uuid,boolean)',
                '2 exactly the 16 functions of 0046 are gone');
 select test.eq(test.diff585('(select * from f46 where k !~ ''^_?reloj_'' or k = ''_reloj_inmutable()'')', '(select * from test.fns585())'), '', '2 every other function as it was (_reloj_inmutable stays)');
 select test.eq(test.diff585('t46', '(select * from test.trg585())') || test.diff585('i46', '(select * from test.idx585())'), '', '2 no trigger and no index changed: the two tables stay protected');
@@ -143,6 +144,17 @@ savepoint notyet;
 rollback to savepoint notyet;
 select test.eq(:'LAST_ERROR_MESSAGE'::text, 'La migración 0046 no está aplicada: no hay nada que revertir. No se cambió nada.', '5 a second reversal is refused with its message');
 -- (0046 applied twice, and before the 0043, is refused on its own connection: tests/sql/concurrency-marcas.sh)
+
+-- 6) reverted, the owner sets the switch (a setting that does nothing without 0046); 0046 applied again starts off ---------
+select test.login('owner', 'aal2'); set role authenticated;
+select test.eq(public.setting_set('clock_offline', '"hours"') ->> 'ok', 'true', '6 reverted: the owner can still set it on Home (it does nothing without 0046)');
+reset role;
+\o /dev/null
+\ir ../../supabase/migrations/0046_marcas_guardadas.sql
+\o
+select test.eq(public._reloj_modo() || ' ' || (select value #>> '{}' from public.settings where key = 'clock_offline'), 'off off', '6 0046 applied again: it starts off all the same');
+select test.eq((select manager_name || ' · ' || summary from public.audit_log where action = 'setting_change' and target_id = 'clock_offline' order by at desc, id desc limit 1),
+               'migración 0046 · clock_offline: hours → off (al aplicar la 0046)', '6 with its line in the log');
 
 select test.done();
 rollback;

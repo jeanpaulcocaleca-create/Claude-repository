@@ -5,10 +5,14 @@
    On: a punch the system refuses is kept on the tablet in its two copies and shown «guardada, pendiente»; after a reload
    it is still there; it goes up by itself, oldest first, when the system answers; an answer lost on the way is sent
    again and answered «ya estaba» (one row); a lost browser list comes back from the second copy. Each person confirms
-   their own with their PIN («No es mía» too), and a punch with a PIN while one waits is kept with it. A manager approves
-   a pair from the approvals log (a shift with its hours, marked in Hours) and rejects the rest together with a reason.
-   Hours and the payroll's period view never count a kept punch that was not approved, list the waiting ones, and the
-   period is approved with them waiting. Rolled back (supabase/tools/reversion-0046.sql), the pages are version 1 again.
+   their own with their PIN («No es mía» too), ticking each one. A punch with a PIN after a confirmed kept clock-in is kept
+   with it as its clock-out; after one nobody confirmed, the clock asks first («¿es suya?»: «No es mía» and the punch is
+   an ordinary clock-in; cancel and nothing is recorded). A manager approves a pair from the approvals log (a shift with
+   its hours, marked in Hours), only what the list shows as approvable, and rejects the rest together with a reason;
+   with the switch off a kept punch can only be rejected; a shift over 12 h is approvable with a warning.
+   Hours and the payroll's period view never count a kept punch that was not approved, list the waiting ones, name an
+   open shift whose clock-out is a kept punch, and the period is approved with them waiting. A punch with a PIN whose
+   answer was lost keeps its number for the tablet's copy and a second tap. Rolled back (supabase/tools/reversion-0046.sql), the pages are version 1 again.
    Test PINs only (tests/db/90_seed.sql). */
 'use strict';
 const assert = require('assert');
@@ -21,8 +25,9 @@ const ES = {
   punchDown: 'No se guardó: el sistema no responde. Anote su hora en la hoja de papel; un encargado la pasa después.',
   tap: (n) => n + ': anote su hora en la hoja de papel. Ahora no se puede guardar.',
   paperCard: 'Anótelo en la hoja de papel',
-  kmDown: 'El sistema no responde. Esta tableta guarda su marca y la envía cuando el sistema responda. Solo cuenta después de que usted la confirme con su PIN y un encargado la apruebe.',
-  downKept: 'Toque su nombre: esta tableta guarda su marca y la envía cuando el sistema responda. Solo cuenta después de que usted la confirme con su PIN y un encargado la apruebe. Sin esta tableta, la hoja de papel.',
+  kmUnknown: 'El sistema no contestó: no se sabe si su marca se guardó. Esta tableta puede guardarla también; si llegan las dos, el encargado aprueba solo una.',
+  kmDown: 'El sistema no responde. Esta tableta guarda su marca y la envía cuando el sistema responda. No suma horas hasta que usted la confirme con su PIN y un encargado la revise.',
+  downKept: 'Toque su nombre: esta tableta guarda su marca y la envía cuando el sistema responda. No suma horas hasta que usted la confirme con su PIN y un encargado la revise. Sin esta tableta, la hoja de papel.',
   tapKeep: 'Toque para guardar su marca',
   keptIn: (n) => n + ': entrada guardada en esta tableta · pendiente',
   cardIn: /^Entrada guardada a las (\S+ \d+ \S+ )?\d\d:\d\d · pendiente$/,
@@ -33,6 +38,14 @@ const ES = {
   keptOutPin: (n) => n + ': salida guardada · pendiente de revisión',
   subOut: 'Escriba su PIN para marcar la SALIDA.',
   modeHours: 'Modo horas: una marca aprobada suma sus horas como un turno.',
+  modeOff: 'El interruptor está apagado: las marcas guardadas solo se pueden rechazar. Pase el turno a mano en Horas.',
+  effectOff: 'El interruptor está apagado: rechácela o pase el turno a mano',
+  long: /^Al aprobarla se agrega el turno \d\d:\d\d → \d\d:\d\d · 13\.00 h · más de 12 horas: verifíquelo con la persona$/,
+  noneApprovable: 'Ninguna de esas se puede aprobar: vea lo que dice cada una.',
+  tickOne: 'Marque al menos una.',
+  askIn: /^Esta tableta guardó una entrada a su nombre a las \d\d:\d\d\. ¿Es suya\? Escriba su PIN otra vez\. OK: es mía\. «No es mía»: no lo es\.$/,
+  nothing: (n) => n + ': no se registró nada. Marque otra vez cuando quiera.',
+  clockedIn: (n) => new RegExp('^' + n + ' marcó entrada a las \\d\\d:\\d\\d$'),
   waitConfirm: 'No se puede aprobar · espera que la persona la confirme',
   approved: 'Aprobadas: 2 · turnos: 1 · horas: 4.00',
   rejected: 'Rechazadas: 2',
@@ -115,8 +128,14 @@ module.exports.tests = [
       await until(async () => (await text(own, '#setMsg')) === ES.needsConf, 8000, 'locked: ' + await text(own, '#setMsg'));
       assert.strictEqual(await row().locator('select').inputValue(), 'off');
       assert.strictEqual(sql(`select count(*) from settings where key = 'clock_offline'`), '0', 'nothing saved');
-      // the confirmation needs who, the date and the reference
+      // the confirmation needs who, the date and the reference; the date is asked only for this rule
+      const others = (await own.locator('#confKey option').evaluateAll((os) => os.map((o) => o.value))).filter((v) => v !== 'clock_offline_rules');
+      if (others.length) {
+        await own.selectOption('#confKey', others[0]);
+        assert.ok(await own.isHidden('#confDate'), 'no date for ' + others[0]);
+      }
       await own.selectOption('#confKey', 'clock_offline_rules');
+      assert.ok(await own.isVisible('#confDate'), 'the date for the kept punches');
       await own.fill('#confWho', 'Contadora Prueba');
       await own.fill('#confRef', 'correo A-17');
       await own.click('#confGo');
@@ -276,25 +295,32 @@ module.exports.tests = [
       await until(async () => ES.cardIn.test(await text(card(tc, 'Marta'), '.st')), 5000, 'Marta: guardada, pendiente');
       await tc.locator('#keptConfirmList .dtrow', { hasText: 'Marta' }).locator('button').click();
       await tc.waitForSelector('#pinModal:not([hidden])');
-      assert.strictEqual(await tc.locator('#pinList input:checked').count(), 1, 'her punch, ticked');
+      assert.strictEqual(await tc.locator('#pinList input').count(), 1, 'her punch');
+      assert.strictEqual(await tc.locator('#pinList input:checked').count(), 0, 'nothing ticked beforehand');
       assert.ok(await tc.isVisible('#pinNotMine'));
       await typePin(tc, 'marta');
+      await tc.click('#pinGo');
+      await until(async () => (await text(tc, '#pinErr')) === ES.tickOne, 5000, 'tick it first: ' + await text(tc, '#pinErr'));
+      assert.strictEqual(sql(`select count(*) from clock_kept_reviews where punch_id = '${K(1)}'`), '0', 'nothing recorded');
+      await tc.locator('#pinList input').check();
       await tc.click('#pinGo');
       await until(async () => (await text(tc, '#toast')) === ES.confirmed('Marta'), 8000, 'confirmed: ' + await text(tc, '#toast'));
       assert.strictEqual(sql(`select action || ':' || by_name from clock_kept_reviews where punch_id = '${K(1)}'`), 'confirmada:Marta');
       await until(async () => (await tc.locator('#keptConfirmList .dtrow').count()) === 1, 8000, 'Luis still to confirm');
       await tc.locator('#keptConfirmList .dtrow', { hasText: 'Luis' }).locator('button').click();
       await tc.waitForSelector('#pinModal:not([hidden])');
+      await tc.locator('#pinList input').check();
       for (const d of '9999') await tc.click(`#pinPad button[data-k="${d}"]`);
       await tc.click('#pinNotMine');
       await until(async () => (await text(tc, '#pinErr')) === ES.badPin, 8000, 'a wrong PIN: ' + await text(tc, '#pinErr'));
       assert.strictEqual(sql(`select count(*) from clock_kept_reviews where punch_id = '${K(2)}'`), '0', 'nothing recorded');
       await typePin(tc, 'luis');
+      if (!(await tc.locator('#pinList input').isChecked())) await tc.locator('#pinList input').check();
       await tc.click('#pinNotMine');
       await until(async () => (await text(tc, '#toast')) === ES.notMine('Luis'), 8000, 'not his: ' + await text(tc, '#toast'));
       assert.strictEqual(sql(`select action || ':' || by_name from clock_kept_reviews where punch_id = '${K(2)}'`), 'negada:Luis');
       await until(async () => await tc.isHidden('#keptConfirm'), 8000, 'nobody left to confirm');
-      // Marta punches with her PIN while her kept clock-in waits: her clock-out is kept with it, confirmed by the PIN
+      // Marta punches with her PIN while her confirmed kept clock-in waits: her clock-out is kept with it, confirmed by the PIN
       await card(tc, 'Marta').click();
       await tc.waitForSelector('#pinModal:not([hidden])');
       await until(async () => (await text(tc, '#pinSub')) === ES.subOut, 5000, 'after a kept clock-in, a clock-out: ' + await text(tc, '#pinSub'));
@@ -308,6 +334,119 @@ module.exports.tests = [
       await until(async () => ES.cardOut.test(await text(card(tc, 'Marta'), '.st')), 8000, 'her card: the kept clock-out');
       assert.ok(tc.rpcs.includes('reloj_marcar') && !tc.rpcs.includes('clock_punch'), tc.rpcs.join(','));
       noErrors(tc);
+    }
+  },
+  {
+    name: 'a punch with a PIN whose answer is lost keeps its number: the copy the tablet keeps and a second tap within two minutes are answered «ya estaba», one clock-out in all',
+    run: async ({ browser, setFault }) => {
+      switchOn('hours');
+      kept(K(61), 'marta', 'in', `now() - interval '2 hours'`); word(K(61), 'marta');
+      const tc = await clock(browser);
+      await until(async () => ES.cardIn.test(await text(card(tc, 'Marta'), '.st')), 15000, 'Marta: guardada, pendiente');
+      await card(tc, 'Marta').click();
+      await tc.waitForSelector('#pinModal:not([hidden])');
+      await typePin(tc, 'marta');
+      setFault({ lost: true, match: /rpc\/reloj_marcar/ });
+      await tc.click('#pinGo');
+      await tc.waitForSelector('#keptModal:not([hidden])', { timeout: 45000 });
+      await until(async () => (await text(tc, '#kmSub')) === ES.kmUnknown, 5000, 'unknown: ' + await text(tc, '#kmSub'));
+      const pinOut = sql(`select id from clock_kept_punches where via = 'pin'`);
+      assert.ok(/^[0-9a-f-]{36}$/.test(pinOut), 'the system did save it: ' + pinOut);
+      await tc.evaluate(() => clearTimeout(clockRetry));
+      await tc.click('#kmOut');
+      const j = await journal(tc);
+      assert.deepStrictEqual([j.length, j[0].id, j[0].kind], [1, pinOut, 'out'], 'the copy keeps the punch\'s number');
+      setFault(null);
+      const g = await tc.evaluate(() => keptFlush());
+      assert.deepStrictEqual(g, { sent: 1, down: false }, '«ya estaba»');
+      assert.strictEqual(sql(`select count(*) from clock_kept_punches where staff_id = '${STAFF.marta}'`), '2', 'her clock-in and one clock-out');
+      // a second tap at once (the person was not sure): the same punch again
+      await tc.evaluate(() => loadClock());
+      await until(async () => await tc.isHidden('#downCard'), 30000, 'back');
+      await card(tc, 'Marta').click();
+      await tc.waitForSelector('#pinModal:not([hidden])');
+      await typePin(tc, 'marta');
+      await tc.click('#pinGo');
+      await until(async () => (await text(tc, '#toast')) === ES.keptOutPin('Marta'), 8000, 'the same clock-out: ' + await text(tc, '#toast'));
+      assert.strictEqual(sql(`select count(*) from clock_kept_punches where staff_id = '${STAFF.marta}'`), '2', 'still one clock-out');
+      assert.strictEqual(sql(`select count(*) from clock_kept_reviews where punch_id = '${pinOut}'`), '1', 'confirmed once');
+      assert.strictEqual(sql(`select count(*) from time_entries`), '0', 'no shift');
+      noErrors(tc);
+    }
+  },
+  {
+    name: 'the clock asks first: after a kept clock-in nobody confirmed, a punch with a PIN records nothing and asks «¿es suya?»; cancel: nothing; «No es mía»: an ordinary clock-in; OK (it is mine): its clock-out, kept with it',
+    run: async ({ browser }) => {
+      switchOn('hours');
+      kept(K(41), 'marta', 'in', `now() - interval '2 hours'`);
+      kept(K(42), 'luis', 'in', `now() - interval '3 hours'`);
+      const tc = await clock(browser);
+      await until(async () => ES.cardIn.test(await text(card(tc, 'Marta'), '.st')), 15000, 'Marta: guardada, pendiente');
+      const ask = async (who, name) => {
+        await card(tc, name).click();
+        await tc.waitForSelector('#pinModal:not([hidden])');
+        await until(async () => (await text(tc, '#pinSub')) === ES.subOut, 5000, 'after a kept clock-in, a clock-out: ' + await text(tc, '#pinSub'));
+        await typePin(tc, who);
+        await tc.click('#pinGo');
+        await until(async () => ES.askIn.test(await text(tc, '#pinSub')), 8000, 'the question: ' + await text(tc, '#pinSub'));
+        assert.ok(await tc.isVisible('#pinNotMine') && await tc.isHidden('#pinList'), '«No es mía», no list');
+        assert.strictEqual(await tc.inputValue('#pinInput'), '', 'the PIN again');
+      };
+      await ask('marta', 'Marta');
+      assert.strictEqual(sql(`select count(*) from clock_kept_reviews`), '0', 'nothing recorded: no word');
+      assert.strictEqual(sql(`select count(*) from clock_kept_punches`), '2', 'no punch kept');
+      assert.strictEqual(sql(`select count(*) from time_entries`), '0', 'no shift');
+      await tc.click('#pinCancel');
+      await until(async () => (await text(tc, '#toast')) === ES.nothing('Marta'), 5000, 'cancelled: ' + await text(tc, '#toast'));
+      assert.strictEqual(sql(`select (select count(*) from clock_kept_reviews) + (select count(*) from time_entries)`), '0', 'still nothing');
+      // «No es mía»: her word, and the punch is an ordinary clock-in
+      await ask('marta', 'Marta');
+      await typePin(tc, 'marta');
+      await tc.click('#pinNotMine');
+      await until(async () => ES.clockedIn('Marta').test(await text(tc, '#toast')), 8000, 'an ordinary clock-in: ' + await text(tc, '#toast'));
+      assert.strictEqual(sql(`select action || ':' || by_name || ':' || reason from clock_kept_reviews where punch_id = '${K(41)}'`), 'negada:Marta:PIN de la persona, al marcar');
+      assert.strictEqual(sql(`select count(*) from time_entries where staff_id = '${STAFF.marta}' and clock_out is null`), '1', 'her shift opened');
+      await until(async () => /\bin\b/.test(await card(tc, 'Marta').getAttribute('class')), 10000, 'Marta on the clock');
+      // OK: it is his, and the punch is its clock-out, kept with it for the manager
+      await ask('luis', 'Luis');
+      await typePin(tc, 'luis');
+      await tc.click('#pinGo');
+      await until(async () => (await text(tc, '#toast')) === ES.keptOutPin('Luis'), 8000, 'his clock-out, kept: ' + await text(tc, '#toast'));
+      assert.strictEqual(sql(`select action from clock_kept_reviews where punch_id = '${K(42)}'`), 'confirmada');
+      assert.strictEqual(sql(`select kind || ':' || via from clock_kept_punches where staff_id = '${STAFF.luis}' and id <> '${K(42)}'`), 'out:pin');
+      assert.strictEqual(sql(`select count(*) from time_entries where staff_id = '${STAFF.luis}'`), '0', 'no shift until a manager approves');
+      assert.ok(!tc.rpcs.includes('clock_punch'), tc.rpcs.join(','));
+      noErrors(tc);
+    }
+  },
+  {
+    name: 'the approvals log with the switch off: a kept punch can only be rejected (no «Aprobar»); on again, a shift over 12 hours is approvable with a warning',
+    run: async ({ browser }) => {
+      sql(`insert into settings (key, value, updated_by) values ('clock_offline', '"hours"', 'prueba 450')`);   // no confirmation: off
+      kept(K(51), 'marta', 'in', `date_trunc('minute', now()) - interval '14 hours'`); word(K(51), 'marta');
+      kept(K(52), 'marta', 'out', `date_trunc('minute', now()) - interval '1 hour'`); word(K(52), 'marta');
+      const pg = await page(browser, { login: 'cafe', lang: 'es' });
+      await goto(pg, '/time');
+      await until(async () => (await pg.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
+      await settle(pg);
+      await openHours(pg);
+      await until(async () => await pg.isVisible('#kpBlock'), 10000, 'the kept punches in the log');
+      assert.strictEqual(await text(pg, '#kpMode'), ES.modeOff);
+      const effect = (id) => pg.locator(`#kpList .kprow[data-id="${id}"] .dtl > .dts`).nth(1);
+      await until(async () => ((await effect(K(51)).textContent()) || '').trim() === ES.effectOff, 5000, 'off: ' + await effect(K(51)).textContent());
+      assert.strictEqual(await pg.locator('#kpList button', { hasText: /^Aprobar$/ }).count(), 0, 'no «Aprobar»');
+      assert.ok(await pg.isHidden('#kpApprove'), 'no «Aprobar las seleccionadas»');
+      assert.strictEqual(await pg.locator(`#kpList .kprow[data-id="${K(51)}"] button`, { hasText: /^Rechazar$/ }).count(), 1, 'rejecting, always');
+      // on again (the accountant's confirmation recorded): approvable, with the warning
+      switchOn('hours');
+      await pg.evaluate(() => kpLoad());
+      await until(async () => ES.long.test(((await effect(K(51)).textContent()) || '').replace(/\s+/g, ' ').trim()), 8000, 'the warning: ' + await effect(K(51)).textContent());
+      assert.ok(await pg.isVisible('#kpApprove'));
+      await pg.locator(`#kpList .kprow[data-id="${K(51)}"] button`, { hasText: /^Aprobar$/ }).click();
+      await approveBox(pg);
+      await until(async () => (await text(pg, '#kpMsg')) === 'Aprobadas: 2 · turnos: 1 · horas: 13.00', 10000, 'approved: ' + await text(pg, '#kpMsg'));
+      assert.strictEqual(sql(`select count(*) from time_entries where staff_id = '${STAFF.marta}' and clock_out - clock_in = interval '13 hours'`), '1', 'its shift');
+      noErrors(pg);
     }
   },
   {
@@ -346,6 +485,14 @@ module.exports.tests = [
       await until(async () => (await text(block('Marta'), '.shift .pill.kp')) === ES.fromKept, 10000, 'marked in Hours');
       assert.strictEqual(await text(block('Marta'), '.tot'), '4 h 00 m');
       await until(async () => (await pg.locator('#logBody .lrow', { hasText: 'Marcas guardadas aprobadas' }).count()) === 1, 8000, 'in the log');
+      // a pick the list shows as not approvable is never sent to be approved
+      const before = sql(`select count(*) from clock_kept_reviews`);
+      await pg.locator(`#kpList .kpck[value="${K(13)}"]`).check();
+      await pg.click('#kpApprove');
+      await until(async () => (await text(pg, '#kpMsg')) === ES.noneApprovable, 5000, 'none approvable: ' + await text(pg, '#kpMsg'));
+      assert.ok(await pg.isHidden('#lgApprove'), 'no PIN asked');
+      assert.strictEqual(sql(`select count(*) from clock_kept_reviews`), before, 'nothing recorded');
+      await pg.locator(`#kpList .kpck[value="${K(13)}"]`).uncheck();
       // the rest, together, with a reason
       await pg.check('#kpAll');
       await pg.click('#kpReject');
@@ -406,7 +553,7 @@ module.exports.tests = [
     }
   },
   {
-    name: 'the payroll\'s period view: the approved kept punches are in the hours, the waiting ones listed and not counted, and the period is approved with them waiting',
+    name: 'the payroll\'s period view: the approved kept punches are in the hours, the waiting ones listed and not counted, an open shift whose clock-out is a kept punch named (it still stops the approval, as any open shift), and the period is approved with the kept punches waiting',
     run: async ({ browser }) => {
       switchOn('hours');
       sql(`insert into pay_periods (starts_on, ends_on, created_by) values (cr_today() - 8, cr_today() - 1, 'prueba 450')`);
@@ -420,6 +567,9 @@ module.exports.tests = [
       }
       kept(K(23), 'luis', 'in', `cr_day_start(cr_today() - 2) + interval '7 hours'`); word(K(23), 'luis');
       kept(K(24), 'luis', 'out', `cr_day_start(cr_today() - 2) + interval '15 hours'`);
+      // Ana's shift of the period still open, its clock-out a kept punch waiting: named, and the approval waits for it
+      sql(`insert into time_entries (id, staff_id, clock_in) values ('46000000-0000-4000-8000-000000000002', '${STAFF.ana}', cr_day_start(cr_today() - 4) + interval '8 hours')`);
+      kept(K(25), 'ana', 'out', `cr_day_start(cr_today() - 4) + interval '16 hours'`); word(K(25), 'ana');
       const own = await page(browser, { login: 'owner', aal: 'aal2', lang: 'es' });
       await goto(own, '/accounting');
       await own.waitForSelector('#appView:not([hidden])', { timeout: 15000 });
@@ -430,11 +580,20 @@ module.exports.tests = [
                   'Marta: ' + (await row('Marta').innerText()));
       await until(async () => /^Luis 0 0 2 marcas guardadas por revisar \(no cuentan\)$/.test((await row('Luis').innerText()).replace(/\s+/g, ' ').trim()), 8000,
                   'Luis: ' + (await row('Luis').innerText()));
+      await until(async () => /1 turnos abiertos cuya salida es una marca guardada: revísela en Reloj de marcas o cierre el turno a mano/.test(await row('Ana').innerText()), 8000,
+                  'Ana: ' + (await row('Ana').innerText()));
       own.onDialog = (d) => d.accept();
       assert.ok(await own.isVisible('#tsApprove'), 'the approval is offered');
       await own.click('#tsApprove');
+      await until(async () => (await text(own, '#ppErr')) === 'Hay turnos sin salida: corríjalos primero en Reloj marcador.', 8000, 'an open shift stops it: ' + await text(own, '#ppErr'));
+      assert.strictEqual(sql(`select status from pay_periods`), 'open');
+      // a manager closes Ana's shift by hand in Hours (here, as the shift editor saves it); the kept clock-out stays for review
+      sql(`update time_entries set clock_out = cr_day_start(cr_today() - 4) + interval '16 hours' where id = '46000000-0000-4000-8000-000000000002'`);
+      await own.evaluate(() => loadPayroll());
+      await until(async () => !/turnos abiertos/.test(await row('Ana').innerText()), 8000, 'no longer named: ' + (await row('Ana').innerText()));
+      await own.click('#tsApprove');
       await until(() => sql(`select status from pay_periods`) === 'approved', 8000, 'approved with Luis\'s punches waiting');
-      assert.strictEqual(sql(`select string_agg(staff_name || ' ' || hours, ', ' order by staff_name) from pay_period_hours`), 'Marta 8.00', 'only the approved hours, once');
+      assert.strictEqual(sql(`select string_agg(staff_name || ' ' || hours, ', ' order by staff_name) from pay_period_hours`), 'Ana 8.00, Marta 8.00', 'only the approved hours, once');
       noErrors(own);
     }
   }
