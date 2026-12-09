@@ -237,7 +237,7 @@ Si además hay que quitar la versión de la base (solo el dueño, en el SQL Edit
 
 En copias locales de la base, con datos de prueba (nunca producción):
 
-- `tests/sql/580_marcas_guardadas.test.sql` (230 comprobaciones): cada garantía y cada familia de defectos del
+- `tests/sql/600_marcas_guardadas.test.sql` (230 comprobaciones): cada garantía y cada familia de defectos del
   prototipo: aprobada sin revisión; aprobada dos veces; cruce con una marca en línea; apagado no bloquea nada; apagado no
   guarda nada; la misma marca dos veces; el tope; el reloj desfasado; además los permisos, las alertas y la planilla. Y
   las de la revisión: una marca con alerta nunca se salta al emparejar y aprobar en bloque aprueba solo lo que la lista
@@ -248,9 +248,9 @@ En copias locales de la base, con datos de prueba (nunca producción):
 - `tests/sql/concurrency-marcas.sh` (18): la misma marca subida por dos pestañas a la vez (una sola); dos
   confirmaciones a la vez; un encargado y el dueño aprobando la misma pareja a la vez (un solo turno, sin bloqueo
   mutuo); la migración aplicada dos veces o fuera de orden se detiene sin cambiar nada.
-- `tests/sql/585_reversion_0046.test.sql` (30): la reversión, volver a aplicar y revertir otra vez; el ajuste puesto
+- `tests/sql/605_reversion_0046.test.sql` (30): la reversión, volver a aplicar y revertir otra vez; el ajuste puesto
   después de la reversión queda apagado al volver a aplicar.
-- `tests/e2e/specs/450_marcas_guardadas.spec.js` (11 escenarios en el navegador): el interruptor en Inicio (la fecha
+- `tests/e2e/specs/470_marcas_guardadas.spec.js` (11 escenarios en el navegador): el interruptor en Inicio (la fecha
   solo para esta regla); apagado (idéntico a la versión 1, nada guardado en la tableta); encendido con el sistema
   rechazando y volviendo; una subida repetida («ya estaba»); la confirmación con PIN (nada marcado de antemano); una
   marca con PIN cuya respuesta se perdió (la copia y la segunda marca son la misma); el reloj que pregunta «¿Es

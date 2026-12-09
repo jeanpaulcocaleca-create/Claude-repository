@@ -70,8 +70,8 @@ const idbKept = (pg) => pg.evaluate(() => new Promise((ok) => {
 /* the switch on, as the owner does it: the accountant's confirmation recorded (who, date, reference), then the setting */
 function switchOn(modo) {
   sql(`insert into compliance_confirmations (key, confirmed_by, reference, note)
-         values ('clock_offline_rules', 'Contadora Prueba', 'correo 450', 'Fecha de la confirmación: 2026-12-01') on conflict (key) do nothing;
-       insert into settings (key, value, updated_by) values ('clock_offline', '"${modo || 'hours'}"', 'prueba 450')
+         values ('clock_offline_rules', 'Contadora Prueba', 'correo 470', 'Fecha de la confirmación: 2026-12-01') on conflict (key) do nothing;
+       insert into settings (key, value, updated_by) values ('clock_offline', '"${modo || 'hours'}"', 'prueba 470')
          on conflict (key) do update set value = excluded.value`);
 }
 /* a kept punch as the system holds it (as reloj_guardada_subir stores it), and a person's word on it */
@@ -160,7 +160,7 @@ module.exports.tests = [
   {
     name: 'switch off (and set without the accountant\'s confirmation): the time clock is version 1 (a refused punch goes to the paper sheet, a tap on a name too), the tablet stores nothing, and a punch with a PIN is clock_punch itself',
     run: async ({ browser, setFault, faulted }) => {
-      sql(`insert into settings (key, value, updated_by) values ('clock_offline', '"hours"', 'prueba 450')`);   // no confirmation: off
+      sql(`insert into settings (key, value, updated_by) values ('clock_offline', '"hours"', 'prueba 470')`);   // no confirmation: off
       const tc = await clock(browser);
       assert.strictEqual(await tc.evaluate(() => keptMode()), 'off', 'off without the confirmation');
       const entries = sql(`select count(*) from time_entries`);
@@ -422,7 +422,7 @@ module.exports.tests = [
   {
     name: 'the approvals log with the switch off: a kept punch can only be rejected (no «Aprobar»); on again, a shift over 12 hours is approvable with a warning',
     run: async ({ browser }) => {
-      sql(`insert into settings (key, value, updated_by) values ('clock_offline', '"hours"', 'prueba 450')`);   // no confirmation: off
+      sql(`insert into settings (key, value, updated_by) values ('clock_offline', '"hours"', 'prueba 470')`);   // no confirmation: off
       kept(K(51), 'marta', 'in', `date_trunc('minute', now()) - interval '14 hours'`); word(K(51), 'marta');
       kept(K(52), 'marta', 'out', `date_trunc('minute', now()) - interval '1 hour'`); word(K(52), 'marta');
       const pg = await page(browser, { login: 'cafe', lang: 'es' });
@@ -556,7 +556,7 @@ module.exports.tests = [
     name: 'the payroll\'s period view: the approved kept punches are in the hours, the waiting ones listed and not counted, an open shift whose clock-out is a kept punch named (it still stops the approval, as any open shift), and the period is approved with the kept punches waiting',
     run: async ({ browser }) => {
       switchOn('hours');
-      sql(`insert into pay_periods (starts_on, ends_on, created_by) values (cr_today() - 8, cr_today() - 1, 'prueba 450')`);
+      sql(`insert into pay_periods (starts_on, ends_on, created_by) values (cr_today() - 8, cr_today() - 1, 'prueba 470')`);
       // Marta's pair approved three days ago (its shift), Luis's pair waiting
       kept(K(21), 'marta', 'in', `cr_day_start(cr_today() - 3) + interval '7 hours'`);
       kept(K(22), 'marta', 'out', `cr_day_start(cr_today() - 3) + interval '15 hours'`);

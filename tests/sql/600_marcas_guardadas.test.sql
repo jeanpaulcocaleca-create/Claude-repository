@@ -17,11 +17,11 @@ create function pg_temp.cr(d date, t text) returns timestamptz language sql stab
 create function pg_temp.err(r jsonb) returns text language sql immutable as $$ select coalesce(r ->> 'error', 'ok') $$;
 -- a punch the tablet kept, as the page sends it (its own number, the person, in/out, its time, its clock now)
 create function pg_temp.sube(n int, s uuid, kind text, at timestamptz, dev_now timestamptz default now()) returns jsonb language sql as $$
-  select public.reloj_guardada_subir(pg_temp.k(n), s, kind, at, dev_now, 'Tableta 580', 'sin conexión') $$;
+  select public.reloj_guardada_subir(pg_temp.k(n), s, kind, at, dev_now, 'Tableta 600', 'sin conexión') $$;
 create function pg_temp.conf(s uuid, pin text, ns int[], si boolean default true) returns jsonb language sql as $$
   select public.reloj_guardada_confirmar(s, pin, array(select pg_temp.k(x) from unnest(ns) x), si) $$;
 create function pg_temp.rev(ns int[], decision text, motivo text default null, mgr uuid default 'a1000000-0000-4000-8000-000000000001', pin text default '4826') returns jsonb language sql as $$
-  select public.reloj_guardadas_revisar(array(select pg_temp.k(x) from unnest(ns) x), decision, motivo, mgr, pin, 'Tableta 580') $$;
+  select public.reloj_guardadas_revisar(array(select pg_temp.k(x) from unnest(ns) x), decision, motivo, mgr, pin, 'Tableta 600') $$;
 -- what happened to one punch in a review's answer
 create function pg_temp.res(r jsonb, n int) returns text language sql immutable as $$
   select coalesce(x ->> 'error', x ->> 'decision') from jsonb_array_elements(r -> 'resultados') x where (x ->> 'id')::uuid = pg_temp.k(n) $$;
@@ -33,20 +33,20 @@ create function pg_temp.entries(s uuid) returns text language sql stable as $$
 select public.cr_today() as t \gset
 -- the people of this file (staff unless said)
 insert into public.staff (id, name, role, active, pin_hash) values
-  ('58a00000-0000-4000-8000-000000000001', 'Pedro 580', 'staff', true, extensions.crypt('3917', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000002', 'Sofía 580', 'staff', true, extensions.crypt('4062', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000003', 'Rosa 580', 'manager', true, extensions.crypt('5179', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000004', 'Tomás 580', 'staff', true, extensions.crypt('6283', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000005', 'Vera 580', 'staff', true, extensions.crypt('7394', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000006', 'Ivo 580', 'staff', true, extensions.crypt('8462', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000007', 'Lía 580', 'staff', true, extensions.crypt('9573', extensions.gen_salt('bf')));
+  ('58a00000-0000-4000-8000-000000000001', 'Pedro 600', 'staff', true, extensions.crypt('3917', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000002', 'Sofía 600', 'staff', true, extensions.crypt('4062', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000003', 'Rosa 600', 'manager', true, extensions.crypt('5179', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000004', 'Tomás 600', 'staff', true, extensions.crypt('6283', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000005', 'Vera 600', 'staff', true, extensions.crypt('7394', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000006', 'Ivo 600', 'staff', true, extensions.crypt('8462', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000007', 'Lía 600', 'staff', true, extensions.crypt('9573', extensions.gen_salt('bf')));
 select '58a00000-0000-4000-8000-000000000001' as pedro, '58a00000-0000-4000-8000-000000000002' as sofia, '58a00000-0000-4000-8000-000000000003' as rosa,
        '58a00000-0000-4000-8000-000000000004' as tomas, '58a00000-0000-4000-8000-000000000005' as vera, '58a00000-0000-4000-8000-000000000006' as ivo,
        '58a00000-0000-4000-8000-000000000007' as lia \gset
 -- two pay periods: P1 long ago (still open), P2 the last six days (open)
 insert into public.pay_periods (id, starts_on, ends_on, created_by) values
-  ('58b00000-0000-4000-8000-000000000001', :'t'::date - 20, :'t'::date - 14, 'prueba 580'),
-  ('58b00000-0000-4000-8000-000000000002', :'t'::date - 6, :'t'::date - 1, 'prueba 580');
+  ('58b00000-0000-4000-8000-000000000001', :'t'::date - 20, :'t'::date - 14, 'prueba 600'),
+  ('58b00000-0000-4000-8000-000000000002', :'t'::date - 6, :'t'::date - 1, 'prueba 600');
 
 -- 0) as the migration leaves it ---------------------------------------------------------------------------------------------
 select test.eq((select count(*)::int from public.clock_kept_punches) + (select count(*)::int from public.clock_kept_reviews), 0, '0 no kept punch and no review');
@@ -107,7 +107,7 @@ select test.eq(pg_temp.sube(12, :'pedro', 'out', pg_temp.cr(:'t'::date - 2, '15:
 reset role;
 select test.eq((select kind || ' ' || to_char(device_at at time zone 'America/Costa_Rica', 'HH24:MI') || ' ' || (device_now = now()) || ' ' || (arrived_at = now()) || ' ' || skew_s || ' ' || cardinality(flags) || ' ' || via || ' ' || station || ' ' || staff_name
                 from public.clock_kept_punches where id = pg_temp.k(11)),
-               'in 07:00 true true 0 0 tableta Tableta 580 Pedro 580', '3 device time, device clock, arrival, skew, no flag, the device and the name');
+               'in 07:00 true true 0 0 tableta Tableta 600 Pedro 600', '3 device time, device clock, arrival, skew, no flag, the device and the name');
 select test.eq((select count(*)::int from public.time_entries where staff_id = :'pedro'), 0, '3 D1 not a punch of the system: no shift');
 select test.login('owner', 'aal2'); set role authenticated;
 select test.eq((select jsonb_array_length(t -> 'people') || ' ' || count(x) from (select public.timesheet('58b00000-0000-4000-8000-000000000002') t) q
@@ -170,7 +170,7 @@ select test.eq(pg_temp.conf(:'sofia', '4062', array[23], false) ->> 'hechas', '1
 select test.eq(pg_temp.conf(:'tomas', '6283', array[31, 32, 33, 34, 35, 36]) ->> 'hechas', '6', '7 Tomás confirms six (two of them over the cap)');
 reset role;
 select test.eq((select failed_pins from public.staff where id = :'pedro'), 0, '7 the wrong try was counted and then cleared by the right PIN');
-select test.eq((select string_agg(action || ':' || by_name, ',' order by action) from public.clock_kept_reviews where punch_id = pg_temp.k(23)), 'negada:Sofía 580', '7 «no es mía» is recorded with the person');
+select test.eq((select string_agg(action || ':' || by_name, ',' order by action) from public.clock_kept_reviews where punch_id = pg_temp.k(23)), 'negada:Sofía 600', '7 «no es mía» is recorded with the person');
 
 -- 8) D1 nobody approves without a manager's PIN, never their own, never what the person did not confirm ---------------------
 select test.login('cafe'); set role authenticated;
@@ -207,7 +207,7 @@ select test.login('owner', 'aal2'); set role authenticated;
 select test.eq((select (x ->> 'hours')::numeric from jsonb_array_elements(public.timesheet('58b00000-0000-4000-8000-000000000002') -> 'people') x where x ->> 'staff_id' = :'pedro'), 8.00, '9 now the period counts its 8 hours');
 reset role;
 select test.eq((select manager_name || ' · ' || summary || ' · ' || (details ->> 'staff_name') from public.audit_log where action = 'marcas_guardadas_aprobadas' order by at, id limit 1),
-               'Ana · aprobó 2 marcas guardadas (1 turno, 8.00 h) · Pedro 580', '9 one line in the log, with the manager, the people and the hours');
+               'Ana · aprobó 2 marcas guardadas (1 turno, 8.00 h) · Pedro 600', '9 one line in the log, with the manager, the people and the hours');
 select test.throws($$insert into public.clock_kept_reviews (punch_id, action, by_name) values (pg_temp.k(11), 'aprobada', 'a mano')$$, 'clock_kept_reviews_final_uq', '9 D2 a second decision cannot exist, even by hand');
 select test.eq((select count(*)::int from public.time_entries where staff_id = :'pedro'), 1, '9 D2 one shift only');
 
@@ -254,7 +254,7 @@ select test.login('owner', 'aal2'); set role authenticated;
 select test.eq(pg_temp.err(public.timesheet_approve('58b00000-0000-4000-8000-000000000002')), 'ok', '13 D4 the owner approves P2 all the same');
 reset role;
 select test.eq((select string_agg(staff_name || ' ' || hours, ', ' order by staff_name) from public.pay_period_hours where period_id = '58b00000-0000-4000-8000-000000000002'),
-               'Luis 4.00, Marta 8.50, Pedro 580 8.00, Rosa 580 8.00', '13 D1 its hours: the system''s and the approved kept ones only');
+               'Luis 4.00, Marta 8.50, Pedro 600 8.00, Rosa 600 8.00', '13 D1 its hours: the system''s and the approved kept ones only');
 select test.login('cafe'); set role authenticated;
 select test.eq(pg_temp.res(pg_temp.rev(array[31], 'aprobar'), 31), 'periodo_aprobado', '13 a pair of an approved period cannot become hours');
 select test.eq(pg_temp.err(pg_temp.rev(array[31, 32], 'rechazar', '  ')), 'missing_reason', '13 rejecting needs a reason');
@@ -282,7 +282,7 @@ reset role;
 -- 15) note: approved, a note only (no hours) ---------------------------------------------------------------------------------
 -- (P2 reopened by the owner, as after a correction: from here on, punches of the last days can become hours again)
 select test.login('owner', 'aal2'); set role authenticated;
-select test.eq(pg_temp.err(public.timesheet_reopen('58b00000-0000-4000-8000-000000000002', 'prueba 580: más marcas')), 'ok', '15 (P2 reopened)');
+select test.eq(pg_temp.err(public.timesheet_reopen('58b00000-0000-4000-8000-000000000002', 'prueba 600: más marcas')), 'ok', '15 (P2 reopened)');
 reset role;
 update public.settings set value = '"note"' where key = 'clock_offline';
 select test.login('cafe'); set role authenticated;
@@ -302,14 +302,14 @@ select test.eq(pg_temp.sube(111, :'ivo', 'in', now() - interval '2 hours') ->> '
 select test.eq(public.reloj_guardadas_estado() -> 'cadena' @> jsonb_build_array(jsonb_build_object('staff_id', :'ivo', 'kind', 'in', 'siguiente', 'out', 'accion', 'preguntar')), true,
                '16 the tablet sees Ivo «in», kept: his next punch is a clock-out, and asks first');
 select test.eq(pg_temp.err(public.reloj_marcar(:'ivo', '0000', pg_temp.k(112))), 'bad_pin', '16 a wrong PIN: nothing');
-select public.reloj_marcar(:'ivo', '8462', pg_temp.k(112), 'Tableta 580') as r16a \gset
+select public.reloj_marcar(:'ivo', '8462', pg_temp.k(112), 'Tableta 600') as r16a \gset
 select test.eq((:'r16a'::jsonb ->> 'error') || ' ' || (:'r16a'::jsonb -> 'marca' ->> 'id') || ' ' || (:'r16a'::jsonb ->> 'siguiente'), 'por_confirmar ' || pg_temp.k(111) || ' out',
                '16 D10 his PIN punch first asks about the kept in nobody confirmed (it may be somebody else''s tap)');
 reset role;
 select test.eq((select count(*)::int from public.clock_kept_punches where id = pg_temp.k(112)) + (select count(*)::int from public.clock_kept_reviews where punch_id = pg_temp.k(111))
                + (select count(*)::int from public.time_entries where staff_id = :'ivo'), 0, '16 ... and records nothing until he answers');
 select test.login('cafe'); set role authenticated;
-select public.reloj_marcar(:'ivo', '8462', pg_temp.k(112), 'Tableta 580', pg_temp.k(111), true) as r16 \gset
+select public.reloj_marcar(:'ivo', '8462', pg_temp.k(112), 'Tableta 600', pg_temp.k(111), true) as r16 \gset
 select test.eq((:'r16'::jsonb ->> 'action') || ' ' || (:'r16'::jsonb ->> 'guardada') || ' ' || (:'r16'::jsonb ->> 'after'), 'out true in', '16 «es mía»: his PIN punch is an out, kept with his in');
 select test.eq(public.reloj_marcar(:'ivo', '8462', pg_temp.k(112)) ->> 'ya_estaba', 'true', '16 D6 the same tap again: «ya estaba»');
 reset role;
@@ -359,22 +359,22 @@ select test.eq((select count(*)::int from pg_proc where proname in ('clock_punch
 
 -- the people of sections 19 to 24 (staff), and P3: three days before P2, ended and open
 insert into public.staff (id, name, role, active, pin_hash) values
-  ('58a00000-0000-4000-8000-000000000008', 'Nora 580', 'staff', true, extensions.crypt('2581', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000009', 'Raúl 580', 'staff', true, extensions.crypt('3692', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000010', 'Elsa 580', 'staff', true, extensions.crypt('4703', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000011', 'Gabi 580', 'staff', true, extensions.crypt('5814', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000012', 'Omar 580', 'staff', true, extensions.crypt('6925', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000013', 'Pía 580', 'staff', true, extensions.crypt('7036', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000014', 'Hugo 580', 'staff', true, extensions.crypt('8147', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000015', 'Bea 580', 'staff', true, extensions.crypt('9258', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000016', 'Cora 580', 'staff', true, extensions.crypt('1369', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000017', 'Paz 580', 'staff', false, extensions.crypt('2470', extensions.gen_salt('bf'))),
-  ('58a00000-0000-4000-8000-000000000018', 'Tito 580', 'staff', true, extensions.crypt('3581', extensions.gen_salt('bf')));
+  ('58a00000-0000-4000-8000-000000000008', 'Nora 600', 'staff', true, extensions.crypt('2581', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000009', 'Raúl 600', 'staff', true, extensions.crypt('3692', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000010', 'Elsa 600', 'staff', true, extensions.crypt('4703', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000011', 'Gabi 600', 'staff', true, extensions.crypt('5814', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000012', 'Omar 600', 'staff', true, extensions.crypt('6925', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000013', 'Pía 600', 'staff', true, extensions.crypt('7036', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000014', 'Hugo 600', 'staff', true, extensions.crypt('8147', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000015', 'Bea 600', 'staff', true, extensions.crypt('9258', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000016', 'Cora 600', 'staff', true, extensions.crypt('1369', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000017', 'Paz 600', 'staff', false, extensions.crypt('2470', extensions.gen_salt('bf'))),
+  ('58a00000-0000-4000-8000-000000000018', 'Tito 600', 'staff', true, extensions.crypt('3581', extensions.gen_salt('bf')));
 select '58a00000-0000-4000-8000-000000000008' as nora, '58a00000-0000-4000-8000-000000000009' as raul, '58a00000-0000-4000-8000-000000000010' as elsa,
        '58a00000-0000-4000-8000-000000000011' as gabi, '58a00000-0000-4000-8000-000000000012' as omar, '58a00000-0000-4000-8000-000000000013' as pia,
        '58a00000-0000-4000-8000-000000000014' as hugo, '58a00000-0000-4000-8000-000000000015' as bea, '58a00000-0000-4000-8000-000000000016' as cora,
        '58a00000-0000-4000-8000-000000000017' as paz, '58a00000-0000-4000-8000-000000000018' as tito \gset
-insert into public.pay_periods (id, starts_on, ends_on, created_by) values ('58b00000-0000-4000-8000-000000000003', :'t'::date - 13, :'t'::date - 11, 'prueba 580');
+insert into public.pay_periods (id, starts_on, ends_on, created_by) values ('58b00000-0000-4000-8000-000000000003', :'t'::date - 13, :'t'::date - 11, 'prueba 600');
 update public.settings set value = '"hours"' where key = 'clock_offline';
 select test.eq(public._reloj_modo(), 'hours', '19 (the switch on «hours»)');
 
@@ -446,9 +446,9 @@ select test.eq((select string_agg(coalesce(to_char(clock_out at time zone 'Ameri
 update public.settings set value = '"note"' where key = 'clock_offline';
 select test.login('cafe'); set role authenticated;
 select test.eq(pg_temp.sube(221, :'gabi', 'in', now() - interval '1 hour') ->> 'ok', 'true', '20 (a clock-in kept for Gabi by somebody else, an hour ago)');
-select public.reloj_marcar(:'gabi', '5814', null, 'Tableta 580') as r20g \gset
+select public.reloj_marcar(:'gabi', '5814', null, 'Tableta 600') as r20g \gset
 select test.eq((:'r20g'::jsonb ->> 'error') || ' ' || (:'r20g'::jsonb -> 'marca' ->> 'id'), 'por_confirmar ' || pg_temp.k(221), '20 D10 her PIN punch asks first');
-select test.eq((public.reloj_marcar(:'gabi', '5814', null, 'Tableta 580', pg_temp.k(221), false) - 'clock_in') || '{}', '{"ok": true, "action": "in"}',
+select test.eq((public.reloj_marcar(:'gabi', '5814', null, 'Tableta 600', pg_temp.k(221), false) - 'clock_in') || '{}', '{"ok": true, "action": "in"}',
                '20 D10 «no es mía»: her punch is an ordinary clock-in, not a clock-out kept after the false one');
 select test.eq(public.reloj_marcar(:'gabi', '5814') ->> 'action', 'out', '20 D10 and her clock-out an ordinary one');
 reset role;
@@ -496,9 +496,9 @@ select test.eq((select count(*)::int || ' ' || coalesce(sum(cardinality(flags)),
 select test.eq((select count(*)::int || ' ' || count(*) filter (where clock_out is null) from public.time_entries where staff_id = :'hugo'), '3 1', '21 three shifts in the system');
 -- the rule itself: 12 tablet punches in a day stop the tablet, never a punch with a PIN that day
 select pg_temp.sube(260 + g, :'hugo', case when g % 2 = 1 then 'in' else 'out' end, pg_temp.cr(:'t'::date - 8, '06:00') + (g || ' hours')::interval) from generate_series(1, 12) g;
-select test.eq((public._reloj_guardar(pg_temp.k(273), :'hugo', 'out', pg_temp.cr(:'t'::date - 8, '20:00'), pg_temp.cr(:'t'::date - 8, '20:00'), 'pin', 'Tableta 580', 'prueba') -> 'flags') @> '["tope"]', false,
+select test.eq((public._reloj_guardar(pg_temp.k(273), :'hugo', 'out', pg_temp.cr(:'t'::date - 8, '20:00'), pg_temp.cr(:'t'::date - 8, '20:00'), 'pin', 'Tableta 600', 'prueba') -> 'flags') @> '["tope"]', false,
                '21 D7 after 12 of the tablet that day, a punch with a PIN is still kept, without «tope»');
-select test.eq(pg_temp.err(public._reloj_guardar(pg_temp.k(274), :'hugo', 'in', pg_temp.cr(:'t'::date - 8, '20:30'), now(), 'tableta', 'Tableta 580', 'prueba')), 'tope_duro',
+select test.eq(pg_temp.err(public._reloj_guardar(pg_temp.k(274), :'hugo', 'in', pg_temp.cr(:'t'::date - 8, '20:30'), now(), 'tableta', 'Tableta 600', 'prueba')), 'tope_duro',
                '21 D7 a 13th of the tablet is not');
 
 -- 22) an open shift whose clock-out is a kept punch: named on the payroll; it keeps stopping the period, as any open shift ---
@@ -539,7 +539,7 @@ select test.eq(jsonb_array_length(public.reloj_guardadas_periodo('58b00000-0000-
 select test.eq(pg_temp.err(public.timesheet_approve('58b00000-0000-4000-8000-000000000003')), 'ok', '22 P3 approved');
 reset role;
 select test.eq((select string_agg(staff_name || ' ' || hours, ', ' order by staff_name) from public.pay_period_hours where period_id = '58b00000-0000-4000-8000-000000000003'),
-               'Bea 580 8.00, Cora 580 8.00', '22 its hours, each shift once');
+               'Bea 600 8.00, Cora 600 8.00', '22 its hours, each shift once');
 
 -- 23) a person who is not active: flagged, never approved -------------------------------------------------------------------
 select test.login('cafe'); set role authenticated;
