@@ -2,7 +2,7 @@
 -- Canopy OS · migración 0043 · Guardia del registro de preguntas del chat de la portada
 -- Pegar TODO en Supabase → SQL Editor → New query → Run. Requiere: 0042. Una sola transacción.
 --
--- Qué hace (D-0XX)
+-- Qué hace (D-074)
 --   La portada anota sin ingreso, con la llave pública, cada pregunta que un visitante le hace a la Guía del Jardín
 --   (public.chat_questions). La 0028 puso un tope por visita. Esta migración agrega una guardia para TODO el registro,
 --   la mande quien la mande:

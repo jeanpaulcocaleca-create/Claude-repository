@@ -4603,8 +4603,8 @@ revert 0043 first, because a reversal refuses while a later migration is applied
 Every chained reversal test reverts 0043, 0042, 0041 and on down. `production-snapshot.sql`, regenerated with
 `tests/tools/snapshot-known.sh`, matched the auto-merged file byte for byte. The «D-0XX» placeholders in the docs
 (`MIGRACIONES.md`, `RESPALDOS.md`, `ACTIVACION-RESPALDO-Y-CHAT.md`) now say D-074; the header of
-`0043_chat_preguntas_guardia.sql` and of `tests/backup/test-backup-pipeline.sh` still say «D-0XX» (outside this filing's
-docs-only scope; a comment only).
+`0043_chat_preguntas_guardia.sql` and of `tests/backup/test-backup-pipeline.sh` said «D-0XX» (outside this filing's
+docs-only scope; a comment only) until the next commit, which replaces them with D-074.
 
 **Verified locally.**
 - The backup pipeline test, now with sections 5a–5p. It covers:

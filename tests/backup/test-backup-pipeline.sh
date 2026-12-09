@@ -2,7 +2,7 @@
 # Canopy OS · end-to-end test of the backup system on local test databases:
 #   build a "production" copy → nightly backup (dump, restore test, age encryption, upload) → restore into an
 #   empty database with the OFFLINE recovery key → compare every table → owner-computer sync and verification.
-#   Since D-0XX the backup runs in two independent parts: the database (BACKUP_PART=base) and the photos
+#   Since D-074 the backup runs in two independent parts: the database (BACKUP_PART=base) and the photos
 #   (BACKUP_PART=fotos, incremental), section 5 below.
 # CANOPY_BACKUP_TEST_SUFFIX (optional) is added to every database this test makes, and CANOPY_BACKUP_TEST_PORT (default
 # 18431; it uses that port and the next) to the local stand-ins for Storage, so two copies of the test can share a server
@@ -533,7 +533,7 @@ bash "$ROOT/ops/backup/restore.sh" "$FB" "$T/recovery.key" "$URL_BASE/canopy_res
 grep -q 'OK: ' "$T/restore-busy.log" || { cat "$T/restore-busy.log"; echo "  FAIL  busy backup: restored rows differ"; exit 1; }
 [ "$(psql -X -At -d canopy_restored${SFX}_busy -c 'select count(*) from public.orders')" = "40" ] || { echo "  FAIL  busy backup: the copy is not the dump's moment"; exit 1; }
 
-# 5) the backup in two independent parts (D-0XX, after the outage of November 2026): the database on its own, the photos
+# 5) the backup in two independent parts (D-074, after the outage of November 2026): the database on its own, the photos
 #    apart and incremental. Storage is the stand-in again, with photos that carry a size and an ETag (the md5 of a single
 #    upload) the way Supabase records them. The photo part writes nothing in the database: its state rides in the next
 #    database row. The account reads the photo list as in production (supabase/tools/backup-account.sql)
