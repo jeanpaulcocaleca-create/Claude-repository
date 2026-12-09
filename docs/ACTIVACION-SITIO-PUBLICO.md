@@ -30,7 +30,11 @@ Después, un **contrato** quita a los visitantes el permiso de leer las tablas.
 - Las páginas se ven igual. Ningún color, texto ni orden cambia.
 - Los precios y lo agotado son siempre los de la base **en ese momento**:
   - la página compara el sello de cada parte publicada con el de la base y usa la copia **solo si es igual**;
-  - si no lo es (alguien cambió el menú y el publicador todavía no pasó), lee la base con funciones de forma fija;
+  - además calcula ella misma la huella (SHA-256) del archivo que bajó y exige que sea ese sello: quien llegara a
+    controlar el lugar aparte no puede hacer pasar otro menú u otros precios por los de la base. Un archivo así se
+    descarta y la página lee la base;
+  - si no lo es (alguien cambió el menú y el publicador todavía no pasó), o si solo falla la lectura viva, lee la base
+    con funciones de forma fija;
   - nunca lee las tablas;
   - un producto que se agota desaparece al instante, porque lo agotado viene siempre de la base.
 
@@ -38,9 +42,9 @@ Después, un **contrato** quita a los visitantes el permiso de leer las tablas.
 
 | Página | Qué muestra |
 |---|---|
-| Menú QR | La copia publicada, con la nota «Este es el menú publicado a las HH:MM. No pudimos confirmarlo en este momento: los precios y lo disponible se confirman en la caja.» Si el teléfono tiene una copia propia más nueva, muestra esa, como hoy. Sin ninguna copia, «no se pudo cargar», como hoy. |
+| Menú QR | La copia publicada, con la nota «Este es el menú publicado a las HH:MM. No pudimos confirmarlo en este momento: los precios y lo disponible se confirman en la caja.» Nunca una de más de 3 días. Si el teléfono tiene una copia propia más nueva (según la hora del servidor, no la del teléfono), muestra esa, como hoy. Sin ninguna copia, «no se pudo cargar», como hoy. |
 | Portada | Su menú escrito en la página, como hoy. |
-| Página de la habitación | **Nuevo:** «No logramos comunicarnos con el café en este momento. Su tarjeta está bien…», con el botón «Intentar de nuevo». Antes decía, por error, «Esta tarjeta no es válida». |
+| Página de la habitación | **Nuevo:** «No logramos comunicarnos con el café en este momento. Por eso no pudimos comprobar su tarjeta. Intente de nuevo en un minuto o pida en el mostrador.», con el botón «Intentar de nuevo». Lo mismo cuando Supabase rechaza las peticiones (402, como en la restricción de noviembre, 429 o 401). Antes decía, por error, «Esta tarjeta no es válida». Solo una tarjeta que la base no conoce dice eso. |
 | Pantalla A (menú) | Recién encendida sin copia propia: los **nombres** publicados, sin precios. |
 | Pantalla B | Nunca muestra una copia sin confirmar, como hoy. |
 | Tablero viejo | Nunca muestra una copia sin confirmar, como hoy. |
@@ -57,7 +61,8 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
 
 **Para la base:**
 
-- **Migración 0047:** siete funciones nuevas de solo lectura. Ninguna tabla, regla ni permiso cambia.
+- **Migración 0047:** nueve funciones nuevas de solo lectura (seis que leen las páginas y el publicador, y tres
+  ayudantes internos). Ninguna tabla, regla ni permiso cambia.
 - **Contrato 0048 (después):** quita a los visitantes el permiso de leer las tablas, y la lista de las fotos (las fotos
   se siguen viendo por su dirección).
 
@@ -110,8 +115,11 @@ Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar v
    - `ops/publicador/publicar.py`
    - `tools/fotos/copiar-fotos.py`: el mismo archivo, junto a `publicar.py`.
    - `ops/publicador/origen.json`, **llenado**: en «url» la dirección de producción de `website/config.js`, y en
-     «clave» la llave **pública** que está al lado (empieza con `eyJ`). **Nunca** ponga aquí la llave `service_role` ni
-     ninguna otra: el publicador la rechaza.
+     «clave» la llave **pública** que está al lado (empieza con `eyJ`). **Cópiela solo de `website/config.js`**, nunca
+     del panel de Supabase, donde la secreta está al lado. El publicador rechaza la `service_role` o cualquier otra,
+     pero solo cuando corre: para entonces ya quedó en la historia del repositorio público. Si alguna vez se guardó
+     ahí una llave secreta, **cámbiela en Supabase en seguida** (genere otra y deje de usar esa); borrar el archivo no
+     basta.
    - `ops/publicador/github/publicar.yml`, en la carpeta `.github/workflows/` de ese repositorio.
 3. Settings → Actions → General → «Workflow permissions»: elija **Read and write permissions**. El flujo escribe la rama
    `gh-pages` con el permiso de cada corrida; no hace falta crear ningún token.
@@ -119,6 +127,10 @@ Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar v
    - la corrida debe quedar en **verde**;
    - su resumen debe decir «Publicado»;
    - debe aparecer la rama `gh-pages`.
+
+   La primera corrida copia las fotos: unas 40 por corrida y a lo sumo 2 minutos (el resumen dice cuántas quedan para
+   las siguientes). Con el menú de hoy son unos 13 MB de Supabase **una sola vez**. Después solo pide las fotos
+   nuevas: la línea «Fotos pedidas a Supabase en esta vuelta» del resumen debe decir 0 casi siempre.
 
    Si queda en rojo, el resumen dice por qué. Por ejemplo, «la dirección de Supabase no es válida» o «la llave no es la
    pública».
@@ -206,13 +218,17 @@ Supabase → SQL Editor. Pegue **todo** `supabase/contrato/0048_sitio_contrato.s
 - Anota en `canopy.sitio_contrato_antes` exactamente lo que cierra. La vuelta atrás lo devuelve tal cual.
 - Quita a `anon` el permiso de leer cada tabla de `public`.
 - Hace lo mismo con las tablas que se creen después.
-- Deja la lista de fotos (`storage.objects`) solo para el personal con sesión. El depósito sigue público: cada foto se
-  sigue viendo por su dirección.
-- Al final comprueba que ninguna tabla ni columna quede legible para `anon`. Si queda alguna, no cambia nada.
+- Deja la lista de fotos (`storage.objects`) solo para el personal con sesión: cada regla de Storage que la dejaba
+  leer sin sesión, también una creada a mano con otro nombre o «para todos» (`public`). El depósito sigue público:
+  cada foto se sigue viendo por su dirección.
+- Al final comprueba que ninguna tabla ni columna quede legible para `anon` y que ninguna regla deje listar las fotos.
+  Si queda alguna, no cambia nada y dice cuál. Una columna que alguien dio a mano a `anon` hace que se niegue: quite
+  ese permiso primero.
 
 **Comprobación:**
 
-- `supabase/tools/release-check.sql`: `anon_reads_tables` debe quedar `[]`;
+- `supabase/tools/release-check.sql`: `anon_reads_tables` debe quedar `[]`, `anon_reads_new_tables` en `false` y
+  `anon_lists_menu_photos` en `[]`;
 - abra el menú QR, la portada, la página de una habitación y mire las TV: todo igual;
 - en un teléfono, pida algo desde la página de la habitación, como siempre.
 
@@ -227,7 +243,7 @@ Supabase → SQL Editor. Pegue **todo** `supabase/contrato/0048_sitio_contrato.s
 | 3 | `…/manifiesto.json` | `leido_en` de hace minutos |
 | 4 | Correo del vigía | Ninguno de «DETENIDA» |
 | 5 y 6 | Diagnóstico de cada TV | «Copia publicada: en uso» |
-| 9 | `release-check.sql` | `anon_reads_tables: []` |
+| 9 | `release-check.sql` | `anon_reads_tables: []`, `anon_reads_new_tables: false`, `anon_lists_menu_photos: []` |
 
 ---
 
@@ -243,9 +259,21 @@ Supabase → SQL Editor. Pegue **todo** `supabase/contrato/0048_sitio_contrato.s
   - Pero vuelven a gastar la cuota de antes, y las fotos nuevas salen de Supabase.
   - Avisan la corrida en rojo (correo de GitHub), el vigía y el diagnóstico de las TV.
   - GitHub apaga un horario tras 60 días sin actividad. El flujo hace un commit semanal (`latido.txt`) para evitarlo.
-- **Una baja brusca no se publica sola.** Si quita a propósito muchos productos (más del 30 %), la corrida queda en rojo
-  y la copia anterior sigue publicada. Las páginas no la usan (su sello ya no es el de la base) y leen la base. Acéptela
-  una vez: «Run workflow» con *aceptar_baja*.
+- **Una baja brusca no se publica sola.** Si quita a propósito muchos productos (más del 30 % frente a la copia más
+  grande de los últimos 14 días, aunque sea de a poco en varias corridas), la corrida queda en rojo y la copia anterior
+  sigue publicada. Un menú con menos de 3 productos no se publica nunca, ni la primera vez. Las páginas no usan la copia
+  vieja (su sello ya no es el de la base) y leen la base. Acéptela una vez: «Run workflow» con *aceptar_baja*.
+  - Mientras siga en rojo, **cada corrida manda un correo de GitHub** (cada 10 minutos). Acéptela o arréglela pronto,
+    o apague el flujo («Disable workflow») mientras lo resuelve. El latido semanal sigue corriendo aunque se rechace la
+    lectura.
+- **La copia se comprueba; las fotos se confían.** Un archivo de datos cuyo texto no da su sello se descarta (cuenta en
+  el diagnóstico como «falsas»). Las **fotos** no llevan sello: quien controlara el lugar aparte podría cambiar una
+  foto (nunca un precio, un nombre ni lo agotado). Por eso el repositorio aparte se cuida como el del café, y se vacía
+  «publico» **antes** de borrar el lugar (ver «Vuelta atrás»).
+- **Si no se puede leer la rama `gh-pages`** (un error de GitHub, no que todavía no exista), la corrida queda en rojo y
+  no publica nada: nunca la trata como una primera publicación.
+- **La copia sin confirmar tiene fecha de vencimiento.** Con la base callada, el menú QR muestra la copia publicada solo
+  si tiene menos de 3 días.
 - **Páginas viejas después del contrato (rotura documentada).** Una página guardada desde **antes** de esta versión
   (en caché de un teléfono o abierta en una TV desde antes del paso 5) ya no puede leer las tablas:
 
@@ -277,8 +305,8 @@ Supabase → SQL Editor. Pegue **todo** `supabase/contrato/0048_sitio_contrato.s
 | 9 (contrato) | Pegue `supabase/tools/reversion-0048.sql` en el SQL Editor | Devuelve exactamente lo anotado en `canopy.sitio_contrato_antes` (permisos de cada tabla, el de las tablas nuevas y la regla de fotos), borra esa nota y la fila 48. Se niega si no se aplicó el contrato o si después se aplicó otra migración. |
 | 5 (dirección en el sitio) | Deje `publico: ''` en `website/config.js` y publique | Las páginas leen exactamente como antes de esta versión. Si el contrato está puesto, primero vuelva atrás el paso 9: con «publico» vacío las páginas nuevas siguen funcionando con el contrato (leen las funciones), pero las viejas no. |
 | 4 (vigía) | Borre la propiedad `PUBLICADO_URL` | El vigía deja de mirar la copia |
-| 2 y 3 (lugar aparte) | Settings → Pages → «None», y Actions → el flujo → «Disable workflow». O borre el repositorio. | Las páginas no encuentran el manifiesto y leen la base con las funciones. Nada se rompe. |
-| 1 (0047) | Pegue `supabase/tools/reversion-0047.sql` | Quita las siete funciones. Las páginas nuevas notan que falta la lectura viva (404) y leen como antes durante una hora, luego preguntan otra vez. Se niega si el contrato está aplicado: vuelva atrás el paso 9 primero. |
+| 2 y 3 (lugar aparte) | **Primero** el paso 5 (vacíe «publico» y publique el sitio). Después Settings → Pages → «None», y Actions → el flujo → «Disable workflow». O borre el repositorio. **Nunca borre el lugar (ni el proyecto de Cloudflare) mientras «publico» apunte a él**: otra persona podría tomar esa dirección y servir otras fotos. | Las páginas no encuentran el manifiesto y leen la base con las funciones. Nada se rompe. |
+| 1 (0047) | Pegue `supabase/tools/reversion-0047.sql` | Quita las nueve funciones. Las páginas nuevas notan que falta la lectura viva (404) y leen como antes durante una hora, luego preguntan otra vez. Se niega si el contrato está aplicado: vuelva atrás el paso 9 primero. |
 
 ---
 
@@ -305,7 +333,9 @@ y la propiedad del vigía, todos a la vez.
 ## Para quien integra
 
 - **0047.** Se construyó sobre la 0044 mientras las versiones 5 y 6 tomaban la 0045 y la 0046. Con las tres juntas:
-  - cambie el bloque `do $inicio$ … $inicio$;` del principio de la 0047 por `select canopy.migration_begin(47, 'sitio_publico');`;
+  - cambie el bloque `do $inicio$ … $inicio$;` del principio de la 0047 por `select canopy.migration_begin(47, 'sitio_publico');`
+    y quite del encabezado el aviso «¡NO LA PEGUE ANTES DE LA 0045 Y LA 0046!» (en esta rama la guardia acepta una base
+    en la 0044 solo para las pruebas);
   - quite la excepción `{45, 46}` de `supabase/tools/release-check.sql` (y de sus pruebas);
   - ponga la 0047 después de la 0046 en las cadenas de reversión.
 - **El contrato** está en `supabase/contrato/`, **fuera** de `supabase/migrations/`, porque espera la decisión del

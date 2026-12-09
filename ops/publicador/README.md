@@ -12,23 +12,36 @@ Revisa esa lectura antes de escribir nada y, si algo cambió, deja en un **lugar
 | Archivo | Qué es |
 |---|---|
 | `manifiesto.json` | Qué está publicado, el sello de cada parte, cuándo se leyó la base, los conteos. Se escribe **al final**. |
-| `datos/menu-….json`, `datos/tablero-….json`, `datos/pantalla-<tv>-….json` | Las partes. El nombre cambia cuando cambia el contenido. |
+| `datos/menu-….json`, `datos/tablero-….json`, `datos/pantalla-<tv>-….json` | Las partes: el texto exacto que dio la base y su sello (el SHA-256 de ese texto). El nombre cambia cuando cambia el contenido. |
 | `datos/fotos-….json` y `fotos/….jpg` | La lista de fotos copiadas y las fotos (mismas reglas que la versión 3, `copiar-fotos.py`). |
 
 Las páginas públicas comparan el sello de cada parte con el de la base **en cada lectura** (`rpc/sitio_vivo`, unos
-cientos de bytes). Si coinciden, usan la copia. Si no (el publicador todavía no pasó, o se detuvo), leen la base con las
-funciones de forma fija, **nunca** una copia vieja como si fuera la de ahora.
+cientos de bytes) y calculan ellas mismas el SHA-256 del texto que bajaron. Si los dos coinciden con el de la base,
+usan la copia: es exactamente lo que la base tiene, quienquiera que controle el lugar aparte. Si no (el publicador
+todavía no pasó, o se detuvo, o el archivo no es lo que dice su sello, o falló solo la lectura viva), leen la base con
+las funciones de forma fija, **nunca** una copia vieja como si fuera la de ahora. Las **fotos** no llevan sello: en
+ellas se confía en el lugar aparte (una foto no es un precio).
+
+**Fotos: solo las nuevas.** Una foto ya copiada no se vuelve a pedir a Supabase (cada dirección de una foto subida es
+para siempre la misma foto). La primera corrida copia todas, unas 40 por corrida y en 2 minutos a lo sumo
+(`--fotos-max`, `--fotos-segundos`); las que quedan van en las corridas siguientes, y una que falla se intenta otra
+vez. Con el menú de hoy son unos 13 MB una sola vez; después, casi siempre 0 (el resumen lo dice: «Fotos pedidas a
+Supabase en esta vuelta»).
 
 **Falla cerrado.** No publica nada (y la corrida queda en rojo) si la lectura:
 
-- viene vacía o con una forma rara;
-- trae conteos que no cuadran;
+- viene vacía, con menos de 3 productos (`--minimo`, también la primera vez) o con una forma rara;
+- trae un texto que no da su propio sello, o conteos que no cuadran;
 - es más vieja que lo ya publicado;
-- trae una baja brusca frente a la copia anterior: más del 30 % de productos o categorías menos, más de la mitad de las
-  fotos menos, o todo agotado a la vez.
+- trae una baja brusca frente a la copia más grande de los últimos 14 días (aunque llegue de a poco, corrida tras
+  corrida): más del 30 % de productos o categorías menos, más de la mitad de las fotos menos, o todo agotado a la vez;
+- o si no se pudo leer lo ya publicado (la rama `gh-pages` existe pero no se pudo traer): nunca la trata como una
+  primera publicación.
 
 La última copia buena queda como estaba. Una baja real y querida se acepta **una vez**, a mano: «Run workflow» con la
-casilla *aceptar_baja*.
+casilla *aceptar_baja* (vacía también el historial de 14 días). Mientras no se acepte, **cada corrida manda un correo
+de GitHub**, cada 10 minutos: acéptela pronto, o apague el flujo mientras lo resuelve. El latido semanal corre aunque
+la lectura se rechace.
 
 ## Qué hay aquí
 
@@ -56,7 +69,9 @@ Códigos de salida:
 ## Ningún secreto
 
 El publicador solo acepta la llave **pública**: una `anon` (JWT con `role: anon`) o una `sb_publishable_…`.
-Rechaza por nombre una `service_role` o una `sb_secret_…`, y nunca imprime la llave. Para publicar en GitHub Pages usa
+Rechaza por nombre una `service_role` o una `sb_secret_…`, y nunca imprime la llave. Pero lo hace al correr, cuando
+`origen.json` ya está en la historia del repositorio público: copie la llave **solo** de `website/config.js`, y si
+alguna vez se guardó ahí una secreta, cámbiela en Supabase en seguida (borrar el archivo no la saca de la historia). Para publicar en GitHub Pages usa
 el permiso propio de cada corrida (`github.token`), que GitHub crea y borra solo. No hay que crear ni guardar ningún
 token.
 
