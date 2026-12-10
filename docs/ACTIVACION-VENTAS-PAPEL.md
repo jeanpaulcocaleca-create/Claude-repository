@@ -161,10 +161,13 @@ Después de registrar:
    mismo día» (`caja_subida_despues`; sección 8, paso 7), que el encargado ya cotejó: cada una que sea la misma venta
    que una nota la decide usted. Ahí «posible_doble» mira todas las notas vigentes de ese día que se le parecen,
    registradas antes o después de que la venta subiera. Deja fuera una nota solo si, al registrarla, la página le
-   mostró al encargado **esa misma venta** y él confirmó que era otra (esa venta sale en las «parecidas_confirmadas» de
-   esa nota). Que la nota se registrara después no basta: la página busca parecidas con reglas más estrechas que el
-   informe y muestra 12 como mucho, así que pudo no mostrarla. *Cambiado en la segunda enmienda a D-083
-   (`ventas-papel.sql` v4); la v3 dejaba fuera toda nota registrada después de que la venta subió.*
+   mostró al encargado **esa misma venta** y él confirmó que era otra (la bitácora guarda las dos cosas: la nota negada
+   «parecida a otra venta» con esa venta en su lista, y la nota registrada con esa venta entre sus
+   «parecidas_confirmadas»). Que la nota se registrara después no basta: la página busca parecidas con reglas más
+   estrechas que el informe y muestra 12 como mucho, así que pudo no mostrarla; y una venta que llegó entre la lista y
+   la confirmación queda entre las «parecidas_confirmadas» sin que el encargado la viera. Esas siguen con
+   «posible_doble» true. *Cambiado en la segunda enmienda a D-083 (`ventas-papel.sql` v4); la v3 dejaba fuera toda nota
+   registrada después de que la venta subió.*
 8. Asienta con «Asentar desde (primer día) hasta (último día)» y confirma que cada día dice «al_dia»: true en el informe.
 9. Revisa «ajustes_por_conteo_crc» (lo que un conteo ya había encontrado): queda en «conteos y ajustes».
 10. Apaga el interruptor.

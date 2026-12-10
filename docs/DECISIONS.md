@@ -6032,7 +6032,7 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   or any November day's; December registers close each night as usual): the recovery guide («El orden desde hoy», step 2; a new
   block «El asiento automático está encendido»), `ACTIVACION-VENTAS-PAPEL.md` §3 and §4, E-59 (1b), A-19 (2), the annex,
   and step 1 of the owner's order in the plan §4, `docs/MIGRACIONES.md` and the eight guides (the paragraph is still
-  identical in all eight: md5 `e5c3f1f6e61299af8a22bb0074651356`, `3814e4048cf7922f87de0c3e05fd50cb` after the amendment below; MIGRACIONES' step 1 now also carries the plan's
+  identical in all eight: md5 `e5c3f1f6e61299af8a22bb0074651356`, `3814e4048cf7922f87de0c3e05fd50cb` after the amendment below, `2c8031aaf80b8fe8bd3a6e72b6c121eb` after the second; MIGRACIONES' step 1 now also carries the plan's
   version-0 calendar, so the two read the same). «Qué revisar primero» only reads; the run of «sin caja» days while the
   outage-day register stays open is explained; the wrong sentence «Con noviembre cerrado … queda por asentar» is
   replaced with a dated note. Rechecked here only in the code and the local tests: whether it is still on in production
@@ -6151,6 +6151,7 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     confirmed «otra venta») came out as `posible_doble` true. The look-alike filter now requires
     `pn.entered_at < o.received_at` (the label stays v3: the v3 of `ddc807a` was never pushed); the paper-sales guide
     §3.7, `PRUEBAS.md` and E-59 say so. Test 550: 45 → 53 assertions; with `ddc807a`'s tool 1 of 53 fails (#41).
+    *Replaced in the second amendment below:* the time order hid notes the page never showed (v4, the audit records).
   - **Code, minor 2 · test 550's mutants survived** (fixed). New fixture: a voided look-alike note; a note entered after
     the sale (confirmed); sales uploaded late but voided, refunded, cancelled or unpaid. Seven mutants of the tool (the
     `entered_at` rule, the voided-note rule, a `where true`, and the voided, unpaid, refunded and cancelled sale rules)
@@ -6159,7 +6160,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     warned a day ago or more kept the old `avisado` and was called «hace más de un día»; one that came back within a day
     was «hace poco». Now a closed outage warned a day ago or more is forgotten (a new outage: red, e-mail), and a new
     one within the day keeps `tras` (when Supabase answered again) and says «Sin respuesta desde algún momento después
-    de que volvió a responder, el <hora>». Removing the reset fails 1 check; removing `tras` fails 2.
+    de que volvió a responder, el <hora>». Removing the reset fails 1 check; removing `tras` fails 2. *Changed in the
+    second amendment below:* «tras» is the last time Supabase is known to have answered, and the wording says so.
   - **Code, minor 4 · no test for a short outage closing** (fixed). New case: red at 14:10, back at 14:30 («Supabase
     volvió a responder (no respondía desde …»), `hasta` and `leido_en` 14:30; hourly runs; a new 503 the next day says
     «Supabase no responde» without «hace más de un día». Removing both `not volvio` guards fails 6 checks.
@@ -6178,7 +6180,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     answer cut short («llegó incompleta») are an outage. This differs from the reviewer in one point, on purpose: a 5xx
     with no code counts as an outage. New P24 cases and a 29-case `es_caida` table; the publisher's tests go 206 → 253;
     with the old 5xx rule 9 of 253 fail, with `ddc807a`'s `publicar.py` 18. Supabase's real error bodies during an
-    outage were not seen here. `ops/publicador/README.md` and the site guide list the new classes.
+    outage were not seen here. `ops/publicador/README.md` and the site guide list the new classes. *Changed in the
+    second amendment below:* 57014 and the SQLSTATE class 58 are an outage.
   - **Code, minor 7 · two guard self-tests passed for the wrong reason** (fixed). Lint 18's last case would also have
     exited 2 with a guard that skips a missing recorded release (its file listed no known build, which alone exits 2);
     it now lists one and checks the message «is not in this repository», so such a guard fails it (still 15 cases). «No
@@ -6197,7 +6200,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     «Qué revisar primero» 1 and 6.2) say to take both reports from the integration branch (`claude/proveedores`, PR #8,
     once the assistant pushes this round: today GitHub's copy of that branch is also the old one) and to check the
     `as dias` ▶ line at `45` and `ventas-papel.sql`'s line 2 ending «· v3». The 6.2 check «arriba debe decir v3» is
-    replaced: the output's «dias» must start before 2026-11-24. E-49 and E-59 say the same.
+    replaced: the output's «dias» must start before 2026-11-24. E-49 and E-59 say the same. *Superseded in the second
+    amendment below:* three files, from GitHub branch `claude/proveedores`, and `ventas-papel.sql`'s line 2 ends «· v4».
   - **Documents, major 3 · the backup expiry was filed under «Plazos que ya pasaron»** (fixed). `respaldo.yml` (this
     repository's copy) runs at 02:17 Costa Rica and keeps each copy 14 days, so the copies of 26, 27, 28 and 29 November
     expire on Thursday 10 (today), Friday 11, Saturday 12 and Sunday 13 December, about 02:17. The recovery guide opens
@@ -6221,3 +6225,125 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - **Verified:** listed in `docs/PRUEBAS.md`, «Cierre de las brechas de la auditoría (D-083)», «Enmienda».
   - **Commits:** one commit on `wip/integracion` after `ddc807a`, with the code, the tests and these documents. Nothing
     published, tagged, pushed or run on GitHub (only read-only GETs of this public repository's run times).
+- **Segunda enmienda (revisión de 0b69928)** (Thursday 2026-12-10). An independent review of `0b69928`, the commit of
+  the amendment above, found no blocker and ten findings (two major, eight minor: five on the code, five on the
+  documents). Two builders fixed them in parallel from `0b69928`: `wip/fx2-codigo` (code and tests, three commits) and
+  `wip/fx2-docs` (the guides, two commits); they were merged into `wip/integracion` with no conflict (no file in common)
+  and made coherent in one commit. Every finding is fixed; none was rejected. Each code fix has a test that fails with
+  the fix reverted (below, and `docs/PRUEBAS.md`, «Enmienda 2»). No migration changed: 0041 is still byte-identical to
+  `64b7a52`'s, 0047 is untouched, `tests/build-db.sh` is unchanged.
+  - **Code, major · `caja_subida_despues` hid look-alike notes the page never showed** (fixed). The amendment's rule
+    `pn.entered_at < o.received_at` assumed that a note registered after a late till sale arrived had been checked
+    against it on the page. But the page's own check (0041, `papel_registrar`) is narrower than the report's: its
+    «system» rule needs the sale within an hour of the note, its «typed_later» rule (same products) covers only sales
+    rung more than an hour after the note, and it shows at most 12. The reviewer reproduced both gaps on a local
+    database: a 09:00 sale and a 14:00 note of the same products, total and method, recorded with nothing shown, came
+    out `posible_doble` false; of 13 look-alikes with the page showing 12, the unseen 13th came out false. Now
+    (`ventas-papel.sql` **v4**, line 2 ends «· v4», `info.informe` says v4) a note leaves a late sale's list only when
+    the audit log holds both records for that very sale: the page's refusal of that note number as «similar» with the
+    sale in its list (`papel_rechazada`, `details.similar`), and the note recorded with the sale among its confirmed
+    look-alikes (`papel_venta`, `details.similar`), matched with `@>` so a JSON-null list never raises. *Differs from
+    the reviewer on purpose:* the reviewer proposed the `papel_venta` record alone; but that list is recomputed during
+    the confirming call, so a sale that reached the server between the list the manager saw and his confirmation would
+    be cleared unseen. Test 550: 53 → 73 assertions, with a third day: case 1 (09:00 sale, 14:00 note, nothing shown →
+    flagged), case 2 (13 sales, 12 shown and confirmed → only the unseen one flagged, beside the 16:30 note), case 3 (a
+    sale arriving between the list and the confirmation → flagged), case 4 (a sale shown for a 10:20 note whose hour the
+    manager then corrected to 20:00 → flagged); the amendment's confirmed case still passes. Mutants: the amendment's
+    time rule fails #71 and #72; the reviewer's `papel_venta`-only rule fails #71 (case 3); the refusal record alone
+    fails #71 (case 4); no exclusion fails #41, #71 and #72 (the first three rerun at the integration). The paper-sales
+    guide §3.7, E-59 (7), `PRUEBAS.md` and the tool's header say the same; §3.7 adds that the page's rules are narrower
+    and that a sale arriving between the list and the confirmation stays flagged.
+  - **Code, minor · test 550 left the split-sale exclusion unpinned** (fixed). New fixture: a late-uploaded bill paid in
+    parts (its part a sale of its own with `part_of`) beside a ₡1 700 SINPE note: the bill is listed, its part is not
+    (#73); without `o.part_of is null`, #71 and #73 fail (rerun at the integration). The two refund conditions
+    (`refund_of is null`, `refunded_at is null`) are redundant by design: `manager_refund_order` is their only writer
+    and sets both in one transaction, the till's insert trigger nulls both, and a refund row cannot be voided; both are
+    kept to mirror 0041's own «standing» rule. Dropping either alone still passes; dropping both fails #41. Pinning each
+    alone would need a state no function can produce, so it is not done.
+  - **Code, minor · a Supabase slowdown (500 with 57014) e-mailed every 10 minutes** (fixed). The amendment made a 5xx
+    with a PostgREST code other than «cannot reach the database» the café's own failure, red on every run; 57014 (a
+    statement cancelled by its timeout, which the anon role meets first on an overloaded instance, e.g. with the disk-IO
+    budget used up) and the class 58 (system errors such as 58030, input/output) fell there, and the reviewer's 12-run
+    probe gave 12 red runs for each. Now `CAIDA_CODIGO` also matches 57014 and `58xxx`: green between warnings (the
+    probe now gives 1 red run in 12 for each; a 3-day flapping simulation still gives one red run per UTC day). XX000,
+    P0002, 54000 and PGRST300, a host that does not exist and a bad certificate stay the café's own failure. A café
+    function that is slow on its own is still warned at the outage's start, at 8 hours and once a day. `publicar.py`'s
+    docstring, `ops/publicador/README.md`, `publicar.yml`'s header comment, the site guide's «Si es Supabase el que no
+    responde» and E-73 now list the same classes. Tests: the `es_caida` table 29 → 32 cases, run-level cases for 57014
+    and 58030 as an outage and for P0002 and PGRST300 as the café's own; the publisher's tests 253 → 268; without 57014,
+    2 fail (rerun at the integration); without the class 58, 4.
+  - **Code, minor · «tras» misdated a new outage** (fixed). The amendment's «tras» (an outage that began while a closed
+    one was still remembered: its start only known to be after Supabase answered again) took the closed outage's `hasta`
+    even when that outage was already forgotten, and ignored a later copy: the owner could read that Supabase had been
+    silent since the day before. Now «tras» is the later of the closed outage's `hasta` and the previous copy's
+    `leido_en` (Supabase answered then too), ignoring future dates; when `decidir_corte` has forgotten the closed outage
+    (its last red run a day old or more), there is no «tras» and the new outage starts at that run. The text is now «Sin
+    respuesta desde algún momento después del <hora>, cuando todavía respondía» (the old «después de que volvió a
+    responder, el <hora>» would have called the copy's reading time the moment Supabase came back). P24: the forgotten
+    case expects no «tras» and its next green run gives the exact start; a new case (back at 08:30, the copy rewritten
+    at 09:00, silent again at 15:10) expects 09:00. Without the later-of rule 3 checks fail; without the drop, 3. The
+    README says the same.
+  - **Code, minor · nothing pinned that the rehearsal runs the live build** (fixed). Changing `live-pages.sh`'s default
+    back to `LIVE_PAGES`' 40-hex line (`77a5fb1`) passed lint. Now, asked for neither `LIVE_PAGES_SHA` nor
+    `LIVE_PAGES_BUILD`, `live-pages.sh` refuses (exit 1) any commit that is not the file's `live-build` line, and
+    refuses an unknown `LIVE_PAGES_BUILD`; `--dry-run` prints the commit it would run and stops (no fetch, database or
+    browser); `LIVE_PAGES_FILE` points it at another file (the self-test only). `reset-pages.sh` runs it, so it inherits
+    the default and the guard. Lint 23 (`tests/rehearsal/test-live-build-check.sh`) 13 → 19 cases, six of them dry runs:
+    nothing asked → `66cb289`; `LIVE_PAGES_BUILD=antes` → `77a5fb1`; `LIVE_PAGES_SHA` → that commit; another
+    `LIVE_PAGES_BUILD` → refused; a `LIVE_PAGES` from before D-083 → refused; another file → its `live-build` line. With
+    the reviewer's mutation lint exits 1 (2 cases fail; rerun at the integration), 3 if the guard is also removed; the
+    guard removed alone fails 1. Both of the reviewer's options are in.
+  - **Documents, major · `release-check.sql` must come from `claude/proveedores` too** (fixed). The guides expected
+    release-check arrays (`[41 … 47]` before 0041, `[42 … 47]` and 0046's seven `reloj_` functions after it) that only
+    the new copy prints, but named only two files as not coming from `64b7a52`, whose `release-check.sql` knows only up
+    to 0041 (the reviewer ran both copies on a local database: `[41]` and `[]`). Now the paper-sales guide §6,
+    MIGRACIONES and plan step 1 (still byte-identical: md5 of the line `79635111d157766ff24125a6d9a98048`), E-49, E-59
+    (1)/(3) and E-60 name **three files** pasted in the SQL Editor and taken from GitHub branch `claude/proveedores` (PR
+    #8), each with its check: `release-check.sql`'s line `with expected as (select generate_series(0, 47) as v)` says 47
+    (41 is the old copy); `recuperacion-interrupcion.sql`'s first ▶ line `select 45 … as dias` says 45 (14 is old);
+    `ventas-papel.sql`'s line 2 ends «· v4» (v3 and older are stale; v4 reaches GitHub when the assistant pushes this
+    round). §4.2 adds that a lone `[41]` (or `[39, 40, 41]`) means the old copy, §5.2 that empty lists after 0041 do;
+    the recovery guide's «Qué revisar primero» 6 adds the check. 0041, `production-snapshot.sql` and
+    `reversion-0041.sql` are the same from either commit. The amendment's «both reports … from the integration branch»
+    and its «· v3» check are superseded.
+  - **Documents, minor · the cash detail of 27–29 Nov queued sales was filed under past deadlines** (fixed). The
+    recovery guide's «Urgente, con fecha» block now also lists, per outage day, when a cash sale still queued on a till
+    loses its cash received and change (14 days from the hour it was rung, `0010_fx_cash.sql`): 24 and 25 Nov already on
+    Tue 8 and Wed 9 Dec; 26 Nov today, Thu 10 Dec; 27, 28 and 29 Nov on Fri 11, Sat 12 and Sun 13 Dec, each at the hour
+    it was rung. «Hoy» adds: sign in today on any till or tablet still showing «N sin guardar todavía» (2.1). The old
+    bullet under «Plazos que ya pasaron» is removed; the 8/9 Dec item mentions the 24/25 Nov sales. Weekdays checked by
+    date arithmetic.
+  - **Documents, minor · PRUEBAS said the live build's pages run «sobre la copia con la 0040»** (fixed). They run on the
+    rehearsal copy migrated through every migration (today 0000 to 0047), and again on the reset copy; the paragraph now
+    says so, with a dated note, and describes the `--dry-run` guard.
+  - **Documents, minor · version 0 could not be tagged as written** (fixed). No GitHub branch ends at `64b7a52`
+    (read-only GET of the branch list). The paper-sales guide §6, MIGRACIONES and plan step 1 and E-59 (4) now say:
+    before tagging, the owner asks the assistant to push `wip/v0-ventas-papel` (it ends at `64b7a52`), which needs his
+    permission because today the assistant pushes only to `claude/proveedores`; he waits for «Tests» green on that
+    branch (about 30 minutes), tags that branch, never `claude/proveedores`, and checks under Tags that the tag shows
+    `64b7a52`. The push starts the first «Tests» run and the tag runs another on the same commit (a read-only GET
+    confirmed that a tag push runs «Tests»: `v2026.11.10-1`, 27 minutes); both green before publishing.
+  - **Documents, minor · «la rama de integración» meant two branches** (fixed). Every owner-facing pointer to a file or
+    to what a commit carries now names «la rama `claude/proveedores` en GitHub (PR #8)»: the owner's-order sentence in
+    the eight guides (it now reads «el último commit de la rama `claude/proveedores` en GitHub (PR #8) trae juntas las
+    versiones 0 a 7. Y el commit de cada paso trae todo lo ya publicado»; the paragraph is identical in all eight, md5
+    `2c8031aaf80b8fe8bd3a6e72b6c121eb`, computed as in the amendment above; it was `3814e40…`), MIGRACIONES and the plan
+    (the publish paragraph, identical in both), the paper-sales guide §1, §4.2, §4.3 and §6, the recovery guide (status,
+    «Qué revisar primero» 1 and 6, section 7 item 7, 6.2), E-49, E-59, E-60 and E-66. `wip/integracion` stays only where
+    a text describes what a commit carries or a past status.
+  - **At the integration:** the `ventas-papel.sql` «· v3» mentions that meant the current version became «· v4»
+    (historical records keep v3: D-083's main text and the amendment above); §3.7 names both audit records and the race
+    case; the publisher README's outage paragraphs reflowed to 120 columns and dated «en su segunda enmienda»;
+    `PRUEBAS.md`: 550 (73) with its third day, lint 23 (19), the publisher (268) and P24, the rehearsal paragraph,
+    «Enmienda 2»; the checklist row; dated pointers in the amendment above to what this one replaces. Leftovers searched
+    and none found: «los dos informes», «entered_at < o.received_at», «después de que volvió a responder» outside
+    history, «la rama de integración» in owner-facing text.
+  - **Left:** the page's own look-alike rules are unchanged (0041 untouched): the report is wider than the page on
+    purpose, and a sale arriving between the list and the confirmation is flagged by the report, not prevented by the
+    page; Supabase's real error bodies during an outage were not seen here; the browser suite was not rerun (nothing
+    under `website/` or `tests/e2e` changed).
+  - **Verified:** `docs/PRUEBAS.md`, «Cierre de las brechas de la auditoría (D-083)», «Enmienda 2».
+  - **Commits:** on `wip/integracion` after `0b69928`: `fc71ca5`, `8882eaa`, `b2bb9ca` (code), `7c32039`, `b4cdc63`
+    (documents), the merges `04d9d86` and `6a81c42`, and the integration commit with these documents. Nothing published,
+    tagged, pushed or run on GitHub (only read-only GETs: the branch list and run times); no production request; no
+    business record touched.
