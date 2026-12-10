@@ -78,7 +78,7 @@ select test.eq(test.diff595('f45', '(select * from test.fns595())') || test.diff
 \o
 set local lock_timeout = 0;   -- as before the reversal (it sets its own for the transaction)
 select test.eq(public.canopy_schema_version(), 44, '2 back at version 44');
-select test.eq((select string_agg(f.k, ' ' order by f.k) from f45 f where not exists (select 1 from test.fns595() g where g.k = f.k)),
+select test.eq((select string_agg(f.k, ' ' order by f.k collate "C") from f45 f where not exists (select 1 from test.fns595() g where g.k = f.k)),
                'caja_en_vivo(text,timestamp with time zone,timestamp with time zone) cocina_en_vivo(text,timestamp with time zone) consultas_horario(timestamp with time zone) consultas_horario_cafe()',
                '2 exactly the four functions of 0045 are gone');
 select test.eq(test.diff595('(select * from f45 where k not like ''c%_en_vivo(%'' and k not like ''consultas_horario%'')', '(select * from test.fns595())'), '', '2 every other function as it was');
