@@ -55,7 +55,7 @@ No hace falta para seguir la guía (`docs/RECUPERACION-CORTE-2026-11.md`). Son d
 - Junta las cajas por nombre: dos cajas con el mismo nombre salen juntas.
 - En «falta», un número positivo es un débito y uno negativo un crédito (para el contador).
 - Lee toda la historia: con 30 000 pedidos tardó menos de medio segundo en el ensayo.
-- Mira 14 días hacia atrás. Desde el 9 de diciembre ya no ve el 24 de noviembre: cambie en la primera línea ▶ el `14` por `45` (guía, 6.2).
+- Miraba 14 días hacia atrás: desde el 9 de diciembre sus partes por día ya no mostraban el 24 de noviembre (`a_corte` sí encontraba el corte). El informe del repositorio mira ahora 45 días, sin cambiar nada: ve el 24 de noviembre hasta el viernes 8 de enero de 2027 (guía, 6.2).
 
 ## Otros módulos
 
