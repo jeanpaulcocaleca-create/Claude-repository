@@ -114,9 +114,23 @@ const seen = (pg) => pg.evaluate(() => window.__seen.slice());
 const toastSeen = (pg, s, ms) => until(async () => (await seen(pg)).includes(s), ms || 8000, 'the message «' + s + '»');
 const calls = (pg, fn) => pg.rpcs.filter((c) => c.fn === fn);
 async function quiet(pg) { let calm = 0; await until(() => { calm = pg.inflight === 0 ? calm + 1 : 0; return calm >= 3; }, 10000, 'no request in flight'); }
+/* once nothing is in flight, the page's reads of the bills (its live look, caja_en_vivo or the read of orders it falls
+   back to, and the bill window's own read of orders) wait until the function returned is called: what another device
+   does meanwhile reaches the page only then. Without it a look can show the page a payment made between two steps of a
+   test: the look a bill discount starts as its window closes, or the till's own every 5 s (HG_CONSULTAS's rhythm,
+   which clearInterval(liveTimer) in till() does not stop) */
+async function holdReads(pg) {
+  const g = gate(); let held = false;
+  const re = new RegExp('^' + API.replace(/\./g, '\\.') + '/rest/v1/(orders\\?|rpc/caja_en_vivo(\\?|$))');
+  const h = async (r) => { if (held) await g.wait; return r.fallback(); };
+  await pg.route(re, h);
+  await quiet(pg);
+  held = true;
+  return async () => { g.open(); await pg.unroute(re, h); };
+}
 
 /* the till (Spanish) with the register open, registered for discounts as a manager does it; its own 20 s retry and the
-   live poll off (the tests drive every round), as in 070 */
+   live poll of an older login.js off (the tests drive every round), as in 070; HG_CONSULTAS's rhythm still looks */
 async function till(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es', viewport: { width: 1180, height: 820 } }, opts || {});
   openRegister();
@@ -407,11 +421,14 @@ module.exports.tests = [
       await openBill(pg, 6);
       await empleadoOnBill(pg, 6, 'marta', 'ana');
       const a6 = approvals(`bill_id = '${id(6)}'`)[0];
+      /* this device has read the bill with the discount and nothing paid, and reads nothing more until its × is answered */
+      const letReads = await holdReads(pg);
       await payAmount(6, 1000);
       const nq6 = calls(pg, 'descuento_quitar_cuenta').length;
       const answered = pg.waitForResponse((r) => /rpc\/descuento_quitar_cuenta/.test(r.url()));
       await pg.click('#tabDiscX');
       const ans = await (await answered).json();
+      await letReads();
       const noPin = calls(pg, 'descuento_quitar_cuenta').slice(nq6);
       assert.ok(noPin.length === 1 && noPin[0].body.p_manager_pin == null, 'the removal went without a PIN (the page saw nothing paid)');
       assert.ok(!ans.ok, 'the server refuses it without a PIN: ' + JSON.stringify(ans));
