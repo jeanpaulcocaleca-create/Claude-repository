@@ -282,5 +282,66 @@ function google(answers, props0) {
   eq(g8.triggers.length, 0, 'B8 desinstalar() removes the trigger');
 }
 
+/* ---------------- C) version 7: the published copy (optional, PUBLICADO_URL) ---------------- */
+{
+  const H = 3600000, PUB = 'https://cafe-prueba.github.io/canopy-publico';
+  const man = (t) => JSON.stringify({ v: 1, leido_en: new Date(t).toISOString(), sellos: {}, archivos: { menu: 'datos/menu-x.json' } });
+  /* C1 the pure functions */
+  eq(V.vigiaPublicadoClasificar({ code: 200, body: man(T0 - 2 * H) }, T0).clase, 'al-dia', 'C1 a copy 2 hours old: al día');
+  const q = V.vigiaPublicadoClasificar({ code: 200, body: man(T0 - 9 * H) }, T0);
+  ok(q.clase === 'quieto' && /hace 9 h 0 min/.test(q.detalle), 'C1 a copy 9 hours old: still (the heartbeat is every 6)', q.detalle);
+  eq(V.vigiaPublicadoClasificar({ code: 200, body: man(T0 - 9 * H) }, T0, 12).clase, 'al-dia', 'C1 PUBLICADO_HORAS 12 (Cloudflare, --latido 12): 9 hours is fine');
+  eq(V.vigiaPublicadoClasificar({ code: 404, body: 'x' }, T0).clase, 'sin-copia', 'C1 no manifest: sin copia');
+  eq(V.vigiaPublicadoClasificar({ code: 200, body: '<html>' }, T0).clase, 'sin-copia', 'C1 not a manifest: sin copia');
+  eq(V.vigiaPublicadoClasificar({ error: new Error('DNS') }, T0).clase, 'sin-respuesta', 'C1 no answer');
+  let d = V.vigiaPublicadoDecidir(null, { clase: 'sin-respuesta', detalle: 'x' }, T0);
+  eq(d.correos.length, 0, 'C1 one unreadable check: no e-mail yet');
+  d = V.vigiaPublicadoDecidir(d.estado, { clase: 'sin-respuesta', detalle: 'x' }, T0 + H);
+  eq(d.correos.map((c) => c.tipo), ['publicador'], 'C1 two unreadable checks in a row: one e-mail');
+  d = V.vigiaPublicadoDecidir(d.estado, { clase: 'quieto', detalle: 'y' }, T0 + 2 * H);
+  eq(d.correos.length, 0, 'C1 once per episode');
+  d = V.vigiaPublicadoDecidir(d.estado, { clase: 'al-dia', detalle: 'z' }, T0 + 3 * H);
+  eq(d.correos.map((c) => c.tipo), ['publicador-vuelta'], 'C1 moving again: one e-mail');
+  const mal = V.vigiaConfig(Object.assign({}, GOOD, { PUBLICADO_URL: 'http://cafe.github.io/x' }));
+  ok(/PUBLICADO_URL/.test(mal.publicadoProblema) && mal.publicado === '' && mal.problemas.length === 0,
+     'C1 an address that is not https: the copy is not watched, and the outage watch itself is not stopped');
+  eq(V.vigiaConfig(Object.assign({}, GOOD, { PUBLICADO_URL: PUB + '/' })).publicado, PUB, 'C1 the address without its slash');
+  eq(V.vigiaConfig(GOOD).publicado, '', 'C1 without PUBLICADO_URL: not watched');
+
+  /* C2 the script as Google runs it: once an hour, no key sent to the place; a publisher that stops after 3 hours */
+  let leido = T0;
+  const g = google((g, url) => url.startsWith(PUB) ? { code: 200, body: man(leido) } : { code: 200, body: '47' }, Object.assign({}, GOOD, { PUBLICADO_URL: PUB }));
+  g.ctx.instalar(); g.mails.length = 0;
+  g.tick(36, () => { if (g.now - T0 <= 3 * H) leido = g.now - 10 * MIN; });   /* 3 hours: it publishes every 10 minutes */
+  const delLugar = g.fetches.filter((f) => f.url.startsWith(PUB));
+  eq(delLugar.length, 4, 'C2 three hours: the manifest read at install, then once an hour');
+  ok(delLugar.every((f) => /\/manifiesto\.json\?vigia=\d+$/.test(f.url) && !f.o.headers.apikey && !f.o.headers.Authorization && f.o.followRedirects === false),
+     'C2 the manifest read without any key, no redirect followed', JSON.stringify(delLugar[0]));
+  eq(g.mails.length, 0, 'C2 moving: no e-mail');
+  g.tick(12 * 9);   /* nine more hours stopped: more than 8 hours since the last copy */
+  eq(g.mails.map((m) => m.subject), ['Canopy: la copia publicada del menú está DETENIDA'], 'C2 stopped more than 8 hours: one e-mail');
+  ok(/Enable workflow/.test(g.mails[0].body) && /NO muestran nada viejo/.test(g.mails[0].body), 'C2 it says what to check and that nothing stale is shown');
+  g.tick(12 * 5);
+  eq(g.mails.length, 1, 'C2 still stopped: nothing more');
+  leido = g.now; g.tick(12);
+  eq(g.mails.map((m) => m.subject).slice(1), ['Canopy: la copia publicada del menú se actualiza otra vez'], 'C2 moving again: one e-mail');
+  ok(g.fetches.filter((f) => !f.url.startsWith(PUB)).length === 1 + 36 + 108 + 60 + 12, 'C2 the database still probed every 5 minutes (and once at install)');
+
+  /* C2b the install reads the copy once and says so; a wrong address stops only instalar(), never vigilar() */
+  const gi = google((g, url) => url.startsWith(PUB) ? { code: 404, body: 'x' } : { code: 200, body: '47' }, Object.assign({}, GOOD, { PUBLICADO_URL: PUB }));
+  gi.ctx.instalar();
+  ok(/Copia publicada del menú .*FALLA: HTTP 404/.test(gi.mails[0].body), 'C2b instalar(): the copy read once, its failure in the e-mail', gi.mails[0].body);
+  const gm = google({ code: 200, body: '47' }, Object.assign({}, GOOD, { PUBLICADO_URL: 'http://x.github.io/p' }));
+  let thr = null; try { gm.ctx.instalar(); } catch (e) { thr = e.message; }
+  ok(thr && /PUBLICADO_URL/.test(thr), 'C2b instalar() refuses a wrong PUBLICADO_URL');
+  gm.props.ESTADO = JSON.stringify(V.vigiaEstadoNuevo(T0)); gm.tick(3);
+  ok(gm.fetches.length === 3 && gm.logs.some((l) => /Copia publicada sin vigilar/.test(l)), 'C2b … but vigilar() keeps watching the database and logs why');
+
+  /* C3 without PUBLICADO_URL nothing of this runs */
+  const g3 = google({ code: 200, body: '47' });
+  g3.ctx.instalar(); g3.tick(24);
+  ok(g3.fetches.every((f) => /canopy_schema_version/.test(f.url)) && !('PUBLICADO_ESTADO' in g3.props), 'C3 not set: the place is never read');
+}
+
 console.log('  ok    vigía: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

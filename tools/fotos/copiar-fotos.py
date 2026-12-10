@@ -140,6 +140,23 @@ def leer_json(url, clave):
     return json.loads(cuerpo.decode('utf-8'))
 
 
+def leer_productos(base, clave):
+    """the menu's products (id, name, photo_url): from the table, as before; once the tables are closed to visitors (version
+    7's contract, supabase/contrato/0048_sitio_contrato.sql) the same products from the fixed-shape function rpc/sitio_menu
+    (migration 0047, docs/ACTIVACION-SITIO-PUBLICO.md)"""
+    try:
+        return leer_json(base + '/rest/v1/menu_items?select=id,name,photo_url', clave)
+    except urllib.error.HTTPError as e:
+        if e.code not in (401, 403):
+            raise
+    m = leer_json(base + '/rest/v1/rpc/sitio_menu', clave)
+    cats = m.get('menu') if isinstance(m, dict) else None
+    if not isinstance(cats, list):
+        raise ValueError('sitio_menu no trae el menú')
+    return [{'id': i.get('id'), 'name': i.get('name'), 'photo_url': i.get('photo_url')}
+            for c in cats if isinstance(c, dict) for i in (c.get('menu_items') or []) if isinstance(i, dict)]
+
+
 def fotos_de_tv(d):
     """the photos a TV shows: each slide's own photo, its product's, each zone's fallback and each entry's"""
     out = []
@@ -254,7 +271,7 @@ def main():
         # 1) the menu (and the TVs); a failed or empty read keeps the copies published now
         motivo = None
         try:
-            items = leer_json(base + '/rest/v1/menu_items?select=id,name,photo_url', clave)
+            items = leer_productos(base, clave)
             if not isinstance(items, list) or not items:
                 motivo = 'el menú llegó vacío'
         except ERRORES as e:

@@ -14,6 +14,12 @@
   * Version 4 (0044): it first asks GET rpc/pantalla_sello («¿cambió algo?», 110 to 150 bytes) and downloads
     pantalla_datos only when its stamp changed, and at least once an hour; an unchanged stamp (after a good read)
     confirms the prices. A stamp that fails or does not exist (404: not asked again for an hour) means behaving as before.
+  * Version 7 (0047, sitio.js, docs/ACTIVACION-SITIO-PUBLICO.md): with the published place set in config.js, the
+    question is GET rpc/sitio_vivo and this TV's pantalla_datos comes from the published copy only when its stamp is
+    the live one and its text hashes to it (then it is what the database has now), otherwise from sitio_pantalla
+    (pantalla_datos with the stamp of that very answer). The stamp is held only when what was downloaded is what it
+    describes (a change undone during the download is never held as «al día»). A copy the database did not confirm is
+    never shown here. Place empty (today): as before.
   * A composition (kind «composicion», 0037) tiles the screen with 1 to 4 zones by its template (1 · 2-lado ·
     3-grande-izq · 3-grande-der · 4-cuadricula · 4-centro); on a turned TV the zones stack vertically in their order.
     Each zone is a presentation of its own: «fija» keeps its one entry; «auto» takes turns among its entries every N s
@@ -187,6 +193,7 @@ body.apagado,#stage.apagado{background:#000}
 <script src="lang.js"></script>
 <script src="fotos-lista.js"></script>
 <script src="fotos.js"></script>
+<script src="sitio.js"></script>
 <script>
 /* the screen updates itself after a release (version.js), without a notice to the guests, at any moment (not the
    owner's preview frame, which would lose the slide it was sent) */
@@ -489,7 +496,21 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     /* anything else (a server error): what is in memory stays; its age and its dates decide what shows */
   }
   /* «¿cambió algo?»: the stamp (and when it arrived), or null (no function, a failure): then the slides are read */
+  function sitio() { return !!window.HG_SITIO && HG_SITIO.activo; }
   async function leerSello() {
+    if (sitio()) {
+      /* version 7: the live read (its stamp of this TV's pantalla_datos is the published copy's when it is current) */
+      selloInfo.preguntas++;
+      var v = null;
+      try { v = await pedir(HG_SITIO.vivoUrl('promos', TV)); } catch (e) { v = null; }
+      if (!v || v.status !== 404) {
+        var w = v && v.ok ? v.body : null;
+        if (!w || typeof w !== 'object' || w.v !== 1 || typeof w.datos !== 'string') { selloInfo.ultimo = 'fallo'; return null; }
+        return { datos: w.datos, now: w.now, vivo: true, p1: performance.now(), r1: Date.now() };
+      }
+      HG_SITIO.sinFuncion();                          /* 0047 not there (or reverted): the question of version 4, below */
+      selloInfo.preguntas--;
+    }
     if (performance.now() - selloNo < T.selloPausa) return null;
     selloInfo.preguntas++;
     var r = null;
@@ -509,9 +530,18 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     if (n !== lecturaN) return;
     var mismo = !!(s0 && sello && s0.datos === sello && p0 - bajado < T.completo);
     if (s0) selloInfo.ultimo = mismo ? 'igual' : 'cambio';
-    var r = null, s1 = null;
+    var r = null, s1 = null, bajado7 = null;
     if (!mismo) {
-      try { r = await pedir(CFG.url + '/rest/v1/rpc/pantalla_datos?p_tv=' + encodeURIComponent(TV)); } catch (e) { r = null; }
+      /* version 7: this TV's published copy when its stamp is the live one (without its clock: that came with the stamp);
+         else sitio_pantalla, which carries the stamp of that very answer (bajado7); its 404 (0047 reverted): as before */
+      var c = s0 && s0.vivo && sitio() ? await HG_SITIO.copia('pantalla', s0.datos, TV) : null;
+      if (c) { r = { status: 200, ok: true, body: c }; selloInfo.sitio = 'copia'; bajado7 = s0.datos; }
+      else if (s0 && s0.vivo && sitio()) {
+        var f = await HG_SITIO.funcion('sitio_pantalla', { p_tv: TV });
+        if (f.status !== 404) { r = f; selloInfo.sitio = 'funcion'; if (f.ok && f.body && typeof f.body.sello === 'string') bajado7 = f.body.sello; }
+        else HG_SITIO.sinFuncion();
+      }
+      if (!r) try { r = await pedir(CFG.url + '/rest/v1/rpc/pantalla_datos?p_tv=' + encodeURIComponent(TV)); } catch (e) { r = null; }
       if (s0) s1 = await leerSello();               /* asked again: the stamp is held only if nothing changed while reading */
     }
     if (n !== lecturaN) return;                     /* a newer read took over from this stuck one */
@@ -528,7 +558,8 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
         usar(r, p0, r0, d0);
         if (r.ok && r.body && typeof r.body === 'object') {
           bajado = p0; selloInfo.bajadas++; selloBueno = okPerf === p0;
-          if (s0 && s1 && s1.datos === s0.datos) nuevo = s0.datos;
+          /* version 7 (content stamps): also only if what was downloaded IS what the stamp describes (A→B→A) */
+          if (s0 && s1 && s1.datos === s0.datos && (!s0.vivo || bajado7 === s0.datos)) nuevo = s0.datos;
         }
       }
     } catch (e) {}
@@ -1284,6 +1315,14 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
     if (qrEstado !== 'listo' && datos.some(function (s) { return s.kind === 'invitacion'; })) add('QR', 'la biblioteca no cargó: solo la dirección en texto');
     add('Precios', st + ' · última lectura hace ' + (e === Infinity ? 'nunca' : Math.round(e / 1000) + ' s') + (dudoso ? ' · sin verificar desde una pausa' : '') +
         ' · ' + buenas + ' de ' + intentos + ' lecturas');
+    if (window.HG_SITIO && HG_SITIO.base) {   /* version 7: the published copy (docs/ACTIVACION-SITIO-PUBLICO.md) */
+      var hs = HG_SITIO.info();
+      add('Copia publicada', (!hs.activo ? 'en pausa: la base no tiene la lectura viva (lee como antes)'
+          : selloInfo.sitio === 'copia' ? 'en uso' : selloInfo.sitio === 'funcion' ? 'atrasada: los datos vienen de la base' : 'todavía no') +
+          (hs.leido_en ? ' · leída de la base ' + fechaCR(hs.leido_en) : ' · sin manifiesto') +
+          (!hs.verificable ? ' · este aparato no puede comprobarla (SHA-256): lee de la base' : '') +
+          (hs.falsas ? ' · ' + hs.falsas + ' parte(s) rechazada(s): su contenido no era el de su sello' : ''));
+    }
     add('Versión', (window.HG_VERSION && HG_VERSION.build) || '?');
     if (malos.length) add('Ajustes no válidos', malos.join(', '));
     if (malosBase.length) add('Ajustes de la base no válidos', malosBase.join(', '));
@@ -1336,6 +1375,7 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
       var est = estimar();
       return JSON.parse(JSON.stringify({
         estado: estado(), edadMs: edad() === Infinity ? null : edad(), ahora: est.hi, ahoraMin: est.lo, sello: selloInfo,
+        publico: window.HG_SITIO ? HG_SITIO.info() : null,
         visibles: visibles.slice(), actual: actual ? actual.id : null, tipo: actual ? actual.kind : null,
         tv: { id: TV, pulgadas: AJ.pulgadas, distancia: AJ.distancia, giro: AJ.giro, escala: AJ.escala, look: AJ.look,
               diapositiva: AJ.diapositiva, desde: AJ.desde === null ? null : hhmm(AJ.desde), hasta: AJ.hasta === null ? null : hhmm(AJ.hasta),

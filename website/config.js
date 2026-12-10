@@ -5,16 +5,23 @@
    service-role key, password or other secret in this file or anywhere in this repository. */
 (function () {
   'use strict';
+  /* publico (version 7, docs/ACTIVACION-SITIO-PUBLICO.md): the address of the SEPARATE place where the publisher
+     (ops/publicador) puts the menu, the TVs' data and the photos, e.g. 'https://<cuenta>.github.io/canopy-publico'.
+     Empty (or missing, as on staging) = every public page reads exactly as before version 7. Only the owner sets it, in
+     step 5 of the guide. */
   var ENVS = {
     production: { url: 'https://nbvczarfweanoxvdqplk.supabase.co',
-                  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5idmN6YXJmd2Vhbm94dmRxcGxrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxNzcxMDksImV4cCI6MjEwMzc1MzEwOX0._rzaF3tRbzZT9CIDn724O_yKE8zkYENhMDd9zrZYqhU' },
+                  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5idmN6YXJmd2Vhbm94dmRxcGxrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxNzcxMDksImV4cCI6MjEwMzc1MzEwOX0._rzaF3tRbzZT9CIDn724O_yKE8zkYENhMDd9zrZYqhU',
+                  publico: '' },
     /* the free staging project: left empty here; the staging site's own publishing fills it in from that
        repository's settings (docs/PRUEBAS.md). It can never be the production project (checked below). */
     staging: { url: '', key: '' },
     /* automated tests only: a local stand-in for Supabase (tests/e2e/gateway.js) on the page's port + 1000,
        with a test-only key */
+    /* (the tests set its publico before this file runs: window.HG_PUBLICO_PRUEBA, honoured only here) */
     local: { url: 'http://127.0.0.1:' + ((Number(location.port) || 8090) + 1000),
-             key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJjYW5vcHktbG9jYWwtdGVzdHMiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc2MDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.gtdnO_4eGAyZAa4lbs2BxEF-RvQRSZ_j8WLD8G-DZc4' }
+             key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJjYW5vcHktbG9jYWwtdGVzdHMiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc2MDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.gtdnO_4eGAyZAa4lbs2BxEF-RvQRSZ_j8WLD8G-DZc4',
+             publico: typeof window.HG_PUBLICO_PRUEBA === 'string' ? window.HG_PUBLICO_PRUEBA : '' }
   };
   var HOSTS = {
     'hanginggardencafe.com': 'production', 'www.hanginggardencafe.com': 'production',
@@ -33,11 +40,15 @@
   var blocked = env === 'unknown' && staffPage;
   /* staging never runs without its own project, and never on the production one */
   if (env === 'staging' && (!cfg.url || cfg.url === ENVS.production.url || cfg.key === ENVS.production.key)) blocked = true;
+  /* the published place: an https address (http only for the local tests), no query; anything else counts as empty */
+  var publico = String(cfg.publico || '').trim().replace(/\/+$/, '');
+  if (publico && !(/^https:\/\/[^\s?#]+$/.test(publico) || (env === 'local' && /^http:\/\/127\.0\.0\.1:\d+$/.test(publico)))) publico = '';
 
   window.HG_CONFIG = Object.freeze({
     env: env,
     url: cfg.url,
     key: cfg.key,
+    publico: publico,
     staffPage: staffPage,
     blocked: blocked
   });

@@ -521,8 +521,11 @@ module.exports.tests = [
     name: 'rolled back (reversion-0046.sql): the pages of version 6 are version 1; a tablet that was on sends its kept punch, the system does not take it, and the tablet lists it for the paper sheet; a punch with a PIN is clock_punch itself',
     run: async ({ browser }) => {
       switchOn('hours');
-      const r = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', process.env.CANOPY_E2E_DB, '-f', path.join(ROOT, 'supabase/tools/reversion-0046.sql')], { encoding: 'utf8' });
-      assert.strictEqual(r.status, 0, 'the reversal: ' + r.stderr);
+      // 0047 (version 7, the public site's reads) comes after 0046: reverted first (a reversal refuses while a later one is applied)
+      for (const f of ['reversion-0047.sql', 'reversion-0046.sql']) {
+        const r = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', process.env.CANOPY_E2E_DB, '-f', path.join(ROOT, 'supabase/tools', f)], { encoding: 'utf8' });
+        assert.strictEqual(r.status, 0, 'the reversal ' + f + ': ' + r.stderr);
+      }
       sql(`notify pgrst, 'reload schema'`);
       await new Promise((ok) => setTimeout(ok, 600));
       assert.strictEqual(sql(`select count(*) from pg_proc where proname ~ '^_?reloj_' and proname <> '_reloj_inmutable'`), '0', 'the functions are gone');

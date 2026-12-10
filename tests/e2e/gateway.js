@@ -268,13 +268,36 @@ function staticHandler(root, opts) {
   };
 }
 
+/* version 7 (docs/ACTIVACION-SITIO-PUBLICO.md): the publisher's SEPARATE place, on the site's port + 2000, served as GitHub
+   Pages serves it (any origin may read it; «max-age=600» on every file, the manifest too: the pages ask for it without
+   cache). PUBLICADO.dir: the folder the publisher (ops/publicador/publicar.py) wrote, null = everything 404;
+   PUBLICADO.falla: {status} or {hang: true} for every request; PUBLICADO.SEEN: what was asked for. Tests set and reset it. */
+const PUBLICADO = { dir: null, falla: null, SEEN: [] };
+function publicadoHandler() {
+  return (req, res) => {
+    const u = new URL(req.url, 'http://x'), p = decodeURIComponent(u.pathname);
+    const base = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=600' };
+    if (req.method === 'OPTIONS') { res.writeHead(204, Object.assign({ 'Access-Control-Allow-Headers': '*' }, base)); return res.end(); }
+    PUBLICADO.SEEN.push({ method: req.method, path: p, at: Date.now() });
+    const fa = PUBLICADO.falla;
+    if (fa && fa.hang) { HUNG.add(res); res.on('close', () => HUNG.delete(res)); return; }
+    if (fa && fa.status) { res.writeHead(fa.status, base); return res.end('falla de prueba'); }
+    const f = PUBLICADO.dir ? path.join(PUBLICADO.dir, p) : null;
+    if (!f || !f.startsWith(PUBLICADO.dir + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404, base); return res.end('not found'); }
+    res.writeHead(200, Object.assign({ 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }, base));
+    fs.createReadStream(f).pipe(res);
+  };
+}
+
 function start(opts) {
   const site = http.createServer(staticHandler(opts.siteRoot, opts));
   const api = http.createServer(supabaseHandler(opts));
+  const pub = http.createServer(publicadoHandler());
   return Promise.all([
     new Promise((ok) => site.listen(opts.sitePort || 8090, '0.0.0.0', ok)),
-    new Promise((ok) => api.listen((opts.sitePort || 8090) + 1000, '127.0.0.1', ok))
-  ]).then(() => ({ close: () => { site.close(); api.close(); } }));
+    new Promise((ok) => api.listen((opts.sitePort || 8090) + 1000, '127.0.0.1', ok)),
+    new Promise((ok) => pub.listen((opts.sitePort || 8090) + 2000, '127.0.0.1', ok))
+  ]).then(() => ({ close: () => { site.close(); api.close(); pub.close(); } }));
 }
 
-module.exports = { start, sessionFor, session, sign, decode, SECRET, USERS, STORE, SEEN, LIMITS, OVERLAY, dropHung };
+module.exports = { start, sessionFor, session, sign, decode, SECRET, USERS, STORE, SEEN, LIMITS, OVERLAY, PUBLICADO, dropHung };

@@ -533,6 +533,27 @@ bash "$ROOT/ops/backup/restore.sh" "$FB" "$T/recovery.key" "$URL_BASE/canopy_res
 grep -q 'OK: ' "$T/restore-busy.log" || { cat "$T/restore-busy.log"; echo "  FAIL  busy backup: restored rows differ"; exit 1; }
 [ "$(psql -X -At -d canopy_restored${SFX}_busy -c 'select count(*) from public.orders')" = "40" ] || { echo "  FAIL  busy backup: the copy is not the dump's moment"; exit 1; }
 
+# 2c) a copy taken with version 7's contract applied (supabase/contrato/0048_sitio_contrato.sql): the restore keeps the
+#     tables of public unreadable without a session, the new ones too (Supabase's default grants, given back after the
+#     load, would reopen those: review 2026-12-09). The contract is reverted afterwards, for the steps below
+psql -X -q -v ON_ERROR_STOP=1 --single-transaction -d canopy_prodsim${SFX} -f "$ROOT/supabase/contrato/0048_sitio_contrato.sql" > "$T/contrato.log" 2>&1 \
+  || { cat "$T/contrato.log"; echo "  FAIL  the contract on the migrated copy"; exit 1; }
+CANOPY_DB_URL="$DBURL" AGE_RECIPIENTS="$RECIPIENTS" RESTORE_TEST_URL="$URL_BASE/postgres" UPLOAD_DIR="$T/offsite-contrato" \
+  BACKUP_SOURCE=manual bash "$ROOT/ops/backup/backup.sh" > "$T/backup-contrato.log" 2>&1 && grep -q 'restauración: passed' "$T/backup-contrato.log" \
+  || { cat "$T/backup-contrato.log"; echo "  FAIL  the backup of a database with the contract, or its restore test"; exit 1; }
+FC="$(find "$T/offsite-contrato" -name '*.tar.age' | head -1)"
+psql -X -q -d postgres -c "drop database if exists canopy_restored${SFX}_contrato with (force)" -c "create database canopy_restored${SFX}_contrato"
+psql -X -q -d canopy_restored${SFX}_contrato -f "$ROOT/ops/backup/restore-stub.sql" >/dev/null
+bash "$ROOT/ops/backup/restore.sh" "$FC" "$T/recovery.key" "$URL_BASE/canopy_restored${SFX}_contrato" --yes > "$T/restore-contrato.log" 2>&1 \
+  && grep -q 'OK: ' "$T/restore-contrato.log" || { cat "$T/restore-contrato.log"; echo "  FAIL  restore of a copy with the contract"; exit 1; }
+got="$(psql -X -q -At -d canopy_restored${SFX}_contrato -v ON_ERROR_STOP=1 -c "create table public.t_contrato (x int)" \
+  -c "select has_table_privilege('anon', 'public.menu_items', 'select')::text || ' ' || has_table_privilege('anon', 'public.t_contrato', 'select')::text
+             || ' ' || has_table_privilege('authenticated', 'public.t_contrato', 'select')::text")"
+[ "$got" = "false false true" ] || { echo "  FAIL  the restore reopened what the contract closed (menu read, new table read, staff read: $got; want false false true)"; exit 1; }
+psql -X -q -d postgres -c "drop database canopy_restored${SFX}_contrato with (force)"
+psql -X -q -v ON_ERROR_STOP=1 --single-transaction -d canopy_prodsim${SFX} -f "$ROOT/supabase/tools/reversion-0048.sql" > "$T/reversion-0048.log" 2>&1 \
+  || { cat "$T/reversion-0048.log"; echo "  FAIL  reverting the contract on the migrated copy"; exit 1; }
+
 # 5) the backup in two independent parts (D-074, after the outage of November 2026): the database on its own, the photos
 #    apart and incremental. Storage is the stand-in again, with photos that carry a size and an ETag (the md5 of a single
 #    upload) the way Supabase records them. The photo part writes nothing in the database: its state rides in the next
@@ -922,5 +943,5 @@ for f in backup.sh restore-stub.sql; do
 done
 psql -X -q -d postgres -c "drop database if exists canopy_restored${SFX} with (force)" -c "drop database if exists canopy_prodsim${SFX} with (force)" \
   -c "drop database if exists canopy_restored${SFX}0 with (force)" -c "drop database if exists canopy_restored${SFX}0b with (force)" -c "drop database if exists canopy_restored${SFX}0c with (force)" -c "drop database if exists canopy_legacysim${SFX} with (force)" \
-  -c "drop database if exists canopy_restored${SFX}_busy with (force)" >/dev/null
-echo "  ok    backup pipeline (two independent parts: the database copy made, restore-tested, encrypted and recorded while every photo is refused with 402; photos incremental by name, size and ETag, «incompletas» for a missing, changed, longer or sizeless photo, other bytes under the recorded ETag, many photos gone from Storage at once or an emptied bucket, a download time limit, and never «completas»; «omitidas» with the database refused; every database failure loud, also a query after connecting and after the dump and a refused record; the row written once the file is stored, a stale or future photo state never passed on as current; the photos and the expense receipts restored and checked from their chain of files, an earlier night with --archivo/--hasta, a damaged newest file skipped and named, a wrong key named; the computer's status counts database copies only; before 0000 and after: account self-check (trigger functions too), password tool (refused with nothing changed: a setting that would record it, a pg_tle checker, no account; 64-hex row and login, replaced on a second run, REVISAR statement by statement, a failure carries no password, gives up on a lock before the server would log it) and read-only check, the secrets checked before connecting (the owner's postgres account refused), the connection check, backup, content fingerprints, photos, no logins, encryption, offline-key restore into an en_US-sorting database, a busy backup, computer sync)"
+  -c "drop database if exists canopy_restored${SFX}_busy with (force)" -c "drop database if exists canopy_restored${SFX}_contrato with (force)" >/dev/null
+echo "  ok    backup pipeline (two independent parts: the database copy made, restore-tested, encrypted and recorded while every photo is refused with 402; photos incremental by name, size and ETag, «incompletas» for a missing, changed, longer or sizeless photo, other bytes under the recorded ETag, many photos gone from Storage at once or an emptied bucket, a download time limit, and never «completas»; «omitidas» with the database refused; every database failure loud, also a query after connecting and after the dump and a refused record; the row written once the file is stored, a stale or future photo state never passed on as current; the photos and the expense receipts restored and checked from their chain of files, an earlier night with --archivo/--hasta, a damaged newest file skipped and named, a wrong key named; the computer's status counts database copies only; before 0000 and after: account self-check (trigger functions too), password tool (refused with nothing changed: a setting that would record it, a pg_tle checker, no account; 64-hex row and login, replaced on a second run, REVISAR statement by statement, a failure carries no password, gives up on a lock before the server would log it) and read-only check, the secrets checked before connecting (the owner's postgres account refused), the connection check, backup, content fingerprints, photos, no logins, encryption, offline-key restore into an en_US-sorting database, a busy backup, a copy with version 7's contract restored still closed, computer sync)"

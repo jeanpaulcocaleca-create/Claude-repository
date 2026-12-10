@@ -10,8 +10,8 @@ select test.eq((select coalesce(jsonb_agg(p.proname order by p.proname), '[]')
                   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                  where n.nspname = 'public' and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype
                    and has_function_privilege('anon', p.oid, 'execute') and p.prosecdef),
-               '["canopy_schema_version", "order_status", "pantalla_datos", "pantalla_sello", "place_room_order", "room_lookup"]'::jsonb,
-               'without signing in, only the menu, room-order and customer-screen (0036 and 0044''s stamp, read only) functions run with the owner''s rights');
+               '["canopy_schema_version", "order_status", "pantalla_datos", "pantalla_sello", "place_room_order", "room_lookup", "sitio_menu", "sitio_menu_habitacion", "sitio_pantalla", "sitio_publicacion", "sitio_tablero", "sitio_vivo"]'::jsonb,
+               'without signing in, only the menu, room-order and customer-screen (0036 and 0044''s stamp, read only) functions and 0047''s fixed-shape public reads run with the owner''s rights');
 select test.eq((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
                  where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity), 0, 'every table has row security');
 select test.eq((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -32,6 +32,8 @@ select test.eq((:'rc'::jsonb) -> 'storage_buckets_missing', '[]'::jsonb, 'storag
 select test.eq((:'rc'::jsonb) -> 'storage_policies_missing', '[]'::jsonb, 'storage: the receipts rules and the menu photos rules are there');
 select test.eq((:'rc'::jsonb) -> 'menu_photos_bucket', 'true'::jsonb, 'storage: the menu photos bucket is reported');
 select test.eq((:'rc'::jsonb) -> 'receipt_upload_rule_current', 'true'::jsonb, 'storage: the upload rule is the one from 0025');
+select test.eq((:'rc'::jsonb) -> 'anon_reads_new_tables', 'true'::jsonb, 'version 7: new tables are readable without a session until its contract');
+select test.eq((:'rc'::jsonb) -> 'anon_lists_menu_photos', '["menu photos read"]'::jsonb, 'version 7: the photo rule a visitor lists the photos by, until its contract');
 -- 0015's looser upload rule left in place
 drop policy "expense receipts add" on storage.objects;
 create policy "expense receipts add" on storage.objects for insert to authenticated

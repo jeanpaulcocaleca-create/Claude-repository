@@ -22,7 +22,8 @@ reset role;
 select test.eq((select sum(qty) from public.stock_moves where order_id = '0d000000-0000-4000-8000-000000003701'), -400::numeric, 'two glasses are out');
 
 \o /dev/null
--- 0046 (version 6), 0045 (version 5) and 0044 (version 4) come after: reverted first, newest first
+-- 0047 (version 7), 0046 (version 6), 0045 (version 5) and 0044 (version 4) come after: reverted first, newest first
+\ir ../../supabase/tools/reversion-0047.sql
 \ir ../../supabase/tools/reversion-0046.sql
 \ir ../../supabase/tools/reversion-0045.sql
 \ir ../../supabase/tools/reversion-0044.sql

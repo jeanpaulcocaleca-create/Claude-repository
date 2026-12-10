@@ -33,6 +33,12 @@ begin
   return res;
 end $$;
 create function pg_temp.k(n int) returns uuid language sql immutable as $$ select ('58500000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
+-- 0047 (version 7, the public site's reads) comes after 0046: reverted first, as the owner would (a reversal refuses while a
+-- later migration is applied)
+\o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
+\o
+set local lock_timeout = 0;
 select (select max(version) from canopy.migrations where version < 46) as before46 \gset
 
 -- 0) under 0046, switched on: kept punches, a confirmation, an approval that made a shift, a rejection ------------------
@@ -109,7 +115,7 @@ reset role;
 \set j605 `cat :'tmp605'`
 \pset tuples_only off
 \pset format aligned
-select test.eq((:'j605'::jsonb) -> 'migrations_missing', '[46]'::jsonb, '2 release-check.sql: migrations_missing = [46]');
+select test.eq((:'j605'::jsonb) -> 'migrations_missing', '[46, 47]'::jsonb, '2 release-check.sql: migrations_missing = [46, 47] (47 reverted first)');
 select test.eq((:'j605'::jsonb) -> 'functions_missing', '["reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb,
                '2 release-check.sql: functions_missing = the seven the pages call');
 create temp table d45 as select * from test.data605();

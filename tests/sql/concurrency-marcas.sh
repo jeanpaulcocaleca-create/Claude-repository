@@ -147,17 +147,17 @@ ok "3) ... no deadlock anywhere" "$(grep -l 'deadlock' "$TMP"/*.out 2>/dev/null 
 
 # 4) the migration's own guard, on a connection of its own (a refused script stops at its first error: nothing changes) ------
 M46="$ROOT/supabase/migrations/0046_marcas_guardadas.sql"; R46="$ROOT/supabase/tools/reversion-0046.sql"
-R45="$ROOT/supabase/tools/reversion-0045.sql"
+R45="$ROOT/supabase/tools/reversion-0045.sql"; R47="$ROOT/supabase/tools/reversion-0047.sql"   # 0047 (version 7) comes after 0046
 err() { psql -X -q -At -d "$DB" -v ON_ERROR_STOP=1 -f "$1" 2>&1 | grep -m1 -o 'ERROR:.*' | sed 's/^ERROR: *//' || true; }
 printf 'begin;\n\\i %s\ncommit;\n' "$M46" > "$TMP/m-twice.sql"
 ok "4) 0046 applied a second time: refused with its message" "$(err "$TMP/m-twice.sql")" "La migración 46 (marcas_guardadas) ya estaba aplicada: no se cambió nada."
-printf 'begin;\n\\i %s\n\\i %s\n\\i %s\ncommit;\n' "$R46" "$R45" "$M46" > "$TMP/m-early.sql"
-ok "4) 0046 on a database whose last migration is the 0044 (0045 reverted): refused with migration_begin's message" "$(err "$TMP/m-early.sql")" \
+printf 'begin;\n\\i %s\n\\i %s\n\\i %s\n\\i %s\ncommit;\n' "$R47" "$R46" "$R45" "$M46" > "$TMP/m-early.sql"
+ok "4) 0046 on a database whose last migration is the 0044 (0047 and 0045 reverted): refused with migration_begin's message" "$(err "$TMP/m-early.sql")" \
    "Falta aplicar antes la migración 45. Esta es la 46; la última aplicada es 44. No se cambió nada."
-ok "4) ... nothing changed: 45 and 46 are there, the functions too" \
-   "$(q -c "select (select string_agg(version::text, ' ' order by version) from canopy.migrations where version >= 43) || ' ' || (select count(*) from pg_proc where proname ~ 'reloj_' and pronamespace = 'public'::regnamespace) || ' ' || (select count(*) from pg_proc where proname ~ '_en_vivo$' and pronamespace = 'public'::regnamespace)")" "43 44 45 46 17 2"
-printf "begin;\n\\\\i %s\n\\\\i %s\nselect 'R:' || string_agg(version::text, ' ' order by version) from canopy.migrations where version >= 43;\nrollback;\n" "$R46" "$M46" > "$TMP/m-again.sql"
-ok "4) 0046 after the 0045, reverted and applied again: it applies (rolled back here)" "$(q -f "$TMP/m-again.sql" 2>&1 | r)" "43 44 45 46"
+ok "4) ... nothing changed: 45, 46 and 47 are there, the functions too" \
+   "$(q -c "select (select string_agg(version::text, ' ' order by version) from canopy.migrations where version >= 43) || ' ' || (select count(*) from pg_proc where proname ~ 'reloj_' and pronamespace = 'public'::regnamespace) || ' ' || (select count(*) from pg_proc where proname ~ '_en_vivo$' and pronamespace = 'public'::regnamespace)")" "43 44 45 46 47 17 2"
+printf "begin;\n\\\\i %s\n\\\\i %s\n\\\\i %s\nselect 'R:' || string_agg(version::text, ' ' order by version) from canopy.migrations where version >= 43;\nrollback;\n" "$R47" "$R46" "$M46" > "$TMP/m-again.sql"
+ok "4) 0046 after the 0045, reverted (0047 first) and applied again: it applies (rolled back here)" "$(q -f "$TMP/m-again.sql" 2>&1 | r)" "43 44 45 46"
 
 echo "concurrency-marcas: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

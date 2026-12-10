@@ -100,8 +100,8 @@ module.exports.tests = [
     name: 'without 0044 (after supabase/tools/reversion-0044.sql): the card before, one line, and no usage card',
     run: async ({ browser }) => {
       run('ok', 2, 'passed', `'respaldo completo'`);
-      // newest first: 0046 (version 6) and 0045 (version 5) come after 0044 (each reversal refuses while a later migration is applied)
-      for (const f of ['reversion-0046.sql', 'reversion-0045.sql', 'reversion-0044.sql']) {
+      // newest first: 0047 (version 7), 0046 (version 6) and 0045 (version 5) come after 0044 (each reversal refuses while a later migration is applied)
+      for (const f of ['reversion-0047.sql', 'reversion-0046.sql', 'reversion-0045.sql', 'reversion-0044.sql']) {
         const r = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-d', process.env.CANOPY_E2E_DB,
           '-f', path.join(ROOT, 'supabase/tools', f)], { encoding: 'utf8' });
         assert.strictEqual(r.status, 0, 'the rollback ' + f + ' runs: ' + r.stderr);

@@ -21,6 +21,10 @@
        un solo correo «sube y baja» ese día, y una caída corta que se alarga a 30 minutos sale igual.
    No se conecta a nada más, no guarda contraseñas y no usa ninguna llave secreta (revisa que la llave sea la pública).
    El simulacro corre APARTE: mientras dura, el vigía sigue revisando el sistema de verdad cada 5 minutos.
+   Versión 7 (opcional, docs/ACTIVACION-SITIO-PUBLICO.md): con la propiedad PUBLICADO_URL (la dirección del lugar donde
+   el publicador pone la copia del menú, la misma que «publico» en website/config.js), una vez por hora lee su
+   manifiesto.json (público, sin llave) y escribe UN correo si la copia lleva más de PUBLICADO_HORAS horas sin moverse
+   (8 por defecto) o no se puede leer dos horas seguidas, y otro cuando vuelve a moverse.
    Lo que se prueba en la computadora (tests/ops/test-vigia.js) son las funciones puras: clasificar, decidir y los textos,
    y el programa entero con dobles de Google.
    ===================================================================================================== */
@@ -34,7 +38,9 @@ var VIGIA = {
   maxAvisosCortosDia: 3,      // caídas cortas (sin 402) avisadas por día de Costa Rica; después, un «sube y baja»
   reservaDestinatarios: 20,   // lo que se deja del cupo de Google para los 402 (10 correos de 2 destinatarios)
   simulacroMs: 16 * 60000,    // el simulacro: 16 minutos contra una dirección que nunca contesta (3 sondeos; 2 bastan)
-  crMs: -6 * 3600000          // Costa Rica: UTC-6 todo el año
+  crMs: -6 * 3600000,         // Costa Rica: UTC-6 todo el año
+  publicadoCadaMs: 3600000,   // versión 7: la copia publicada se revisa una vez por hora (si hay PUBLICADO_URL)
+  publicadoHoras: 8           // … y se avisa si lleva más de 8 horas sin moverse (el publicador la reescribe cada 6 como máximo)
 };
 
 /* ---------------------------------------------------------------- puras (se prueban en node) */
@@ -85,7 +91,16 @@ function vigiaConfig(p) {
   if (!correo.test(c1)) problemas.push('CORREO_1 no es un correo');
   if (!correo.test(c2)) problemas.push('CORREO_2 no es un correo');
   if (correo.test(c1) && c1.toLowerCase() === c2.toLowerCase()) problemas.push('CORREO_1 y CORREO_2 son el mismo: ponga a una segunda persona');
-  return { url: url, key: key, para: [c1, c2], problemas: problemas };
+  /* version 7, optional: the published place (empty: not watched) and how many hours it may stay still */
+  /* a wrong one never stops the outage watch itself: the copy is just not watched, and instalar() says why */
+  var pub = String(p.PUBLICADO_URL || '').trim().replace(/\/+$/, ''), pubMal = null;
+  if (pub && !/^https:\/\/[^\s?#]+$/i.test(pub)) {
+    pubMal = 'PUBLICADO_URL debe ser la dirección https del lugar publicado (la de «publico» en website/config.js), o quedar vacía';
+    pub = '';
+  }
+  var horas = Number(p.PUBLICADO_HORAS);
+  return { url: url, key: key, para: [c1, c2], problemas: problemas, publicado: pub, publicadoProblema: pubMal,
+           publicadoHoras: isFinite(horas) && horas >= 1 && horas <= 72 ? horas : VIGIA.publicadoHoras };
 }
 
 /* one probe's outcome, from what UrlFetchApp returned (or the error it threw) */
@@ -257,6 +272,56 @@ function vigiaFiltrarCupo(estado, correos, quedan, destinatarios) {
   return { enviar: enviar, retener: retener };
 }
 
+/* ---------------------------------------------------------------- versión 7: la copia publicada (opcional) */
+
+/* what <PUBLICADO_URL>/manifiesto.json says (r: what UrlFetchApp returned, or the error it threw): al-dia, quieto (the
+   copy is older than `horas`: the publisher stopped, failed or was switched off), sin-copia (no manifest, or unreadable),
+   sin-respuesta (the place did not answer) */
+function vigiaPublicadoClasificar(r, ahora, horas) {
+  horas = horas || VIGIA.publicadoHoras;
+  if (!r || (r.error !== undefined && r.error !== null)) return { clase: 'sin-respuesta', detalle: 'el lugar publicado no contestó' };
+  var code = Number(r.code);
+  if (code !== 200) return { clase: 'sin-copia', detalle: 'HTTP ' + (isFinite(code) ? code : '?')
+    + (code === 404 ? ': no hay manifiesto.json (¿se apagó GitHub Pages o cambió la dirección?)' : '') };
+  var m = null;
+  try { m = JSON.parse(String(r.body)); } catch (e) { m = null; }
+  var t = m && m.v === 1 && typeof m.leido_en === 'string' ? Date.parse(m.leido_en) : NaN;
+  if (!isFinite(t)) return { clase: 'sin-copia', detalle: 'manifiesto.json ilegible' };
+  var edad = ahora - t;
+  if (edad > horas * 3600000) return { clase: 'quieto', detalle: 'la copia es de ' + vigiaHoraCR(t) + ' (hace ' + vigiaDuracion(edad) + ')', leido: t };
+  return { clase: 'al-dia', detalle: 'copia de ' + vigiaHoraCR(t), leido: t };
+}
+/* one e-mail when the copy stops (at once if the manifest itself is too old; after two hourly checks if it cannot be
+   read), one when it moves again. est: PUBLICADO_ESTADO (or null) */
+function vigiaPublicadoDecidir(est, s, ahora) {
+  var e = est && est.v === 1 ? JSON.parse(JSON.stringify(est)) : { v: 1, revisado: 0, avisado: false, desde: null, fallas: 0, detalle: '' };
+  var correos = [];
+  e.revisado = ahora;
+  if (s.clase === 'al-dia') {
+    if (e.avisado) correos.push({ tipo: 'publicador-vuelta', prioridad: 'normal', asunto: 'Canopy: la copia publicada del menú se actualiza otra vez',
+      cuerpo: ['La copia del menú y las fotos que leen las páginas públicas se actualiza otra vez (' + s.detalle + ').',
+               'Estuvo detenida desde ' + vigiaHoraCR(e.desde) + ' (' + e.detalle + ').',
+               'Guía: docs/ACTIVACION-SITIO-PUBLICO.md («Si el publicador se detiene»).'].join('\n') });
+    e.avisado = false; e.desde = null; e.fallas = 0; e.detalle = '';
+    return { estado: e, correos: correos };
+  }
+  e.fallas = (e.fallas || 0) + 1; e.detalle = s.detalle;
+  if (!e.desde) e.desde = ahora;
+  if (!e.avisado && (s.clase === 'quieto' || e.fallas >= 2)) {
+    e.avisado = true;
+    correos.push({ tipo: 'publicador', prioridad: 'normal', asunto: 'Canopy: la copia publicada del menú está DETENIDA',
+      cuerpo: ['La copia del menú y las fotos que leen las páginas públicas (versión 7) no se actualiza: ' + s.detalle + '.',
+               '',
+               'Las páginas NO muestran nada viejo: comparan cada parte con la base y, si no coincide, la leen de la base como antes.',
+               'Pero así cada visita vuelve a gastar la cuota de la base, y las fotos nuevas salen de Supabase.',
+               'Qué revisar: en el repositorio separado, pestaña Actions → «Publicar menú y fotos». En rojo: abra la última corrida y',
+               'lea su resumen (dice por qué no publicó). Apagado («disabled»): GitHub lo apaga tras 60 días sin actividad; botón «Enable workflow».',
+               'No se mandará otro correo por esto; sí uno cuando se actualice otra vez.',
+               'Guía: docs/ACTIVACION-SITIO-PUBLICO.md («Si el publicador se detiene»).'].join('\n') });
+  }
+  return { estado: e, correos: correos };
+}
+
 /* ---------------------------------------------------------------- Apps Script (lo que corre en Google) */
 
 function vigiaPropiedades_() { return PropertiesService.getScriptProperties(); }
@@ -268,6 +333,15 @@ function vigiaSondear_(cfg, url) {
     var res = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true, followRedirects: false, validateHttpsCertificates: true,
                                        headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key, Accept: 'application/json' } });
     return { code: res.getResponseCode(), body: String(res.getContentText()).slice(0, 200) };
+  } catch (err) {
+    return { error: err };
+  }
+}
+function vigiaLeerPublicado_(url, ahora) {   /* the published place is public: no key is ever sent to it */
+  try {
+    var res = UrlFetchApp.fetch(url + '/manifiesto.json?vigia=' + Math.floor(ahora / 60000), { method: 'get', muteHttpExceptions: true,
+                                followRedirects: false, validateHttpsCertificates: true, headers: { Accept: 'application/json' } });
+    return { code: res.getResponseCode(), body: String(res.getContentText()).slice(0, 20000) };
   } catch (err) {
     return { error: err };
   }
@@ -297,11 +371,29 @@ function vigilar() {
       correos = correos.concat(ds.correos);
       log += ' · simulacro: ' + ss.clase;
     }
+    /* version 7: the published copy, once an hour, only with PUBLICADO_URL */
+    var dp = null;
+    if (cfg.publicadoProblema) console.error('Copia publicada sin vigilar: ' + cfg.publicadoProblema);
+    if (cfg.publicado) {
+      var pe = vigiaLeerEstado_(props, 'PUBLICADO_ESTADO');
+      if (!pe || ahora - (Number(pe.revisado) || 0) >= VIGIA.publicadoCadaMs - 60000) {
+        var ps = vigiaPublicadoClasificar(vigiaLeerPublicado_(cfg.publicado, ahora), ahora, cfg.publicadoHoras);
+        dp = vigiaPublicadoDecidir(pe, ps, ahora);
+        correos = correos.concat(dp.correos);
+        log += ' · copia publicada: ' + ps.clase;
+      }
+    }
     var quedan = null;
     try { quedan = MailApp.getRemainingDailyQuota(); } catch (e) { quedan = null; }
     var f = vigiaFiltrarCupo(d.estado, correos, quedan, cfg.para.length);
     f.enviar.forEach(function (c) { vigiaEnviar_(cfg, c); });
     props.setProperty('ESTADO', JSON.stringify(d.estado));
+    if (dp) {
+      /* held by Google's limit: asked again at the next hourly check */
+      if (f.retener.some(function (c) { return c.tipo === 'publicador'; })) dp.estado.avisado = false;
+      if (pe && f.retener.some(function (c) { return c.tipo === 'publicador-vuelta'; })) { dp.estado = JSON.parse(JSON.stringify(pe)); dp.estado.revisado = 0; }
+      props.setProperty('PUBLICADO_ESTADO', JSON.stringify(dp.estado));
+    }
     if (ds && (ahora < hasta || ds.estado.episodio)) props.setProperty('SIMULACRO_ESTADO', JSON.stringify(ds.estado));
     else if (ds || est || hasta) { props.deleteProperty('SIMULACRO_ESTADO'); props.deleteProperty('SIMULACRO_HASTA'); }
     console.log(log + (f.enviar.length ? ' · correos: ' + f.enviar.map(function (c) { return c.tipo + (c.simulacro ? '(simulacro)' : ''); }).join(',') : '')
@@ -312,16 +404,25 @@ function vigilar() {
 /* once, by the owner: checks the settings, creates the 5-minute trigger (only one), probes once and sends a first e-mail */
 function instalar() {
   var props = vigiaPropiedades_(), cfg = vigiaConfig(props.getProperties());
+  if (cfg.publicadoProblema) cfg.problemas.push(cfg.publicadoProblema);
   if (cfg.problemas.length) throw new Error('Corrija las propiedades del script: ' + cfg.problemas.join('; '));
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'vigilar') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('vigilar').timeBased().everyMinutes(5).create();
   var ahora = Date.now(), s = vigiaClasificar(vigiaSondear_(cfg, cfg.url + '/rest/v1/rpc/canopy_schema_version'));
   props.setProperty('ESTADO', JSON.stringify(vigiaEstadoNuevo(ahora)));
+  /* version 7: with PUBLICADO_URL, the published copy read once now (then once an hour) */
+  var pl = [];
+  props.deleteProperty('PUBLICADO_ESTADO');
+  if (cfg.publicado) {
+    var ps = vigiaPublicadoClasificar(vigiaLeerPublicado_(cfg.publicado, ahora), ahora, cfg.publicadoHoras);
+    props.setProperty('PUBLICADO_ESTADO', JSON.stringify(vigiaPublicadoDecidir(null, ps, ahora).estado));
+    pl.push('Copia publicada del menú (se revisa una vez por hora): ' + (ps.clase === 'al-dia' ? 'bien (' + ps.detalle + ')' : 'FALLA: ' + ps.detalle) + '.');
+  }
   vigiaEnviar_(cfg, { asunto: 'Canopy: vigía de caída instalado', cuerpo:
     ['El vigía de caída quedó instalado: revisa el sistema del café cada 5 minutos.',
-     'Primera revisión, ' + vigiaHoraCR(ahora) + ': ' + (s.clase === 'ok' ? 'bien (' + s.detalle + ')' : 'FALLA: ' + s.detalle) + '.',
+     'Primera revisión, ' + vigiaHoraCR(ahora) + ': ' + (s.clase === 'ok' ? 'bien (' + s.detalle + ')' : 'FALLA: ' + s.detalle) + '.'].concat(pl).concat([
      'Si una persona de las dos no recibió este correo, revise su carpeta de spam y márquelo como «No es spam».',
-     'Haga el simulacro (ops/vigia/INSTALAR.md, paso 5) para probar el correo de caída y el de vuelta.'].join('\n') });
+     'Haga el simulacro (ops/vigia/INSTALAR.md, paso 5) para probar el correo de caída y el de vuelta.']).join('\n') });
   console.log('Instalado. Primera revisión: ' + s.clase + ' · ' + s.detalle);
 }
 
@@ -345,4 +446,4 @@ function desinstalar() {
 
 if (typeof module !== 'undefined') module.exports = { VIGIA: VIGIA, vigiaConfig: vigiaConfig, vigiaClasificar: vigiaClasificar, vigiaDecidir: vigiaDecidir,
   vigiaFiltrarCupo: vigiaFiltrarCupo, vigiaEstadoNuevo: vigiaEstadoNuevo, vigiaHoraCR: vigiaHoraCR, vigiaDuracion: vigiaDuracion,
-  vigiaLlave: vigiaLlave, vigiaB64url: vigiaB64url };
+  vigiaLlave: vigiaLlave, vigiaB64url: vigiaB64url, vigiaPublicadoClasificar: vigiaPublicadoClasificar, vigiaPublicadoDecidir: vigiaPublicadoDecidir };

@@ -78,9 +78,10 @@ function runFile(f) {
   const r = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-d', process.env.CANOPY_E2E_DB, '-f', path.join(ROOT, f)], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0, f + ' runs: ' + r.stderr);
 }
-/* reversion-0045.sql, after reversion-0046.sql: 0046 (version 6, the kept punches) comes after 0045, and each reversal
-   refuses while a later migration is applied; nothing of 0046 is on the till or the kitchen */
-function revert0045() { runFile('supabase/tools/reversion-0046.sql'); runFile('supabase/tools/reversion-0045.sql'); }
+/* reversion-0045.sql, after reversion-0047.sql and reversion-0046.sql: 0047 (version 7, the public site's reads) and 0046
+   (version 6, the kept punches) come after 0045, and each reversal refuses while a later migration is applied; nothing of
+   0046 or 0047 is on the till or the kitchen */
+function revert0045() { runFile('supabase/tools/reversion-0047.sql'); runFile('supabase/tools/reversion-0046.sql'); runFile('supabase/tools/reversion-0045.sql'); }
 const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const estado = (pg) => pg.evaluate(() => (window.ritmoCaja || window.kRitmo).estado());
 const espera = async (pg) => (await estado(pg)).espera;
@@ -801,7 +802,7 @@ module.exports = {
             assert.ok(res[n].looks >= 3, n + ': a look every few seconds: ' + res[n].looks);
           }
           // nothing reverted, nothing of version 6 touched
-          assert.strictEqual(sql(`select string_agg(version::text, ',' order by version) from canopy.migrations where version >= 45`), '45,46', '0045 and 0046 still applied');
+          assert.strictEqual(sql(`select string_agg(version::text, ',' order by version) from canopy.migrations where version between 45 and 46`), '45,46', '0045 and 0046 still applied');
           assert.strictEqual(sql(`select count(*) from pg_proc where proname in ('caja_en_vivo', 'cocina_en_vivo', 'reloj_marcar', 'reloj_guardadas_revisar')`), '4', 'their functions still there');
           assert.strictEqual(sql(`select public.setting('clock_offline')::text || ' ' || public.setting('consultas_en_vivo')::text`), '"off" "off"', 'version 6\'s switch as it was');
           // on again: the screens use the call again once their 10 minutes are over (here: at once, the 10 minutes skipped)

@@ -1,0 +1,96 @@
+# Canopy OS · version 7 «Sitio público separado» (docs/ACTIVACION-SITIO-PUBLICO.md, ops/publicador/README.md).
+#
+# THIS FILE IS NOT ACTIVE IN THE CAFÉ'S REPOSITORY (it is not under .github/workflows/ here, and it refuses to run where
+# website/ exists). The owner copies it, in step 2 of the guide, into the SEPARATE public repository made only for the
+# published copy, as .github/workflows/publicar.yml, next to publicar.py, copiar-fotos.py and origen.json.
+#
+# Every 10 minutes it reads the menu, the old board, each TV's data and their photos with the PUBLIC key only (the anon
+# key of the café's website/config.js, in origen.json: no secret anywhere), checks the read (fail closed) and, when
+# something changed, publishes the files on the gh-pages branch of that separate repository:
+#   * GitHub Pages (recommended): Settings → Pages → Deploy from a branch → gh-pages, / (root).
+#   * Cloudflare Pages (the alternative): connect the repository, production branch gh-pages, no build command,
+#     output directory /. Nothing in this file changes (raise --latido to 12 hours: 500 builds a month).
+# A refused or failed read publishes nothing and turns the run red (GitHub e-mails whoever set up the schedule); the
+# pages never show a stale price meanwhile: they compare every published part with the live database (sitio_vivo). The
+# copy published now (gh-pages) is read first to compare with: if it exists but cannot be read, the run stops red too
+# (never «no copy yet», which would skip the sudden-drop check).
+# GitHub switches a schedule off after 60 days without activity in the repository: a weekly commit of latido.txt keeps
+# it on (the outage watch, ops/vigia, also warns when the published copy stops moving, if it was given its address).
+name: Publicar menú y fotos (sitio público separado)
+
+on:
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+    inputs:
+      aceptar_baja:
+        description: 'Aceptar UNA vez una baja grande del menú (solo si es real: muchos productos quitados a propósito)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Solo en el repositorio separado
+        id: guardia
+        run: |
+          if [ -d website ]; then echo "::error::Este flujo es para el repositorio separado del sitio público, no para el del café."; exit 1; fi
+          if [ ! -f origen.json ] || [ ! -f publicar.py ] || [ ! -f copiar-fotos.py ]; then
+            echo "::error::Faltan origen.json, publicar.py o copiar-fotos.py en la raíz (docs/ACTIVACION-SITIO-PUBLICO.md, paso 2)."; exit 1
+          fi
+
+      - name: La copia publicada ahora (rama gh-pages), para comparar
+        run: |
+          mkdir -p publico
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch --depth 1 origin gh-pages
+            git archive origin/gh-pages | tar -x -C publico
+            test -f publico/manifiesto.json || { echo "::error::La rama gh-pages no tiene manifiesto.json: no se publica nada sin comparar."; exit 1; }
+          else
+            rc=$?
+            if [ "$rc" -ne 2 ]; then echo "::error::No se pudo leer la copia publicada (rama gh-pages): no se publica nada sin compararla."; exit 1; fi
+            echo "Todavía no hay rama gh-pages: esta es la primera publicación."
+          fi
+          cp publico/manifiesto.json /tmp/antes.json 2>/dev/null || echo '{}' > /tmp/antes.json
+
+      - name: Leer, revisar y escribir (falla cerrado)
+        run: |
+          python3 publicar.py --origen origen.json --salida publico --resumen "$GITHUB_STEP_SUMMARY" --latido 6 \
+            ${{ github.event.inputs.aceptar_baja == 'true' && '--aceptar-baja' || '' }}
+
+      - name: ¿Hay algo nuevo que publicar?
+        id: nuevo
+        run: |
+          if ! cmp -s /tmp/antes.json publico/manifiesto.json; then echo "publicar=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Publicar en la rama gh-pages
+        if: steps.nuevo.outputs.publicar == '1'
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
+        with:
+          github_token: ${{ github.token }}
+          publish_dir: ./publico
+          force_orphan: true
+          commit_message: Copia publicada del menú y las fotos
+
+      - name: Latido semanal (GitHub apaga un horario tras 60 días sin actividad)
+        # also after a refused read (a refusal that lasts would otherwise let GitHub switch the schedule off), never where
+        # the guard above stopped the job
+        if: ${{ !cancelled() && steps.guardia.outcome == 'success' }}
+        run: |
+          if [ -z "$(git log -1 --since='7 days ago' --format=%H)" ]; then
+            date -u +%Y-%m-%dT%H:%M:%SZ > latido.txt
+            git add latido.txt
+            git -c user.name='publicador' -c user.email='publicador@users.noreply.github.com' commit -q -m 'Latido semanal del publicador'
+            git push -q origin HEAD
+          fi

@@ -168,9 +168,10 @@ select test.ok(split_part(:'fila583b', '|', 1) like 'lista:%' and split_part(:'f
                and split_part(:'fila583b', '|', 2) <> split_part(:'fila583', '|', 2), '4 run again: lista, a new password');
 
 -- 5) 0044 applied again keeps its right (the migration grants it when the account exists) --------------------------------------------
--- (0046 and 0045, versions 6 and 5, come after 0044: reverted first, newest first, as a reversal refuses while a later
+-- (0047, 0046 and 0045, versions 7, 6 and 5, come after 0044: reverted first, newest first, as a reversal refuses while a later
 -- migration is applied)
 \o /dev/null
+\ir ../../supabase/tools/reversion-0047.sql
 \ir ../../supabase/tools/reversion-0046.sql
 \ir ../../supabase/tools/reversion-0045.sql
 \ir ../../supabase/tools/reversion-0044.sql
