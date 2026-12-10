@@ -12,6 +12,10 @@
 -- 6) (integration review 2026-12-09) version 5's own off switch, consultas_en_vivo: «off» makes both reads answer an
 --    error on purpose (the pages go back to today's read), with nothing reverted (0046 stays).
 -- 7) (integration review 2026-12-09) nxip, the in-progress count of the read's snapshot, for two reads with the same xmax.
+-- (D-082, second review) From 00:00 to 00:11 Costa Rica (06:00 to 06:11 UTC) the orders seeded below «some minutes ago»
+-- would fall on yesterday and today's lists would miss them: the file first waits, at most 11 minutes and before its
+-- transaction (so its now() comes after the wait), until 00:11.
+do $$ begin perform pg_sleep(greatest(0, extract(epoch from public.cr_today_start() + interval '11 minutes' - clock_timestamp()))); end $$;
 begin;
 select now() as t0, public.cr_today_start() as d0, public.cr_today_start() - interval '30 days' as c0 \gset
 

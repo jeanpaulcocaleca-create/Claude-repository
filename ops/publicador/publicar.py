@@ -7,7 +7,7 @@ photos that are already public (what the public pages and the TVs show), never p
 What it does, each run:
   0. A tiny question first (review 2026-12-10): GET rpc/sitio_vivo?p_pagina=publicador with the stamp of the whole
      publication it published last («sello» in the manifest). While nothing changed the answer is {v, now, igual: true}
-     (about 70 bytes) and the run ends there, writing nothing, unless the heartbeat is due or a photo is waiting for
+     (about 60 bytes) and the run ends there, writing nothing, unless the heartbeat is due or a photo is waiting for
      its turn (below). Otherwise:
   1. ONE read, with the public key only (the anon key of website/config.js, public by design; no secret):
      GET rpc/sitio_publicacion (migration 0047): the menu, the old board, each active TV's data, their stamps, counts and
@@ -27,9 +27,13 @@ What it does, each run:
      in all, 15 s each); one not fetched in time is left out (the pages show it from Supabase) and tried on the next
      run. One that FAILS is remembered in the photo list («fallidas»: why, how many times, when it is tried again) and
      not asked for again before then: after a refusal of its content (not a photo, a format the pages cannot be sure
-     of, over 15 MB by its own Content-Length, which is refused before its body is read), a 4xx or a redirection to another
-     server, once a day; after a network error, a 5xx, 408 or 429, 10 minutes, then twice as long each time, at most a
-     day. The data part is always published.
+     of, over 15 MB), a 404 or another 4xx, or a redirection to another server, once a day; after a network error, a 5xx,
+     401, 402 (the incident's restriction), 403, 408 or 429, 10 minutes, then twice as long each time, at most a day.
+     A refusal costs as little as it can (second review, 2026-12-10: a refused photo was downloaded whole again every
+     day): over 15 MB by its Content-Length or not an image by its Content-Type, the body is never read; a format the
+     pages cannot be sure of, only its first 16 bytes; and a photo refused before is asked again conditionally (its
+     Last-Modified, kept in «fallidas» with its ETag): not uploaded again since, Storage answers 304 with no body. The
+     data part is always published.
   4. Writes, into --salida: datos/<part>-<hash>.json (the menu, the old board, each TV: the exact text the database
      stamped, unchanged; the photo list; the name changes when the content does, so a browser's or a CDN's cache never
      serves an old one), fotos/<sha256[:20]>.<ext>, and LAST manifiesto.json (what is published, its stamps, when the
@@ -38,7 +42,8 @@ What it does, each run:
   When nothing changed it writes nothing (no commit, no deploy), except a «heartbeat» every --latido hours: the manifest
   again with the new reading time, so an unchanged copy never looks stopped and the repository has activity (GitHub
   disables a scheduled workflow after 60 days without any). Every run says how many photos it asked Supabase for
-  («Fotos pedidas a Supabase en esta vuelta», failed attempts included).
+  («Fotos pedidas a Supabase en esta vuelta», failed attempts included) and how many bytes of photos it downloaded
+  («Bytes de fotos bajados de Supabase en esta vuelta»).
   A failed or suspicious read publishes NOTHING: the last good files stay as they are, and the run says so (exit 3: the
   workflow turns red and GitHub e-mails the owner). The pages compare the published stamps with the live ones
   (rpc/sitio_menu with the stamp they have, rpc/sitio_vivo on the TVs) on every read, so a stopped publisher never shows
@@ -97,6 +102,10 @@ class MalUso(Exception):
 
 class FotoMala(ValueError):
     """a photo whose content is refused (not a photo, an unknown format): asking again soon would give the same"""
+
+
+class SinCambios(ValueError):
+    """a photo refused before that answers 304 to the conditional request: the same content, still refused (no body)"""
 
 
 def cargar_copiar_fotos():
@@ -357,7 +366,61 @@ def fallidas_previas(salida, previo):
     for u, e in (lista_previa(salida, previo).get('fallidas') or {}).items():
         if isinstance(u, str) and isinstance(e, dict) and fecha(e.get('otra_vez')) and isinstance(e.get('veces'), int) and e['veces'] >= 1:
             out[u] = {'motivo': str(e.get('motivo') or '')[:200], 'veces': e['veces'], 'desde': e.get('desde'), 'otra_vez': e['otra_vez']}
+            out[u].update(marcas_de(e))
     return out
+
+
+def marcas_de(e):
+    """the ETag and Last-Modified a refused photo answered with (what the conditional request sends back), when sane"""
+    return {k: e[k] for k in ('etag', 'modificada') if isinstance(e.get(k), str) and 0 < len(e[k]) <= 200 and '\n' not in e[k] and '\r' not in e[k]}
+
+
+def pedir_foto(u, antes):
+    """one photo from Storage, each refusal as early and as cheap as it can be (second review, 2026-12-10): over the limit
+    by its Content-Length, or not an image by its Content-Type, the request ends before its body is read; a format the
+    pages cannot be sure of, after its first 16 bytes. A photo refused before for its content is asked conditionally
+    (If-Modified-Since with the Last-Modified it answered then; not If-None-Match: the same bytes uploaded again with
+    the right type keep their ETag, and that fix must be seen): not uploaded again since, Storage answers 304 and no body
+    comes.
+    Returns (Content-Type, body, whether a Content-Length vouched for it, marks, bytes read); a failure raises with
+    .marcas and .bajados set (SinCambios for a 304)"""
+    req = urllib.request.Request(u, headers={'User-Agent': 'canopy-publicar-fotos/1'})
+    m0 = marcas_de(antes or {})
+    if m0.get('modificada'):
+        req.add_header('If-Modified-Since', m0['modificada'])
+    marcas, bajados = {}, 0
+    try:
+        try:
+            r = CF.ABRIR.open(req, timeout=CF.ESPERA)
+        except urllib.error.HTTPError as e:
+            if e.code == 304 and m0.get('modificada'):
+                marcas = m0
+                raise SinCambios(str((antes or {}).get('motivo') or 'rechazada')[:200])
+            raise
+        with r:
+            marcas = marcas_de({'etag': r.headers.get('ETag'), 'modificada': r.headers.get('Last-Modified')})
+            tipo, largo = r.headers.get('Content-Type', ''), r.headers.get('Content-Length')
+            if largo is not None and largo.strip().isdigit() and int(largo) > CF.LIMITE:
+                raise ValueError('más de %d bytes (%s)' % (CF.LIMITE, largo.strip()))
+            if not tipo.lower().startswith('image/'):
+                raise FotoMala('no es una foto (%s)' % (tipo or 'sin tipo'))
+            cuerpo = r.read(16)
+            bajados = len(cuerpo)
+            if not CF.clase(cuerpo):
+                raise FotoMala('un formato que las páginas no pueden asegurar (%s)' % tipo)
+            cuerpo += r.read(CF.LIMITE + 1 - len(cuerpo))     # cut short with chunked encoding: http.client raises IncompleteRead
+            bajados = len(cuerpo)
+            if len(cuerpo) > CF.LIMITE:
+                raise ValueError('más de %d bytes' % CF.LIMITE)
+            if largo is not None and (not largo.strip().isdigit() or int(largo) != len(cuerpo)):
+                raise ValueError('llegó incompleta (%d de %s bytes)' % (len(cuerpo), largo.strip()))
+            return tipo, cuerpo, largo is not None, marcas, bajados
+    except CF.ERRORES as e:
+        try:
+            e.marcas, e.bajados = marcas, bajados
+        except AttributeError:
+            pass
+        raise
 
 
 def trabajo_de_fotos(salida, previo, ahora):
@@ -466,6 +529,7 @@ def main(argv=None):
                     and (ahora_v - ant).total_seconds() < a.latido * 3600 and not trabajo_de_fotos(salida, previo, ahora_v):
                 resumen('**Sin cambios:** lo publicado (%s) sigue siendo lo que tiene la base (%s). No se escribió nada.' % (previo.get('leido_en'), v['now']))
                 resumen('Fotos pedidas a Supabase en esta vuelta: 0.')
+                resumen('Bytes de fotos bajados de Supabase en esta vuelta: 0.')
                 return fin(0)
 
         # 1) one read; 2) checked whole before anything is written
@@ -486,7 +550,7 @@ def main(argv=None):
         for u in fuera:
             notas.append('%s: no es del depósito público del proyecto; no se copia' % u)
         CF.ESPERA = min(CF.ESPERA, 15)
-        inicio, nuevas, pendientes, esperan = time.monotonic(), 0, 0, []
+        inicio, nuevas, pendientes, esperan, bajados = time.monotonic(), 0, 0, [], 0
         for u in pedidas:
             if u in previas:
                 b = previas[u]
@@ -503,24 +567,27 @@ def main(argv=None):
             else:
                 nuevas += 1
                 try:
-                    _, tipo, b, con_largo = CF.pedir(u)
+                    tipo, b, con_largo, _, n = pedir_foto(u, antes_fallidas.get(u))
+                    bajados += n
                     ext = CF.clase(b)
-                    if not ext or not tipo.lower().startswith('image/'):
-                        raise FotoMala('no es una foto (%s)' % (tipo or 'sin tipo') if tipo and not tipo.lower().startswith('image/')
-                                       else 'un formato que las páginas no pueden asegurar (%s)' % (tipo or 'sin tipo'))
                     if not con_largo and not CF.entera(b, ext):
                         raise ValueError('llegó cortada')
                 except CF.ERRORES as e:
+                    bajados += getattr(e, 'bajados', 0) or 0
                     veces = antes_fallidas[u]['veces'] + 1 if u in antes_fallidas else 1
-                    definitiva = isinstance(e, FotoMala) or (isinstance(e, urllib.error.HTTPError) and 300 <= e.code < 500
-                                                             and e.code not in (408, 429)) \
+                    # 401, 402 (the incident's restriction) and 403 say nothing of the photo: tried again soon, as a 5xx
+                    definitiva = isinstance(e, (FotoMala, SinCambios)) \
+                        or (isinstance(e, urllib.error.HTTPError) and 300 <= e.code < 500 and e.code not in (401, 402, 403, 408, 429)) \
                         or (isinstance(e, ValueError) and str(e).startswith('más de'))
                     espera = FALLA_DEFINITIVA if definitiva else min(FALLA_DEFINITIVA, FALLA_PRIMERA * 2 ** (veces - 1))
                     otra = (ahora_r + datetime.timedelta(seconds=espera)).isoformat(timespec='seconds')
-                    fallidas[u] = {'motivo': str(CF.causa(e))[:200], 'veces': veces,
+                    fallidas[u] = {'motivo': str(e if isinstance(e, SinCambios) else CF.causa(e))[:200], 'veces': veces,
                                    'desde': antes_fallidas[u]['desde'] if u in antes_fallidas else r['now'], 'otra_vez': otra}
+                    if definitiva:
+                        fallidas[u].update(marcas_de(getattr(e, 'marcas', None) or {}))
                     notas.append('%s: no se pudo bajar (%s; %s vez); las páginas la muestran desde Supabase y no se pide otra vez '
-                                 'antes de %s' % (u, CF.causa(e), '1.ª' if veces == 1 else '%d.ª' % veces, otra))
+                                 'antes de %s' % (u, ('%s; sin cambios desde entonces: 304, nada bajado' % e) if isinstance(e, SinCambios)
+                                                  else CF.causa(e), '1.ª' if veces == 1 else '%d.ª' % veces, otra))
                     continue
             h = CF.sha(b)
             ruta = 'fotos/%s.%s' % (h[:20], ext)
@@ -555,6 +622,7 @@ def main(argv=None):
         if igual and not latido:
             resumen('**Sin cambios:** lo publicado (%s) sigue siendo lo que tiene la base (%s). No se escribió nada.' % (previo.get('leido_en'), r['now']))
             resumen('Fotos pedidas a Supabase en esta vuelta: %d.' % nuevas)
+            resumen('Bytes de fotos bajados de Supabase en esta vuelta: %d.' % bajados)
             for n in notas:
                 resumen('- ' + n)
             return fin(0)
@@ -586,6 +654,7 @@ def main(argv=None):
                     % (r['now'], r['cuentas']['categorias'], r['cuentas']['productos'], r['cuentas']['disponibles'],
                        r['cuentas']['grupos'], r['cuentas']['pantallas'], len(lista)))
         resumen('Fotos pedidas a Supabase en esta vuelta: %d (las demás ya estaban copiadas o esperan su turno).' % nuevas)
+        resumen('Bytes de fotos bajados de Supabase en esta vuelta: %d.' % bajados)
         if bajas:
             resumen('Baja aceptada a mano: ' + '; '.join(bajas) + '.')
         for n in notas:

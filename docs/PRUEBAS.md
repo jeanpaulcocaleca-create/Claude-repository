@@ -893,6 +893,10 @@ paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el 
     lecturas contestan un error a propósito (las páginas vuelven a la lectura de hoy) y `consultas_horario` sigue
     contestando; la 0045 y la 0046 siguen aplicadas, con su índice y sus funciones; otra vez «on», las dos leen.
   - `nxip`: la cantidad de transacciones en curso de la foto de la lectura, la misma que da la base.
+  - Desde la segunda revisión de la versión 7 (D-082): entre las 00:00 y las 00:11 de Costa Rica (06:00 a 06:11 UTC)
+    los pedidos sembrados «hace unos minutos» caerían en el día anterior y fallaba (#10, #11, #28, #59-61, #70, #78 y
+    #160, con cualquier orden de texto); ahora la prueba espera, a lo sumo 11 minutos y antes de su transacción, hasta
+    las 00:11. Lo mismo `concurrency-consultas.sh`, cuyo caso 4 siembra una venta de hace 10 minutos.
 - **`tests/sql/concurrency-consultas.sh` (23):** dos conexiones escriben a la vez mientras una tercera mira. Cada cambio
   que termina cambia el sello en la mirada siguiente. La `xmax` de las miradas nunca baja, y dos lecturas a un lado y
   otro de una venta pueden tenerla igual: entonces la de antes tiene más transacciones en curso (`nxip`), y con la regla
@@ -1074,7 +1078,8 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
 
 **Pruebas de la base**
 
-- **`tests/sql/620_sitio_publico.test.sql` (84; 131 desde la revisión del 10 de diciembre, D-082):** las funciones
+- **`tests/sql/620_sitio_publico.test.sql` (84; 131 desde la revisión del 10 de diciembre, D-082; 146 desde la segunda
+  revisión, el mismo día):** las funciones
   `sitio_menu`, `sitio_tablero`, `sitio_pantalla`, `sitio_menu_habitacion`, `sitio_vivo` y `sitio_publicacion`.
   - Su forma es fija y no traen ninguna columna interna ni nombres del personal.
   - Cada sello es el SHA-256 del texto exacto que guarda el publicador. Cambia exactamente cuando cambia lo que muestra
@@ -1092,12 +1097,20 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     los datos de una TV y con los ajustes del tablero; un producto sin categoría (que no está en ningún menú) no entra
     en lo agotado ni en los conteos, y agotarlo no cambia ni la lectura viva, ni el sello del publicador, ni la
     Pantalla A.
-- **`tests/sql/625_reversion_0047.test.sql` (17):** la reversión de las trece funciones y la vuelta a aplicar. En el
-  árbol integrado revierte solo la 0047: la base queda en la 46. La lista de las trece se ordena byte a byte
+  - Agregado en la segunda revisión (sección 13): cada respuesta de las seis funciones sale en JSON compacto (ningún
+    espacio entre sus partes; los espacios, comas y dos puntos dentro de un nombre o una descripción quedan intactos, y
+    se lee como el mismo jsonb) y pesa menos que el mismo contenido con los espacios de jsonb; una forma desconocida
+    contesta `{ok: false, error: unknown_form}` (también en la habitación, con un código válido); un «tengo» o un «h»
+    que no son 64 letras hexadecimales en minúscula (en mayúsculas, uno de más, un texto enorme) cuentan como ninguno.
+- **`tests/sql/625_reversion_0047.test.sql` (17; 18 desde la segunda revisión):** la reversión de las quince funciones
+  y la vuelta a aplicar. En el árbol integrado revierte solo la 0047: la base queda en la 46. La lista de las quince se
+  ordena byte a byte
   (`collate "C"`), como hacen la 595 y la 605 desde `a210cb2`: en una base con otro orden (en GitHub, `en_US.utf8`;
   aquí se probó con ICU `en-US`) salía en otro orden y fallaba. Agregado en la revisión: sin la 0046, la 0047 se
-  niega con su mensaje y no cambia nada (la base queda en la 45, sin ninguna función `sitio_`).
-- **`tests/sql/630_sitio_contrato.test.sql` (44):** el contrato.
+  niega con su mensaje y no cambia nada (la base queda en la 45, sin ninguna función `sitio_`). Desde la segunda
+  revisión, además: la primera sentencia de la 0047 es `migration_begin` (la cuenta de funciones después de deshacer
+  no podía mostrar por sí sola que nada corre antes de la negativa; movida al final, la prueba falla).
+- **`tests/sql/630_sitio_contrato.test.sql` (44; 48 desde la segunda revisión):** el contrato.
   - Anota lo que cierra.
   - Quita a `anon` la lectura de cada tabla, también de las tablas nuevas.
   - Toda regla que dejaba listar las fotos sin sesión (también una «to public») queda solo para el personal. La regla
@@ -1107,9 +1120,14 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
   - Agregado en la integración: el contrato renumerado a 49, con otra 48 en medio, se aplica; con una 47 que no se
     llama `sitio_publico`, se niega. Su guardia exige la 0047 por número y por nombre (la guía, «Renumerar el
     contrato»).
-- **`tests/sql/635_reversion_0048.test.sql` (17):** devuelve exactamente lo anotado, también cada regla de fotos.
+  - Agregado en la segunda revisión: con el contrato y la llave pública, las formas nuevas: `sitio_menu('qr', sello)`
+    da la respuesta diminuta, `sitio_vivo` con «h» contesta «igual», la pregunta del publicador también, y
+    `sitio_menu_habitacion` con «tengo» da la respuesta diminuta con `ok`.
+- **`tests/sql/635_reversion_0048.test.sql` (17; 21 desde la segunda revisión):** devuelve exactamente lo anotado,
+  también cada regla de fotos.
   - Se niega sin el contrato.
   - Se niega si hay una migración posterior.
+  - Agregado en la segunda revisión: después de revertir el contrato, las mismas cuatro preguntas que la 630.
 - **`tests/sql/240_release_check.test.sql` (21):** `anon_reads_tables` (también por columnas), `anon_reads_new_tables`
   y `anon_lists_menu_photos`. La excepción de la rama para las migraciones 45 y 46 ya no está: la serie llega a la 47.
 - **Otras pruebas de la base:** las reversiones en cadena (340 a 585) revierten la 0047, la 0046 y la 0045 antes de la
@@ -1118,7 +1136,8 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
 
 **Pruebas del publicador, del vigía y del respaldo**
 
-- **`tests/ops/test-publicador.py` (113; 137 desde la revisión, D-082):** el publicador, con una base de Supabase de
+- **`tests/ops/test-publicador.py` (113; 137 desde la revisión, D-082; 146 desde la segunda revisión):** el
+  publicador, con una base de Supabase de
   prueba dentro del mismo programa (solo la biblioteca estándar de Python).
   - Rechaza la llave secreta.
   - Rechaza una lectura con forma o conteos equivocados, o más vieja.
@@ -1136,6 +1155,12 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     se rechaza sin bajarla, una redirección a otro servidor) queda anotada y no se vuelve a pedir en las corridas
     siguientes, sino al día siguiente; tras un error 5xx, a los 10, 20, 40 y 80 minutos. Cada corrida dice cuántas fotos
     pidió, también sin cambios. Un manifiesto sin su sello (de un publicador anterior) se lee entero una vez.
+  - Agregado en la segunda revisión: P17 comprueba las líneas «Fotos pedidas…: 0.» y «Bytes de fotos bajados…: 0.» y el
+    orden de las preguntas cuando la lectura completa no encuentra cambios; P21, que un «igual» con una hora anterior a
+    la última lectura lleva a leer todo; P22 (una foto de 5 MB servida como `application/octet-stream` y un AVIF de
+    2 MB): el primer día baja solo las otras fotos y 16 bytes, guarda la fecha de cada rechazo, y los días 2 a 4 pide
+    «si cambió desde entonces» y recibe 304 con 0 bytes; un servidor sin fechas cuesta 16 bytes; después de volver a
+    subirla, se copia; P23: un 401, un 402 y un 403 se vuelven a pedir a los 10 minutos, un 404 al día.
 - **`tests/ops/test-vigia.js` (106):** además de lo de la versión 4, la copia publicada.
   - Avisa una vez si la copia está quieta 8 horas o no se puede leer dos veces, y una vez a la vuelta.
   - Una dirección mal escrita nunca detiene la vigilancia de la base.
@@ -1147,7 +1172,8 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
 **Pruebas en el navegador**
 
 - **`tests/e2e/specs/480_sitio_publico.spec.js` (5):**
-  - las seis páginas públicas leen la copia y ninguna tabla;
+  - las seis páginas públicas leen la copia y ninguna tabla, con una sola pregunta (`sitio_menu` en las páginas del menú,
+    `sitio_vivo` en las TV);
   - con el publicador detenido, un precio nuevo se ve en seguida desde las funciones;
   - lo agotado se oculta en seguida;
   - las fotos salen primero de la copia propia del sitio, después de la del publicador, y nada de Supabase Storage;
@@ -1169,7 +1195,8 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     páginas viejas son las de `b2165f8` (las seis páginas públicas, idénticas byte por byte a las de antes de
     `sitio.js`), que la prueba trae por su SHA cuando la copia del repositorio es de un solo commit, como en GitHub; si
     no puede leerlas, falla y dice por qué.
-- **`tests/e2e/specs/483_sitio_revision.spec.js` (5; 9 desde la revisión de la integración, D-082):** lo que agregaron
+- **`tests/e2e/specs/483_sitio_revision.spec.js` (5; 9 desde la revisión de la integración, D-082; R7 y R9 reescritas
+  en la segunda revisión):** lo que agregaron
   las revisiones.
   - R1: una parte cambiada en el lugar bajo su propio sello se rechaza. El menú QR y la Pantalla A leen la función y
     muestran el nombre y el precio de la base. Durante una caída, esa parte tampoco se muestra.
@@ -1191,11 +1218,20 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     Pantalla A leen la función, no bajan ninguna parte publicada y no leen tablas.
   - R7: un lugar aparte que se cuelga (acepta y nunca contesta), entero o solo sus partes, no deja ninguna página en
     blanco: el menú de la base en pocos segundos (a lo sumo 6 y 8 en la prueba; antes, 12 o más), y la Pantalla A al día.
+    Desde la segunda revisión: cada página hace una sola pregunta, sin «tengo»; con el manifiesto esperado hasta 5 s, la
+    Pantalla A queda al día en menos de 8 s (esperarlo dos veces tarda 10 o más); con solo la lista de fotos colgada, el
+    menú QR usa su copia, pregunta una vez con el sello del manifiesto y se dibuja en menos de 6 s (el manifiesto no
+    espera la lista de fotos).
   - R8: un producto agotado sin categoría: el publicador publica, y la Pantalla A y el tablero viejo bajan el menú una
     vez y lo sostienen (antes lo bajaban en cada vuelta).
-  - R9: el costo: la respuesta de cada página pública pesa a lo sumo unos 300 bytes más que su lectura de tablas de
-    hoy, y a lo sumo 400 cuando su copia está al día; la lectura viva de una TV sin cambios pesa menos que
-    `pantalla_sello`.
+  - R9 (reescrita en la segunda revisión): el costo, medido en el mismo navegador contra la lectura de tablas de hoy de
+    cada página (portada, menú QR, habitación). En cada estado (la copia al día; su parte tarda, falta o está cambiada;
+    la copia atrasada), cada página hace exactamente una pregunta (la habitación, `room_lookup` y
+    `sitio_menu_habitacion`), ninguna lectura de tablas; con la copia al día la respuesta pesa a lo sumo 400 bytes
+    (medido: 136 a 147), y cada respuesta completa pesa menos que la lectura de hoy (medido: 11 212 frente a 12 091,
+    6 704 frente a 7 215, 8 738 frente a 9 331). Un menú QR que queda abierto: tras una respuesta completa vuelve a mirar
+    el manifiesto y, publicado el cambio, su siguiente actualización lleva el sello nuevo y recibe la respuesta
+    diminuta. La lectura viva de una TV sin cambios pesa menos que `pantalla_sello`.
 - **Las pruebas del navegador que revierten migraciones:** la 300 y la 450 revierten la 0047, la 0046 y la 0045 antes
   de la suya; la 460 (`revert0045()`) y la 470 revierten primero la 0047.
 
@@ -1234,6 +1270,26 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
   - corrida completa otra vez, con la 470 corregida (78 min 30 s): lint; SQL 91 de 91; respaldo; vigía 106, consumo
     230 y publicador 137; ensayo (14 y 14, 2); navegador 517 pasan y 2 fallan, solo `320_home_reviews` R2 y R3 (la
     470, 12 de 12); «no tocar», pasa;
+  - después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
+
+- **Segunda revisión** (10 de diciembre, D-082, sobre f8ae3ff):
+  - cada falla, reproducida antes de corregirla, y cada prueba nueva, comprobada contra el código de antes: la 470 a las
+    06:24 UTC (dos pruebas fallan con el día en el texto; corregida, 12 de 12 a las 06:27); el publicador de f8ae3ff
+    falla 6 (P17, P22 cuatro veces, P23); sin la línea de fotos en la lectura completa sin cambios falla P17, sin la
+    guarda del reloj falla P21; el `sitio.js` de f8ae3ff falla R7 y R9 (dos preguntas), sin `revisar` falla R9 (la
+    página abierta), sin la guarda `!manPend` falla R7 («al día» a los 10 386 ms), con el manifiesto esperando la lista
+    de fotos falla R7 (ninguna copia usada); con la 0047 de f8ae3ff falla R9 («12181 B» no es menos que «12091 B»);
+    con `migration_begin` al final de la 0047 falla la 625;
+  - solas, en una base ICU `en-US` (`tests/build-db.sh` cambiado un momento y devuelto con `git checkout`): 620 (146),
+    625 (18), 630 (48), 635 (21), 590 (227), 595 (22), 600 (262), 605 (30) y `concurrency-consultas` (23), todas pasan;
+  - la espera de la 590 y de `concurrency-consultas`: su cuenta da 660, 360, 1, 0, 0 y 0 segundos a las 06:00, 06:05,
+    06:10:59, 06:11:01, 05:59 y 18:00 UTC; no se corrió dentro de esa ventana;
+  - corrida completa (`tests/run.sh`, Chromium completo, 80 min 43 s): lint; SQL 91 de 91 (620 146, 625 18, 630 48,
+    635 21, 590 227, `concurrency-consultas` 23); respaldo; vigía 106, consumo 230 y publicador 146; ensayo 0000–0047
+    (páginas en vivo 14 y 14, café vacío 2); navegador 517 pasan y 2 fallan, solo `320_home_reviews` R2 y R3 (las de
+    siempre); 480 a 483 tardaron 274 s (220 en la primera revisión: R7 38 s y R9 55 s); «no tocar», pasa;
+  - el navegador sin cabeza que usa GitHub (Chrome for Testing 158.0.8127.88, con `CI`), un archivo a la vez: 470 (12),
+    480 (5), 481 (4), 482 (3) y 483 (9), todas pasan (6 min 27 s);
   - después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
 
 ## Si algún día quiere un proyecto de pruebas permanente

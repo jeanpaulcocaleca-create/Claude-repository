@@ -5753,7 +5753,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
 - **Status:** three reviewers read 054aa94 (D-081); one said not ready (three blockers). Every blocker and major finding
   was reproduced first, then fixed on `wip/integracion` with a test for each guarantee. 0047 is applied nowhere but
   local test databases, so its functions changed in place (no new migration); the contract stays in
-  `supabase/contrato/` with its provisional number, and `publico` stays empty in production's `config.js`.
+  `supabase/contrato/` with its provisional number, and `publico` stays empty in production's `config.js`. **Amended
+  the same day by its second review** (the last bullets of this entry): where they differ, the second review holds
+  (one question in every state, compact answers lighter than today's read, fifteen functions in 0047).
 - **B1, the publisher downloaded a refused photo again on every run** (reproduced with the reviewer's script: a photo
   served as `application/octet-stream` and an AVIF, two Storage downloads on each of runs 2 to 4, each run saying «Sin
   cambios» and no count). Now the photo list part keeps `fallidas` (why, how many times, since when, when it is tried
@@ -5856,3 +5858,106 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   created; no migration applied outside local test databases (0047 changed in place because it is applied nowhere
   else); `publico` stays empty in production's `config.js`; the contract stays in `supabase/contrato/`; no production
   request; no business record touched (R8's orphan product is a row of the local test database, removed at its end).
+- **Second review (2026-12-10, of f8ae3ff), amending this entry.** Two more reviewers read f8ae3ff: three blockers,
+  six major findings (two of them two of the blockers, found by the other reviewer) and ten minor ones. Each was reproduced
+  first (the reviewers' scripts, or a test that fails on f8ae3ff), then fixed on `wip/integracion` with a test that fails
+  with the fix reverted. 0047 is still applied nowhere but local test databases, so it changed in place again.
+  - **Blocker, spec 470 failed every day from 06:00 to 07:00 UTC** (reproduced at 06:24 UTC: «Luis · Entrada a las mié
+    9 dic 23:26 · el interruptor está apagado»). When a kept punch is not of today, the page writes its day: right, and
+    the test's pattern did not allow it. The same run also failed «the clock asks first», which the reviewers did not
+    report (its punch two hours back falls on the day before from 06:00 to 08:00 UTC). Both patterns now accept the day
+    (`(\S+ \d+ \S+ )?`); 12 of 12 at 06:27 UTC.
+  - **Blocker, the publisher downloaded a refused photo in full again every 24 hours** (5.24 MB a day per photo
+    measured). The photo list part now keeps, for each refused photo, the `Last-Modified` and `ETag` Supabase gave (at
+    most 200 characters, no line breaks). At its turn the photo is asked for with `If-Modified-Since`: unchanged,
+    Supabase answers 304 and sends nothing, and the refusal is kept («sin cambios desde entonces: 304, nada bajado»).
+    Not `If-None-Match`: Storage keeps the ETag (the content's md5) when the same bytes are uploaded again with the right
+    type, so that photo would never be copied. The publisher refuses by `Content-Length` (over 15 MB) and `Content-Type`
+    (not an image) before reading the body, and otherwise reads 16 bytes first and stops there when they are not a
+    format the pages can be sure of. A server without dates costs 16 bytes a day for such a photo. A new summary line,
+    «Bytes de fotos bajados de Supabase en esta vuelta», on every path. Test: publisher P22 (a 5 MB
+    `application/octet-stream` photo and a 2 MB AVIF: day 1 downloads the other photos and 16 bytes; days 2 to 4, 304
+    and 0 bytes; no dates, 16 bytes; after a fresh upload, copied). The previous publisher fails it.
+  - **Blocker, two questions per visit (the room page three) when the copy's part is late, missing or forged** (+234
+    to +258 bytes over today). `sitio.js` now waits for the manifest (2 s at most) and the menu part (3 s at most),
+    checks its SHA-256, and only then asks its ONE question: with «tengo» = the copy's stamp when the part checked out,
+    without it otherwise; a full answer is used as it comes. The second question and the branch for a 404 between two
+    questions are gone. Tests: 483 R9 (rewritten, below) and R7 (one question, without «tengo», after each page's menu
+    appears). f8ae3ff's `sitio.js` fails both.
+  - **Major, a QR menu left open never read the manifest again** after a full answer, so after any republish it paid
+    the full menu on every refresh. After a full answer the page now marks the manifest to be read again (`revisar`)
+    at its next refresh (the manifest is read at most every 20 s). Test: 483 R9's open page (publish, open, change a
+    price, republish, wait 21 s, two refreshes: the second carries the new stamp and gets the tiny answer); it fails
+    with `revisar` disabled.
+  - **Major, the fallback cost more than today while 0047 and the guide said «lo mismo»** (QR 12 091 → 12 181, home
+    7 215 → 7 305, room 9 331 → 9 433). The cause was jsonb's text (a space after each «,» and «:»). The six public
+    functions now return `json`, built by a new helper `canopy._sitio_compacto(jsonb)`: the same content without the
+    spaces between tokens (strings untouched; it reads back as the very same jsonb). PostgREST sends a `json` result
+    verbatim. Measured on the local PostgREST and in psql: QR 11 212 (today 12 091), home 6 704 (7 215), room 8 738
+    (9 331, plus `room_lookup` as today), Screen A's menu 6 952 (7 388), old board 9 585 (10 205); the tiny answer 136 to
+    147 bytes; the TVs' «igual» 61. Every fallback is now lighter than today's read; 0047's header, the guide, the plan,
+    E-72, the README and VOLVER say so. Tests: 620 section 13; 483 R9 (every full answer lighter than the page's own
+    table read, measured in the same browser run): with f8ae3ff's 0047, R9 fails («12181 B … lighter than … 12091 B»).
+  - **Major, 483 R9 could not catch the quota defects.** Rewritten: each page's table read today is measured first;
+    then, with the copy current, its part late (hanging), missing (404), forged, and with the copy behind: exactly one
+    question each (the room page exactly `room_lookup` and `sitio_menu_habitacion`), no table read, the tiny answer at
+    most 400 bytes, every full answer lighter than that page's baseline; and the open page above. It prints what it
+    measured.
+  - **Major, 483 R7 did not catch two of M3's guarantees** (a second manifest wait; the manifest waiting for the photo
+    list). R7 now opens Screen A with the whole place hanging and the manifest limit at 5 s: «al día» in under 8 s
+    (two waits take 10 s or more); with only the photo list hanging, the QR menu uses its copy (one copy, last source
+    «copia»), asks once with the manifest's stamp and draws in under 6 s. Removing the `!manPend` guard fails it («al día
+    after 10 386 ms»); making the manifest wait for the photo list fails it (no copy used).
+  - **Minor, 402, 401 and 403 counted as definitive photo refusals** (a day's wait during a Supabase restriction): they
+    now wait 10 minutes, doubling, like 408, 429, a 5xx or a network error; a 404, another 4xx or a redirection still
+    waits a day. Test: publisher P23.
+  - **Minor, no size checks and an unknown shape returned the whole menu:** `canopy._sitio_respuesta(forma, tengo)`
+    answers `{v: 1, ok: false, error: unknown_form}` for a shape other than portada, habitacion, qr, pantalla, tablero
+    or none (the room page checks the code first); «tengo» and «h» count only when they are 64 lowercase hex
+    characters. Test: 620 section 13.
+  - **Minor, 625's probe 0 could not show that 0047 creates nothing without 0046** (its count runs after the rollback).
+    Re-labelled, and a new check: 0047's first SQL statement is `migration_begin(47, 'sitio_publico')`, so nothing runs
+    before the refusal; moving it to the end fails 625.
+  - **Minor, the publisher's tests missed the photo line on the full-read «Sin cambios» path and the clock guard:** P17
+    now asserts «Fotos pedidas…: 0.», «Bytes…: 0.» and the order of the questions; P21 adds an «igual» whose `now` is
+    older than `leido_en` (a full read follows). Removing the photo line from that path fails P17; removing the clock
+    guard fails P21.
+  - **Minor, 630 used only the old no-argument forms:** 630 (under the contract) and 635 (after its reversal) now ask,
+    with the public key, `sitio_menu('qr', stamp)` (tiny), `sitio_vivo` with «h» («igual»), the publisher's «igual» and
+    `sitio_menu_habitacion` with «tengo» (tiny, with `ok`).
+  - **Minor, a fixed or replaced photo at the same path:** partly. A refused photo is asked again after a day, now
+    conditionally (nothing downloaded if unchanged). A photo already copied is never looked at again: the pages' own
+    uploads (Gestor del menú, Pantallas) never overwrite a file (each upload is a new address), so only a replacement in
+    Supabase's dashboard keeps the address; `ACTIVACION-FOTOS.md`, the guide and the README now say to upload the photo
+    anew instead. Checking every copied photo on each run was not added: 144 requests a day per photo for a case the
+    café's pages cannot produce.
+  - **Minor, pre-existing (version 5's tests): 590 and `concurrency-consultas` failed from 06:00 to about 06:10 UTC**
+    (orders seeded minutes ago fall on yesterday). Both now wait, at most 11 minutes and only in that window, until
+    00:11 Costa Rica, as 460 waits away from midnight; the wait formula was checked at 06:00, 06:05, 06:10:59, 06:11:01,
+    05:59 and 18:00 UTC (660, 360, 1, 0, 0 and 0 seconds). A run inside the window was not made in this round.
+  - **Minor, documents:** the guide's step 6 says that a TV that cannot check SHA-256 shows «atrasada … este aparato no
+    puede comprobarla (SHA-256)», which is normal for it (and «Si el publicador se detiene» says so); VOLVER says a run
+    also reads everything when the heartbeat is due or a photo's turn has come; the checklist's date is 2026-12-10;
+    480 P1 is named for its one question (`sitio_menu` on the menu pages, `sitio_vivo` on the TVs).
+  - **Migration 0047 now** has fifteen functions: the six public ones and nine `canopy._sitio_*` helpers (the seven
+    above, `_sitio_compacto` and `_sitio_respuesta`), none runnable by the public key. `reversion-0047.sql` removes the
+    fifteen. The snapshot was regenerated (624 function versions, 0047 = 15). The owner's order in the eight guides,
+    MIGRACIONES, the plan and E-72 say fifteen (the order's paragraph is still identical in all eight guides).
+  - **CI time:** 480 to 483 took 274 s in this round's full run (220 s at the first review: R7 38 s, R9 55 s); the
+    estimate is about 80 of the 90 minutes, measured on no GitHub run; `ci.yml`'s comment says so, and that a SQL step
+    reaching 590 between 06:00 and 06:11 UTC waits up to 11 minutes more.
+  - **Verified:** every mutation above, each failing as said; alone, on an ICU `en-US` database (`build-db.sh` edited
+    for the run and restored with `git checkout`): 620 (146), 625 (18), 630 (48), 635 (21), 590 (227), 595 (22), 600
+    (262), 605 (30) and `concurrency-consultas` (23); the full `tests/run.sh` (2026-12-10, full Chromium, 80 min 43 s):
+    lint; SQL 91 of 91; the backup pipeline; vigía 106, consumo 230, publisher 146; the rehearsal 0000–0047 (live pages
+    14 + 14, empty café 2); browser 517 of 519, only `320_home_reviews` R2/R3 (the review sites are unreachable from
+    this machine, as on the base); «no tocar». The headless shell GitHub uses (Chrome for Testing 158.0.8127.88, `CI`
+    set), one spec file at a time: 470 (12), 480 (5), 481 (4), 482 (3) and 483 (9), all passing. After the documents,
+    lint, «no tocar» and `lang-check.js` alone.
+  - **Commits:** one commit on `wip/integracion` after f8ae3ff, with the code, the tests and these documents.
+  - **Not verified:** a run of 590 inside its 06:00–06:11 UTC window (its wait was checked by its formula); real GitHub,
+    Cloudflare Pages or Supabase Storage (the 304 answers and dates are the local stand-in's, modelled on Storage's
+    `Last-Modified`); the real numbers of a day.
+  - **Not done, on purpose:** nothing published, tagged, pushed or run on GitHub; no migration applied outside local
+    test databases; `publico` stays empty in production's `config.js`; the contract stays in `supabase/contrato/`; no
+    production request; no business record touched.

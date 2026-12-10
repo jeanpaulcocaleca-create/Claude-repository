@@ -78,7 +78,7 @@ después del paso 8 quita también la versión 6) y después la versión 5 (E-69
 del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que apagada
 no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio público aparte
 (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde publicar; la
-0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: trece funciones de solo
+0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: quince funciones de solo
 lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su primera corrida en
 verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada TV recargada; 10) el
 contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando el diagnóstico de la Pantalla
@@ -268,6 +268,13 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
   un día).
 - La primera publicación de la versión 3 hecha durante un corte no trae copias (sigue como la versión 2) hasta la
   siguiente publicación con Supabase en servicio.
+- **Una foto se copia una vez por dirección** (aquí y en el publicador de la versión 7): la copia se reutiliza mientras
+  la dirección siga en la lista, sin volver a pedirla a Supabase. El Gestor del menú y Pantallas nunca suben una foto
+  sobre otra (cada subida es una dirección nueva, que se copia en la siguiente publicación o corrida). Reemplazar una
+  foto en el panel de Supabase con el **mismo nombre** no llega a la copia: para cambiar una foto, súbala otra vez desde
+  el Gestor del menú o Pantallas. Una foto que el publicador rechazó (no es una foto, un formato que las páginas no
+  pueden asegurar, más de 15 MB) se vuelve a pedir al día siguiente, solo «si cambió desde entonces» (sin cambios,
+  Supabase no la manda: `docs/ACTIVACION-SITIO-PUBLICO.md`, «Si el publicador se detiene»).
 
 ### Vuelta atrás
 

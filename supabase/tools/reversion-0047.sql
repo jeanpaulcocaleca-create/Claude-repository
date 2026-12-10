@@ -8,9 +8,9 @@
 -- Qué hace
 --   * Quita public.sitio_menu(text, text), public.sitio_tablero(), public.sitio_pantalla(text),
 --     public.sitio_menu_habitacion(text, text, text), public.sitio_vivo(text, text, text), public.sitio_publicacion() y sus
---     siete ayudantes canopy._sitio_menu(boolean), canopy._sitio_carta(text), canopy._sitio_agotados(),
---     canopy._sitio_tablero(), canopy._sitio_sello(text), canopy._sitio_pantallas() y
---     canopy._sitio_resumen(text, text, jsonb, jsonb).
+--     nueve ayudantes canopy._sitio_menu(boolean), canopy._sitio_carta(text), canopy._sitio_agotados(),
+--     canopy._sitio_tablero(), canopy._sitio_sello(text), canopy._sitio_pantallas(),
+--     canopy._sitio_resumen(text, text, jsonb, jsonb), canopy._sitio_compacto(jsonb) y canopy._sitio_respuesta(text, text).
 --   * Quita la 0047 del registro de migraciones (la base vuelve a la versión anterior).
 -- Qué NO hace: no toca ninguna tabla, regla ni registro. El publicador (ops/publicador), si está en marcha, falla cerrado
 --   desde la siguiente vuelta: no publica nada y deja la última copia buena; desactívelo (docs/ACTIVACION-SITIO-PUBLICO.md).
@@ -36,6 +36,8 @@ drop function if exists public.sitio_menu_habitacion(text, text, text);
 drop function if exists public.sitio_pantalla(text);
 drop function if exists public.sitio_tablero();
 drop function if exists public.sitio_menu(text, text);
+drop function if exists canopy._sitio_respuesta(text, text);
+drop function if exists canopy._sitio_compacto(jsonb);
 drop function if exists canopy._sitio_resumen(text, text, jsonb, jsonb);
 drop function if exists canopy._sitio_pantallas();
 drop function if exists canopy._sitio_tablero();

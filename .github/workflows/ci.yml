@@ -22,10 +22,12 @@ jobs:
     # the run of 25bc645 took 35 minutes; versions 1 and 4 add about 20 minutes of browser tests locally (about 14 to 16
     # on GitHub, about 50 in all) and versions 5 and 6 add more: 90 keeps a slow runner from ending in a cancelled, red
     # run (integration review 2026-12-09). Measured: a210cb2 (versions 0 to 6) took 75 minutes on GitHub (browser tests
-    # 65.5). Version 7 adds about 4 minutes of browser tests (480 to 483: 176 s of tests locally at its integration,
-    # 220 s after its review; GitHub ran the browser step at about 0.95 of local time) and seconds of SQL and publisher
-    # tests: an estimate of about 79, so 90 stays, with about 11 minutes to spare (D-081, D-082). Next split or raise
-    # it, with a measured run, before more is added.
+    # 65.5). Version 7 adds about 5 minutes of browser tests (480 to 483: 176 s of tests locally at its integration,
+    # 220 s after its review, 274 s after its second review; GitHub ran the browser step at about 0.95 of local time)
+    # and seconds of SQL and publisher tests: an estimate of about 80, so 90 stays, with about 10 minutes to spare
+    # (D-081, D-082). A SQL step that reaches 590 between 06:00 and 06:11 UTC waits up to 11 minutes more (D-082's
+    # second review): only a run started in that window could come near the limit. Next split or raise it, with a
+    # measured run, before more is added.
     timeout-minutes: 90
     services:
       postgres:

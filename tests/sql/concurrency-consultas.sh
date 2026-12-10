@@ -40,6 +40,9 @@ cleanup() {
 trap cleanup EXIT
 "$HERE/build-db.sh" "$DB" >/dev/null
 psql -X -q -d "$DB" -v ON_ERROR_STOP=1 -f "$HERE/sql/_helpers.sql" >/dev/null
+# (D-082, second review) case 4 inserts a sale 10 minutes old and expects it on today's screens: from 00:00 to 00:11
+# Costa Rica (06:00 to 06:11 UTC) it would fall on yesterday, so the script first waits (at most 11 minutes) until 00:11
+psql -X -q -d "$DB" -v ON_ERROR_STOP=1 -c "do \$\$ begin perform pg_sleep(greatest(0, extract(epoch from public.cr_today_start() + interval '11 minutes' - clock_timestamp()))); end \$\$;"
 
 q() { psql -X -q -At -d "$DB" -v ON_ERROR_STOP=1 "$@"; }
 ok() {  # label, got, want

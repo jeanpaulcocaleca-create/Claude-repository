@@ -43,7 +43,7 @@ const ES = {
   long: /^Al aprobarla se agrega el turno \d\d:\d\d → \d\d:\d\d · 13\.00 h · más de 12 horas: verifíquelo con la persona$/,
   noneApprovable: 'Ninguna de esas se puede aprobar: vea lo que dice cada una.',
   tickOne: 'Marque al menos una.',
-  askIn: /^Esta tableta guardó una entrada a su nombre a las \d\d:\d\d\. ¿Es suya\? Escriba su PIN otra vez\. OK: es mía\. «No es mía»: no lo es\.$/,
+  askIn: /^Esta tableta guardó una entrada a su nombre a las (\S+ \d+ \S+ )?\d\d:\d\d\. ¿Es suya\? Escriba su PIN otra vez\. OK: es mía\. «No es mía»: no lo es\.$/,
   nothing: (n) => n + ': no se registró nada. Marque otra vez cuando quiera.',
   clockedIn: (n) => new RegExp('^' + n + ' marcó entrada a las \\d\\d:\\d\\d$'),
   waitConfirm: 'No se puede aprobar · espera que la persona la confirme',
@@ -543,7 +543,7 @@ module.exports.tests = [
       // read caught 'Luis · Clock-in at 20:47 · the switch is off' in the full run of 2026-12-10)
       await until(async () => {
         const s = await text(tc, '#keptLeftList');
-        if (!/^Luis · Entrada a las \d\d:\d\d · el interruptor está apagado$/.test(s)) throw new Error(s);
+        if (!/^Luis · Entrada a las (\S+ \d+ \S+ )?\d\d:\d\d · el interruptor está apagado$/.test(s)) throw new Error(s);
         return true;
       }, 5000, 'the punch for the paper sheet, in Spanish');
       assert.ok(await tc.isVisible('#keptLeftWho') && await tc.isHidden('#keptLeftDone'), 'a manager removes it');

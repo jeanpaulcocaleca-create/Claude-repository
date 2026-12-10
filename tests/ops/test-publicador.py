@@ -65,6 +65,11 @@ class Estado:
     fotos = {}                # '/storage/v1/object/public/<bucket>/<path>' -> bytes, or an int (that status), or ('redirige', url),
                               # or ('tipo', Content-Type, bytes), or ('largo', Content-Length it claims)
     pedidos = []
+    servidas = []             # each photo answer: (path, status, the If-Modified-Since it came with); Storage's ETag (of the
+                              # bytes) and Last-Modified (of the upload: subir() moves it on) are sent, and an If-Modified-Since
+                              # not older than the upload answered 304 with no body, as Storage does
+    subidas = {}              # path -> how many times it was uploaded again (its Last-Modified)
+    con_etag = True           # False: a server that sends no ETag nor Last-Modified (and so never answers 304)
 
 
 class Manejador(http.server.BaseHTTPRequestHandler):
@@ -102,13 +107,32 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             return self.responder(400, b'{"error":"not_found"}')
         if isinstance(f, int):
             return self.responder(f, b'{}')
+        cuerpo = f[2] if isinstance(f, tuple) and f[0] == 'tipo' else f if isinstance(f, bytes) else None
+        etag = '"%s"' % hashlib.sha256(cuerpo).hexdigest()[:20] if cuerpo is not None else '"largo-%s"' % f[1] if f[0] == 'largo' else None
+        subida = 'Wed, %02d Dec 2026 12:00:00 GMT' % (9 + Estado.subidas.get(self.path, 0))
+        marcas = {'ETag': etag, 'Last-Modified': subida} if etag and Estado.con_etag else {}
+        ims = self.headers.get('If-Modified-Since')
+        if marcas and ims and ims[5:7] >= subida[5:7]:
+            Estado.servidas.append((self.path, 304, ims))
+            self.send_response(304)
+            for k, v in marcas.items():
+                self.send_header(k, v)
+            self.end_headers()
+            return
+        if cuerpo is not None or (isinstance(f, tuple) and f[0] == 'largo'):
+            Estado.servidas.append((self.path, 200, ims))
         if isinstance(f, tuple) and f[0] == 'tipo':
-            return self.responder(200, f[2], f[1])
+            try:
+                return self.responder(200, f[2], f[1], marcas)
+            except OSError:
+                return                      # the publisher stopped reading (a refusal by its headers or first bytes)
         if isinstance(f, tuple) and f[0] == 'largo':
             # a body far bigger than a photo may be, by its own Content-Length: only its first bytes are ever sent
             self.send_response(200)
             self.send_header('Content-Type', 'image/png')
             self.send_header('Content-Length', str(f[1]))
+            for k, v in marcas.items():
+                self.send_header(k, v)
             self.end_headers()
             try:
                 self.wfile.write(png(1))
@@ -117,7 +141,7 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             return
         if isinstance(f, tuple):
             return self.responder(302, b'', extra={'Location': f[1]})
-        return self.responder(200, f, 'image/png')
+        return self.responder(200, f, 'image/png', marcas)
 
 
 SRV = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Manejador)
@@ -186,6 +210,12 @@ def cambiar(lec, que, f):
     f(d)
     lec[que] = dict(lec[que], **parte(d))
     return sellar(lec)
+
+
+def subir(fotos, ruta, valor):
+    """the owner uploads a photo again at the same address (the Storage dashboard): a new Last-Modified"""
+    fotos[ruta] = valor
+    Estado.subidas[ruta] = Estado.subidas.get(ruta, 0) + 1
 
 
 def fotos_pedidas_a_supabase():
@@ -427,6 +457,9 @@ try:
     code, out = correr(s3, '--fotos-segundos', '0')
     ok(code == 0 and fotos_pedidas_a_supabase() == [] and '4 fotos nuevas quedan' in out and '**Sin cambios:**' in out,
        'P17 no time left: no photo asked for, nothing else changed so nothing written', out)
+    ok('Fotos pedidas a Supabase en esta vuelta: 0.' in out and 'Bytes de fotos bajados de Supabase en esta vuelta: 0.' in out
+       and [p.split('?')[0] for p, _ in Estado.pedidos] == ['/rest/v1/rpc/sitio_vivo', '/rest/v1/rpc/sitio_publicacion'],
+       'P17 … the whole read (photos waiting) that finds nothing changed says how many photos and bytes it asked for too', out)
     Estado.pedidos = []
     code, out = correr(s3)
     ok(code == 0 and len(fotos_pedidas_a_supabase()) == 4 and len(foto_de_copia(s3, man(s3))) == 7, 'P17 the next run copies the four left', out)
@@ -467,7 +500,7 @@ try:
     code, out = correr(s5)
     ok(code == 0 and fotos_pedidas_a_supabase() == [] and '**Publicado:**' in out and '3 fotos que fallaron antes no se pidieron' in out,
        'P19 a price change publishes the data; the refused photos are still not asked for, and the summary says so', out)
-    f['/storage/v1/object/public/menu-photos/p1.png'] = png(1)                 # the owner uploads it again, as a photo
+    subir(f, '/storage/v1/object/public/menu-photos/p1.png', png(1))           # the owner uploads it again, as a photo
     Estado.pedidos = []
     Estado.publicacion = dict(Estado.publicacion, now='2026-12-11T15:01:00+00:00')
     code, out = correr(s5)
@@ -495,6 +528,67 @@ try:
        'P20 asked again after 10, 20, 40, 80 minutes (each failure doubles the wait), not in between')
     shutil.rmtree(os.path.dirname(s6), ignore_errors=True)
 
+    # P22 a refused photo costs no download again (second review, 2026-12-10: a 5 MB photo stored without an image type was
+    #     downloaded whole every day): refused by its headers (not an image) or its first 16 bytes (a format the pages cannot
+    #     be sure of), never its whole body; a day later asked conditionally, Storage answers 304, no body at all; a server
+    #     that never answers 304 still costs only the headers and 16 bytes; fixed at the same address, it is copied --------
+    s8 = nuevo()
+    GRANDE = png(7)[:8] + b'\x07' * (5 * 1024 * 1024)                  # 5 MB, stored as application/octet-stream
+    AVIF2 = b'\x00\x00\x00\x1cftypavif' + b'\x00' * (2 * 1024 * 1024)
+    f = fotos_base()
+    f['/storage/v1/object/public/menu-photos/p1.png'] = ('tipo', 'application/octet-stream', GRANDE)
+    f['/storage/v1/object/public/menu-photos/p2.avif'] = ('tipo', 'image/avif', AVIF2)
+    Estado.fotos, Estado.servidas, Estado.subidas = f, [], {}
+    otras = sum(len(f['/storage/v1/object/public/menu-photos/p%d.png' % i]) for i in (0, 3, 4, 5)) + len(f['/storage/v1/object/public/menu-photos/pantallas/marca.png'])
+    bytes_de = lambda o: int((re.search(r'Bytes de fotos bajados de Supabase en esta vuelta: (\d+)\.', o) or [None, -1])[1])
+    Estado.publicacion, Estado.pedidos = lectura(ahora='2026-12-10T15:00:00+00:00', foto_de=foto19), []
+    code, out = correr(s8)
+    fa = json.loads(leer(s8, man(s8)['archivos']['fotos']))['fallidas']
+    ok(code == 0 and bytes_de(out) == otras + 16 and sorted(fa) == [PUB + 'p1.png', PUB + 'p2.avif'],
+       'P22 day 1: the 5 MB «octet-stream» refused by its headers (0 bytes read) and the 2 MB AVIF by its first 16 bytes', (out, otras))
+    ok(all(fa[u].get('etag') and fa[u].get('modificada') for u in fa), 'P22 … each remembered with its ETag and Last-Modified', fa)
+    dias = []
+    for dia in ('11', '12', '13'):
+        Estado.pedidos, Estado.servidas = [], []
+        Estado.publicacion = dict(Estado.publicacion, now='2026-12-%sT15:01:00+00:00' % dia)
+        code, out = correr(s8)
+        fa = json.loads(leer(s8, man(s8)['archivos']['fotos']))['fallidas']
+        dias.append((code, bytes_de(out), sorted((x[0].rsplit('/', 1)[1], x[1], bool(x[2])) for x in Estado.servidas),
+                     fa[PUB + 'p1.png']['veces'], fa[PUB + 'p1.png']['otra_vez'][:10], 'no es una foto' in fa[PUB + 'p1.png']['motivo']))
+    eq(dias, [(0, 0, [('p1.png', 304, True), ('p2.avif', 304, True)], 2, '2026-12-12', True),
+              (0, 0, [('p1.png', 304, True), ('p2.avif', 304, True)], 3, '2026-12-13', True),
+              (0, 0, [('p1.png', 304, True), ('p2.avif', 304, True)], 4, '2026-12-14', True)],
+       'P22 days 2, 3 and 4: each asked once, conditionally (If-Modified-Since): 304, not one byte of body (5.24 MB a day before the review)')
+    Estado.con_etag, Estado.pedidos = False, []
+    Estado.publicacion = dict(Estado.publicacion, now='2026-12-14T15:02:00+00:00')
+    code, out = correr(s8)
+    Estado.con_etag = True
+    ok(code == 0 and bytes_de(out) == 16, 'P22 a server that never answers 304: still only the headers and 16 bytes', out)
+    subir(f, '/storage/v1/object/public/menu-photos/p1.png', png(1))   # the owner uploads it again at the same address
+    Estado.pedidos = []
+    Estado.publicacion = dict(Estado.publicacion, now='2026-12-15T15:03:00+00:00')
+    code, out = correr(s8)
+    fl, fa = foto_de_copia(s8, man(s8)), json.loads(leer(s8, man(s8)['archivos']['fotos']))['fallidas']
+    ok(code == 0 and PUB + 'p1.png' in fl and leer(s8, fl[PUB + 'p1.png']['ruta']) == png(1) and sorted(fa) == [PUB + 'p2.avif'],
+       'P22 fixed at the same address (its ETag changed): copied on its next turn', (out, fa))
+    shutil.rmtree(os.path.dirname(s8), ignore_errors=True)
+
+    # P23 401, 402 (the incident's restriction) and 403 say nothing of the photo: tried again in 10 minutes, not a day ---------
+    s9 = nuevo()
+    f = fotos_base()
+    for i, st in ((1, 401), (2, 402), (3, 403), (4, 404)):
+        f['/storage/v1/object/public/menu-photos/p%d.png' % i] = st
+    Estado.fotos, Estado.pedidos = f, []
+    Estado.publicacion = lectura(ahora='2026-12-10T15:00:00+00:00')
+    correr(s9)
+    fa = json.loads(leer(s9, man(s9)['archivos']['fotos']))['fallidas']
+    eq(sorted((u.rsplit('/', 1)[1], e['otra_vez'][11:16]) for u, e in fa.items()),
+       [('p1.png', '15:10'), ('p2.png', '15:10'), ('p3.png', '15:10'), ('p4.png', '15:00')],
+       'P23 401, 402 and 403 in 10 minutes; a 404 (the photo is not there) in a day')
+    eq(fa[PUB + 'p4.png']['otra_vez'][:10], '2026-12-11', 'P23 … the 404 the next day')
+    shutil.rmtree(os.path.dirname(s9), ignore_errors=True)
+    Estado.fotos = fotos_base()
+
     # P21 the tiny question: a copy written by an older publisher (no «sello») is read whole once; a change is read whole --
     s7 = nuevo()
     Estado.fotos, Estado.publicacion = fotos_base(), lectura()
@@ -514,6 +608,12 @@ try:
     ok(code == 0 and [p.split('?')[0] for p, _ in Estado.pedidos] == ['/rest/v1/rpc/sitio_vivo', '/rest/v1/rpc/sitio_publicacion']
        and man(s7)['sello'] == Estado.publicacion['sello'] and '**Publicado:**' in out,
        'P21 a product sold out: the tiny question says so, the whole read follows and is published', (out, Estado.pedidos))
+    Estado.pedidos = []
+    Estado.vivo = {'v': 1, 'now': '2026-12-09T15:15:00.000000+00:00', 'sello': man(s7)['sello'], 'igual': True}
+    code, out = correr(s7)
+    ok(code == 0 and [p.split('?')[0] for p, _ in Estado.pedidos] == ['/rest/v1/rpc/sitio_vivo', '/rest/v1/rpc/sitio_publicacion'],
+       'P21 an «igual» whose clock is before the published read (a database restored, a clock gone back): not trusted, the whole read follows',
+       (out, Estado.pedidos))
     Estado.pedidos = []
     Estado.publicacion = dict(Estado.publicacion, now='2026-12-09T15:30:00.000000+00:00')
     Estado.vivo = {'v': 1, 'now': '2026-12-09T15:30:00.000000+00:00', 'sello': man(s7)['sello'], 'igual': True}

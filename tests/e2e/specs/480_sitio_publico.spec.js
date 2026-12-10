@@ -56,7 +56,7 @@ async function esperar(pg, fn, ms, what) {
 
 module.exports.tests = [
   {
-    name: 'P1 static source: all six public pages read the published files and only the live read; zero table reads',
+    name: 'P1 static source: all six public pages read the published files and only one question (sitio_menu on the menu pages, sitio_vivo on the TVs); zero table reads',
     run: async ({ browser }) => {
       S.pantallas();
       sql(`update menu_items set price_crc = 2345, available = true where name = 'Latte'`);

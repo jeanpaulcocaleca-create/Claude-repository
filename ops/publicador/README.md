@@ -6,8 +6,8 @@ Este archivo explica qué hay en esta carpeta y por qué se recomienda un lugar 
 ## Qué hace
 
 Cada 10 minutos pregunta a la base, **con la llave pública** (la misma de `website/config.js`, pública por diseño), si
-algo cambió desde lo último publicado (`rpc/sitio_vivo` con el sello de esa publicación: unos 70 bytes cuando nada
-cambió, y la corrida termina ahí). Si cambió, lee el menú, el tablero viejo, los datos de cada TV y sus fotos, en **una
+algo cambió desde lo último publicado (`rpc/sitio_vivo` con el sello de esa publicación: unos 60 bytes cuando nada
+cambió, y la corrida termina ahí, salvo que toque el latido o una foto pendiente). Si cambió, lee el menú, el tablero viejo, los datos de cada TV y sus fotos, en **una
 sola lectura** (`rpc/sitio_publicacion`, migración 0047).
 Revisa esa lectura antes de escribir nada y, si algo cambió, deja en un **lugar aparte** (no en el repositorio del café):
 
@@ -19,9 +19,10 @@ Revisa esa lectura antes de escribir nada y, si algo cambió, deja en un **lugar
 
 Las páginas públicas comparan el sello de cada parte con el de la base **en cada lectura** y calculan ellas mismas el
 SHA-256 del texto que bajaron. La portada, el menú QR y la página de la habitación hacen **una sola pregunta** por
-visita (`rpc/sitio_menu` con el sello de su copia: si sigue siendo el de la base, la respuesta es diminuta; si no, es el
-menú con las columnas que esa página lee hoy); las TV preguntan `rpc/sitio_vivo` y, mientras nada cambie, reciben unos
-70 bytes. Si los dos sellos coinciden con el de la base, usan la copia: es exactamente lo que la base tiene, quienquiera
+visita, cuando ya bajaron y comprobaron su copia (`rpc/sitio_menu` con el sello de esa copia: si sigue siendo el de la
+base, la respuesta es diminuta; si no, o si la copia no llegó a tiempo, es el menú con las columnas que esa página lee
+hoy, en JSON compacto: algo menos que su lectura de hoy); las TV preguntan `rpc/sitio_vivo` y, mientras nada cambie,
+reciben unos 60 bytes. Si los dos sellos coinciden con el de la base, usan la copia: es exactamente lo que la base tiene, quienquiera
 que controle el lugar aparte. Si no (el publicador todavía no pasó, o se detuvo, o el archivo no es lo que dice su
 sello, o el lugar no contestó a tiempo), usan lo que trae la base por las funciones de forma fija, **nunca** una copia
 vieja como si fuera la de ahora. Las **fotos** no llevan sello: en
@@ -30,12 +31,17 @@ ellas se confía en el lugar aparte (una foto no es un precio).
 **Fotos: solo las nuevas.** Una foto ya copiada no se vuelve a pedir a Supabase (cada dirección de una foto subida es
 para siempre la misma foto). La primera corrida copia todas, unas 40 por corrida y en 2 minutos a lo sumo
 (`--fotos-max`, `--fotos-segundos`); las que quedan van en las corridas siguientes. Una que falla queda anotada en la
-lista de fotos y no se vuelve a pedir antes de su turno: un día si su contenido no sirve (no es una foto, un formato que
-las páginas no pueden asegurar, más de 15 MB según su propio `Content-Length`, que se rechaza sin bajarla), un 4xx o
-una redirección a otro servidor; 10 minutos, que se duplican cada vez hasta un día, tras un error de red, un 5xx, 408 o
-429. Cuánto se baja la primera vez **no está medido**: unos 13 MB es una estimación de las fotos grandes solamente (37
+lista de fotos y no se vuelve a pedir antes de su turno: un día si su contenido no sirve (no es una foto o un formato
+que las páginas no pueden asegurar, según su `Content-Type` y, si hace falta, sus primeros 16 bytes; más de 15 MB según
+su propio `Content-Length`: se rechaza sin bajarla entera), un 404 u otro 4xx o una redirección a otro servidor; 10
+minutos, que se duplican cada vez hasta un día, tras un error de red, un 5xx, 401, 402 (la restricción de noviembre),
+403, 408 o 429. Al llegar su turno, una foto rechazada se pide solo «si cambió desde entonces» (`If-Modified-Since`
+con la fecha que dio Supabase): sin cambios, Supabase contesta 304 y no manda nada. Una foto ya copiada no se vuelve a
+mirar: para cambiarla, súbala otra vez desde el Gestor del menú o Pantallas (una dirección nueva); reemplazarla en el
+panel de Supabase con el mismo nombre no llega a la copia. Cuánto se baja la primera vez **no está medido**: unos 13 MB es una estimación de las fotos grandes solamente (37
 al tope de 350 KB de la versión 2); las miniaturas y las fotos de las TV se suman. Después, casi siempre 0 (cada
-corrida lo dice, también sin cambios: «Fotos pedidas a Supabase en esta vuelta»).
+corrida lo dice, también sin cambios: «Fotos pedidas a Supabase en esta vuelta» y «Bytes de fotos bajados de Supabase
+en esta vuelta»).
 
 **Falla cerrado.** No publica nada (y la corrida queda en rojo) si la lectura:
 

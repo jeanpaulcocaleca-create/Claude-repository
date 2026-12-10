@@ -22,12 +22,16 @@
       Screen A read the functions (the database's own menu), fetch no published part, and never the tables
    R7 a place that hangs (it accepts the request and never answers) never leaves a page blank: the menu from the
       database within a few seconds (the manifest is waited for 2 s, a part 3 s, the photo list 1.5 s), whether the whole
-      place hangs or only its parts; Screen A al día too
+      place hangs or only its parts, with ONE question per visit (second review, 2026-12-10: a late part made a second
+      one); Screen A al día too, waiting for a hanging manifest once, never twice; and a hanging photo list alone does not
+      keep the manifest from being used (the QR menu still takes its copy, with the tiny answer)
    R8 a product sold out with no category (an orphan, not on any menu): the publisher publishes, and Screen A and the old
       board download the menu once and then hold it (the sold-out list carries only products on the menu)
-   R9 the cost (review 2026-12-10): with the place set, a public page's one answer is at most ~300 bytes more than the
-      table read the same page made before this version (and a few dozen bytes when its copy is current); a TV's
-      unchanged live read is smaller than version 4's question (pantalla_sello) */
+   R9 the cost (second review, 2026-12-10): with the place set, a public page asks the database ONE question per visit
+      (the room page: room_lookup and that one) in every state: the copy current, its part late, missing or forged, the
+      copy behind; each answer is lighter than the table read the same page made before this version (compact JSON), and
+      tiny when the copy is current; a QR menu left open comes back to the tiny answer once the publisher has caught up;
+      a TV's unchanged live read is smaller than version 4's question (pantalla_sello) */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -338,6 +342,9 @@ module.exports.tests = [
             await until(async () => (await precio(pg, sel, 'Latte')) === 2345, 15000, como + ', ' + r + ': the menu');
             const ms = Date.now() - t0;
             assert.ok(ms < max, como + ', ' + r + ': the menu after ' + ms + ' ms (at most ' + max + '; 12 s and more before the review)');
+            await S.sleep(500);                              /* before the review the menu came only with a second question */
+            const q = pg.pedidos.filter((x) => /^rpc:sitio_menu/.test(x.que));
+            assert.ok(q.length === 1 && !q[0].url.includes('p_tengo'), como + ', ' + r + ': ONE question, without a stamp (no copy checked out in time): ' + JSON.stringify(q));
             assert.deepStrictEqual(S.tablas(pg), [], r);
             assert.deepStrictEqual(pg.errors, [], r);
             await pg.context().close();
@@ -349,6 +356,33 @@ module.exports.tests = [
           assert.deepStrictEqual(a.errors, []);
           await a.context().close();
         }
+        /* Screen A waits for a hanging manifest once, never twice for the same read (second review: nothing caught a
+           second wait): with the manifest waited for 5 s, al día in under 8 s (two waits: 10 s and more) */
+        gw.PUBLICADO.falla = { hang: true };
+        const largo = async (pg) => pg.addInitScript(() => { window.HG_SITIO_PRUEBA = { manifiesto: 5000 }; });
+        let t0 = Date.now();
+        const a = await S.visita(browser, '/pantalla-menu.html?tv=menu-1', { viewport: TV, test: REGLA, antes: largo });
+        await until(async () => { const x = await A(a); return x.estado === 'al-dia' && (await preciosA(a)).includes(2345); }, 20000, 'the manifest waited for once, Screen A al día');
+        assert.ok(Date.now() - t0 < 8000, 'Screen A: al día after ' + (Date.now() - t0) + ' ms with the manifest waited for 5 s (once)');
+        assert.deepStrictEqual(a.errors, []);
+        await a.context().close();
+        gw.dropHung();
+        /* only the photo list hangs: the manifest and the menu's part answer, so the QR menu uses its copy with the tiny
+           answer (second review: a manifest that waited for its photo list was not caught); drawn once the photo list's
+           1.5 s are over */
+        gw.PUBLICADO.falla = { hang: true, solo: /^\/datos\/fotos-/ };
+        t0 = Date.now();
+        const pg = await S.visita(browser, '/m.html', { lang: 'en' });
+        await until(async () => (await precio(pg, '#menu .it', 'Latte')) === 2345, 15000, 'the photo list hangs: the QR menu');
+        const ms = Date.now() - t0;
+        await S.sleep(1000);
+        const i = await pg.evaluate(() => HG_SITIO.info());
+        const q = pg.pedidos.filter((x) => /^rpc:sitio_menu/.test(x.que));
+        assert.ok(i.copias === 1 && i.ultimo === 'copia', 'the photo list hangs: the copy used: ' + JSON.stringify(i));
+        assert.ok(q.length === 1 && q[0].url.includes('p_tengo=' + S.manifiesto(lugar).sellos.menu), 'one question, with the stamp of the copy: ' + JSON.stringify(q));
+        assert.ok(ms < 6000, 'the photo list hangs: the QR menu after ' + ms + ' ms');
+        assert.deepStrictEqual(pg.errors, []);
+        await pg.context().close();
       } finally { gw.dropHung(); S.cerrarLugar(); }
     }
   },
@@ -383,7 +417,7 @@ module.exports.tests = [
     }
   },
   {
-    name: 'R9 the cost: one answer per public page at most ~300 bytes over its table read before this version (tiny when its copy is current); a TV\'s unchanged live read smaller than version 4\'s question',
+    name: 'R9 the cost: ONE question per visit in every state (copy current, part late, missing or forged, copy behind), each answer lighter than the table read before this version (tiny when the copy is current); a QR menu left open comes back to the tiny answer; a TV\'s unchanged live read smaller than version 4\'s question',
     run: async ({ browser }) => {
       S.pantallas();
       sql(`update menu_items set price_crc = 2345, available = true where name = 'Latte'`);
@@ -392,42 +426,100 @@ module.exports.tests = [
         const u = x.url(); if (!u.includes('/rest/v1/')) return;
         try { pg.bytes.push({ u, n: (await x.body()).length }); } catch (e) {} }); };
       const total = (pg, re) => pg.bytes.filter((b) => re.test(b.u)).reduce((s, b) => s + b.n, 0);
+      const preguntas = (pg) => pg.pedidos.filter((x) => /^rpc:sitio_menu/.test(x.que));
       const lugar = S.nuevoLugar();
       try {
         assert.strictEqual((await S.publicar(lugar)).code, 0);
+        const m0 = S.manifiesto(lugar), tengo = m0.sellos.menu, parteMenu = path.join(lugar, m0.archivos.menu), original = fs.readFileSync(parteMenu);
         const PUBLICAS = [['/m.html', '#menu .it', null], ['/', '.menu-grid .mi', { width: 1280, height: 860 }], [() => '/room.html?r=' + room(), '#cats .it', null]];
-        const antes = {}, ahora = {}, tiny = {};
+        /* each state: how the place is set up for it, and whether the copy checks out (then the question carries its stamp) */
+        const ESTADOS = [
+          ['the copy current', () => {}, true],
+          ['its part late (hangs)', () => { gw.PUBLICADO.falla = { hang: true, solo: /^\/datos\/menu-/ }; }, false],
+          ['its part missing (404)', () => { gw.PUBLICADO.falla = { status: 404, solo: /^\/datos\/menu-/ }; }, false],
+          ['its part forged', () => forjar(lugar, m0.archivos.menu, (menu) => menu.forEach((c) => c.menu_items.forEach((i) => { if (i.name === 'Latte') i.price_crc = 1; }))), false]];
+        const antes = {}, vistos = [];
+        const visitar = async (r, sel, vp, precioEsperado, opts) => {
+          const pg = await S.visita(browser, r, Object.assign({ lang: 'en', viewport: vp || undefined, antes: medir }, opts || {}));
+          await until(async () => (await precio(pg, sel, 'Latte')) === precioEsperado, 15000, r + ': the menu');
+          await S.sleep(800);
+          return pg;
+        };
         for (const [ruta, sel, vp] of PUBLICAS) {
           const r = typeof ruta === 'function' ? ruta() : ruta, k = r.replace(/\?.*/, '');
           /* the place empty: the page reads the tables exactly as before this version */
-          let pg = await S.visita(browser, r, { lang: 'en', viewport: vp || undefined, lugar: false, antes: medir });
-          await until(async () => (await precio(pg, sel, 'Latte')) === 2345, 15000, r + ': before');
-          await S.sleep(1000);
+          const pg = await visitar(r, sel, vp, 2345, { lugar: false });
           antes[k] = total(pg, /\/rest\/v1\/(menu_categories|menu_items)/);
-          await pg.context().close();
-          /* the place set, its copy current: the tiny answer */
-          pg = await S.visita(browser, r, { lang: 'en', viewport: vp || undefined, antes: medir });
-          await until(async () => (await precio(pg, sel, 'Latte')) === 2345 && (await pg.evaluate(() => HG_SITIO.info().copias)) >= 1, 15000, r + ': the copy');
-          await S.sleep(1000);
-          tiny[k] = total(pg, /\/rest\/v1\/rpc\/sitio_menu/);
+          assert.ok(antes[k] > 1000, k + ': the table read measured (' + antes[k] + ' B)');
           await pg.context().close();
         }
-        sql(`update menu_items set price_crc = 2346 where name = 'Latte'`);   /* the copy behind: the menu in the answer */
+        for (const [estado, preparar, usaCopia] of ESTADOS) {
+          preparar();
+          try {
+            for (const [ruta, sel, vp] of PUBLICAS) {
+              const r = typeof ruta === 'function' ? ruta() : ruta, k = r.replace(/\?.*/, '');
+              const pg = await visitar(r, sel, vp, 2345);
+              const q = preguntas(pg), n = total(pg, /\/rest\/v1\/rpc\/sitio_menu/);
+              vistos.push(estado + ' ' + k + ': ' + q.length + ' question(s), ' + n + ' B');
+              assert.strictEqual(q.length, 1, estado + ', ' + k + ': ONE question to the database (two before the review): ' + JSON.stringify(q.map((x) => x.url)));
+              if (k === '/room.html') assert.deepStrictEqual(S.funciones(pg), ['room_lookup', 'sitio_menu_habitacion'], k + ': room_lookup and that one');
+              else assert.deepStrictEqual(S.funciones(pg), ['sitio_menu'], k);
+              if (usaCopia) {
+                assert.ok((q[0].url + q[0].datos).includes(tengo), estado + ', ' + k + ': with the stamp of its copy');
+                assert.ok(n > 0 && n <= 400, estado + ', ' + k + ': the tiny answer: ' + n + ' B');
+                assert.ok((await pg.evaluate(() => HG_SITIO.info().copias)) >= 1, estado + ', ' + k + ': the copy used');
+              } else {
+                assert.ok(!(q[0].url + q[0].datos).includes('p_tengo'), estado + ', ' + k + ': without a stamp (its copy did not check out in time): ' + q[0].url + ' ' + q[0].datos);
+                assert.ok(n < antes[k], estado + ', ' + k + ': the menu itself, ' + n + ' B, lighter than the table read before this version (' + antes[k] + ' B)');
+                assert.strictEqual(await pg.evaluate(() => HG_SITIO.info().copias), 0, estado + ', ' + k + ': no copy used');
+              }
+              assert.deepStrictEqual(S.tablas(pg), [], k);
+              await pg.context().close();
+            }
+          } finally { gw.PUBLICADO.falla = null; gw.dropHung(); fs.writeFileSync(parteMenu, original); }
+        }
+        /* the copy behind (the publisher not caught up): the question carries the stamp of the copy that checked out, and
+           its answer is the menu itself, lighter than the table read */
+        sql(`update menu_items set price_crc = 2346 where name = 'Latte'`);
         for (const [ruta, sel, vp] of PUBLICAS) {
           const r = typeof ruta === 'function' ? ruta() : ruta, k = r.replace(/\?.*/, '');
-          const pg = await S.visita(browser, r, { lang: 'en', viewport: vp || undefined, antes: medir });
-          await until(async () => (await precio(pg, sel, 'Latte')) === 2346, 15000, r + ': the function');
-          await S.sleep(1000);
-          ahora[k] = total(pg, /\/rest\/v1\/rpc\/sitio_menu/);
+          const pg = await visitar(r, sel, vp, 2346);
+          const q = preguntas(pg), n = total(pg, /\/rest\/v1\/rpc\/sitio_menu/);
+          vistos.push('the copy behind ' + k + ': ' + q.length + ' question(s), ' + n + ' B');
+          assert.strictEqual(q.length, 1, 'the copy behind, ' + k + ': one question');
+          assert.ok(n < antes[k], 'the copy behind, ' + k + ': ' + n + ' B, lighter than the table read before this version (' + antes[k] + ' B; about 90 B more before the review)');
           await pg.context().close();
         }
-        for (const k of Object.keys(antes)) {
-          assert.ok(antes[k] > 1000, k + ': the table read measured (' + antes[k] + ' B)');
-          assert.ok(ahora[k] <= antes[k] + 300, k + ': the function\'s answer ' + ahora[k] + ' B against ' + antes[k] + ' B before this version');
-          assert.ok(tiny[k] > 0 && tiny[k] <= 400, k + ': the answer when the copy is current: ' + tiny[k] + ' B');
-        }
-        /* a TV's live read while nothing changes, against version 4's question for the same page */
+        /* a QR menu left open: the publisher catches up while it is open; within two refreshes it is back to the tiny
+           answer, with the new stamp (it kept sending the old stamp and paying the whole menu every minute before) */
         sql(`update menu_items set price_crc = 2345 where name = 'Latte'`);
+        await S.sleep(1100);
+        assert.strictEqual((await S.publicar(lugar)).code, 0);
+        const pg = await visitar('/m.html', '#menu .it', null, 2345);
+        const t0 = Date.now();
+        assert.ok(total(pg, /\/rest\/v1\/rpc\/sitio_menu/) <= 400, 'opened: the tiny answer');
+        sql(`update menu_items set price_crc = 2347 where name = 'Latte'`);
+        await S.sleep(1100);
+        assert.strictEqual((await S.publicar(lugar)).code, 0);
+        const nuevo = S.manifiesto(lugar).sellos.menu;
+        assert.notStrictEqual(nuevo, tengo);
+        await S.sleep(Math.max(0, 21000 - (Date.now() - t0)));                    /* past the 20 s between two reads of the manifest */
+        const refrescar = async () => {
+          const n0 = preguntas(pg).length, b0 = pg.bytes.length;
+          await pg.evaluate(() => window.dispatchEvent(new Event('online')));
+          await until(async () => preguntas(pg).length > n0 && pg.bytes.length > b0, 10000, 'a refresh');
+          await S.sleep(500);
+          const q = preguntas(pg).slice(n0), b = pg.bytes.slice(b0).filter((x) => /rpc\/sitio_menu/.test(x.u));
+          return { url: q[q.length - 1].url, n: b.reduce((s, x) => s + x.n, 0), preguntas: q.length };
+        };
+        const r1 = await refrescar(), r2 = await refrescar();
+        assert.strictEqual(await precio(pg, '#menu .it', 'Latte'), 2347, 'the new price on the open page');
+        assert.ok(r1.preguntas === 1 && r2.preguntas === 1, 'one question per refresh: ' + JSON.stringify([r1, r2]));
+        assert.ok(r2.url.includes('p_tengo=' + nuevo) && r2.n <= 400,
+          'the second refresh: the new stamp and the tiny answer (before the review: the old stamp and the whole menu, forever): ' + JSON.stringify([r1, r2]));
+        await pg.context().close();
+        console.log('        ' + vistos.join('\n        '));
+        /* a TV's live read while nothing changes, against version 4's question for the same page */
         const a = await S.visita(browser, '/pantalla-menu.html?tv=menu-1', { viewport: TV, test: REGLA, antes: medir });
         await until(async () => (await A(a)).publico.iguales >= 3, 20000, 'Screen A: unchanged live reads');
         const iguales = a.bytes.filter((b) => /rpc\/sitio_vivo/.test(b.u) && b.u.includes('p_h=')).map((b) => b.n);
@@ -435,7 +527,7 @@ module.exports.tests = [
         const v4 = (await S.comoVisitante('/rest/v1/rpc/pantalla_sello?p_pagina=menu&p_tv=menu-1'));
         const v4n = JSON.stringify(v4.body).length;
         assert.ok(iguales.length >= 3 && Math.max(...iguales) < v4n, 'an unchanged live read ' + Math.max(...iguales) + ' B against pantalla_sello ' + v4n + ' B');
-      } finally { S.cerrarLugar(); }
+      } finally { gw.PUBLICADO.falla = null; gw.dropHung(); S.cerrarLugar(); }
     }
   }
 ];

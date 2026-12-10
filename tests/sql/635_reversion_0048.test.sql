@@ -77,8 +77,14 @@ select test.eq(public.canopy_schema_version(), 47, '2 back at 47');
 select test.eq(test.diff635('r47', '(select * from test.rights635())'), '', '2 every right exactly as before the contract (tables, new tables, the photo rules)');
 select test.eq(test.diff635('d47', '(select * from test.data635())'), '', '2 no row changed');
 select test.eq(to_regclass('canopy.sitio_contrato_antes'), null, '2 the note is gone');
+select code as code635 from public.rooms where active order by number limit 1 \gset
 select test.login('anon'); set role anon;
 select test.ok((select count(*) from public.menu_items) > 0, '2 a visitor reads the menu table again (an old page works again)');
+select test.eq((select string_agg(k, ' ' order by k collate "C") from jsonb_object_keys(public.sitio_menu('qr', public.sitio_menu()::jsonb ->> 'sello')::jsonb) k), 'agotados now sello v', '2 sitio_menu(forma, tengo): the tiny answer for a visitor');
+select test.eq(public.sitio_vivo('menu', 'menu-1', public.sitio_vivo('menu', 'menu-1')::jsonb ->> 'h')::jsonb ->> 'igual', 'true', '2 sitio_vivo(pagina, tv, h): «igual» for a visitor');
+select test.eq(public.sitio_vivo('publicador', null, public.sitio_publicacion()::jsonb ->> 'sello')::jsonb ->> 'igual', 'true', '2 the publisher''s tiny question: «igual» with the public key');
+select test.eq((select string_agg(k, ' ' order by k collate "C") from jsonb_object_keys(public.sitio_menu_habitacion(:'code635', 'habitacion', public.sitio_menu()::jsonb ->> 'sello')::jsonb) k), 'agotados now ok sello v',
+               '2 sitio_menu_habitacion(code, forma, tengo): the tiny answer with ok, for a visitor');
 reset role;
 \pset format unaligned
 \pset tuples_only on

@@ -1,15 +1,21 @@
 -- supabase/tools/reversion-0047.sql alone: undoes migration 0047 (version 7's fixed-shape public reads) and 0047 then
--- applies again. It refuses while 0047 is not applied or a later migration is; it drops exactly the thirteen functions of
+-- applies again. It refuses while 0047 is not applied or a later migration is; it drops exactly the fifteen functions of
 -- 0047 and nothing else, changes no row and no right, and takes version 47 off the ledger. 0047 then applies again over
 -- that: the same functions with the same rights. Twice. And 0047 itself refuses without 0046 (its first statement,
 -- migration_begin), changing nothing (review 2026-12-10).
 -- 0) 0047 on a copy where 0046 is not applied: refused at its first statement with its message, nothing of it created; on
---    its own connection, as the SQL Editor runs a paste, before this file's own transaction holds any lock (rolled back)
+--    its own connection, as the SQL Editor runs a paste, before this file's own transaction holds any lock (rolled back).
+--    The count after the rollback shows the reversals left nothing behind; that the refusal comes before anything is created
+--    is shown by the file itself: its first statement is migration_begin (second review, 2026-12-10: the count alone
+--    could not tell, since the rollback also undoes whatever ran before the refusal)
 \set db625 :DBNAME
 \set out625 `cd "$(git rev-parse --show-toplevel)" && (echo 'begin;'; cat supabase/tools/reversion-0047.sql supabase/tools/reversion-0046.sql; echo 'savepoint s625;'; cat supabase/migrations/0047_sitio_publico.sql; echo 'rollback to savepoint s625;'; echo "select 'estado:' || max(version) || ':' || (select count(*) from pg_proc where proname ~ 'sitio_') from canopy.migrations;"; echo 'rollback;') | psql -X -q -At -v ON_ERROR_STOP=0 -d :'db625' 2>&1 | grep -o 'ERROR: .*\|estado:.*' | grep -v 'current transaction is aborted' | head -2 | paste -sd '|'`
 begin;
 select test.eq(:'out625'::text, 'ERROR:  Falta aplicar antes la migración 46. Esta es la 47; la última aplicada es 45. No se cambió nada.|estado:45:0',
-               '0 without 0046, 0047 is refused at its first statement with its message, and creates none of its functions');
+               '0 without 0046, 0047 is refused with its message, and none of its functions is left');
+\set first625 `cd "$(git rev-parse --show-toplevel)" && grep -v '^[[:space:]]*--' supabase/migrations/0047_sitio_publico.sql | grep -v '^[[:space:]]*$' | head -1`
+select test.eq(:'first625'::text, 'select canopy.migration_begin(47, ''sitio_publico'');',
+               '0 … refused at its FIRST statement: nothing of 0047 runs before the refusal (a paste run statement by statement creates none of its functions)');
 create function test.fns625() returns table (k text, h text, acl text) language sql stable as $$
   select p.oid::regprocedure::text, md5(p.prosrc), coalesce(p.proacl::text, '-') from pg_proc p
    where p.pronamespace in ('public'::regnamespace, 'canopy'::regnamespace, 'acct'::regnamespace) $$;
@@ -62,8 +68,8 @@ select test.eq(test.diff625('f47', '(select * from test.fns625())') || test.diff
 set local lock_timeout = 0;   -- as before the reversal (it sets its own for the transaction)
 select test.eq(public.canopy_schema_version(), 46, '2 back at the version before (0046, version 6)');
 select test.eq((select string_agg(f.k, ' ' order by f.k collate "C") from f47 f where not exists (select 1 from test.fns625() g where g.k = f.k)),
-               'canopy._sitio_agotados() canopy._sitio_carta(text) canopy._sitio_menu(boolean) canopy._sitio_pantallas() canopy._sitio_resumen(text,text,jsonb,jsonb) canopy._sitio_sello(text) canopy._sitio_tablero() sitio_menu(text,text) sitio_menu_habitacion(text,text,text) sitio_pantalla(text) sitio_publicacion() sitio_tablero() sitio_vivo(text,text,text)',
-               '2 exactly the thirteen functions of 0047 are gone');
+               'canopy._sitio_agotados() canopy._sitio_carta(text) canopy._sitio_compacto(jsonb) canopy._sitio_menu(boolean) canopy._sitio_pantallas() canopy._sitio_respuesta(text,text) canopy._sitio_resumen(text,text,jsonb,jsonb) canopy._sitio_sello(text) canopy._sitio_tablero() sitio_menu(text,text) sitio_menu_habitacion(text,text,text) sitio_pantalla(text) sitio_publicacion() sitio_tablero() sitio_vivo(text,text,text)',
+               '2 exactly the fifteen functions of 0047 are gone');
 select test.eq(test.diff625('(select * from f47 where k !~ ''sitio_'')', '(select * from test.fns625())'), '', '2 every other function as it was (text and rights)');
 select test.eq(test.diff625('d47', '(select * from test.data625())'), '', '2 no row deleted or changed');
 select test.eq((select count(*)::int from g47 g join pg_class c on c.oid = g.t::regclass where coalesce(c.relacl::text, '-') <> g.acl), 0, '2 no table''s rights changed');

@@ -5,9 +5,12 @@
    A page takes a published part ONLY when its stamp is the live one AND the SHA-256 of the part's text, computed here,
    is that stamp: then the copy IS what the database has now, whoever runs the place (nobody can pass another content off
    as the database's). The home page, the QR menu and the room page ask the database ONE question per visit, in every
-   state: rpc/sitio_menu (or sitio_menu_habitacion) with the stamp of the copy they have at hand («tengo»); when it is the
-   stamp of now the answer is tiny (that stamp and what is sold out) and the page uses its copy, otherwise the answer is
-   the menu itself, in that page's own columns («forma»: the same size as its table read before this version). The TVs
+   state: rpc/sitio_menu (or sitio_menu_habitacion) with the stamp of the copy they have at hand («tengo»), sent only once
+   that copy has arrived and checked out (second review, 2026-12-10: a part late, missing or forged made a second
+   question); when it is the stamp of now the answer is tiny (that stamp and what is sold out) and the page uses its
+   copy, otherwise the answer is the menu itself, in that page's own columns («forma»), as compact JSON: lighter than its
+   table read before this version. A page left open that got the menu itself reads the manifest again on its next visit
+   (at most every 20 s), so the tiny answer comes back once the publisher has caught up. The TVs
    poll the live read (rpc/sitio_vivo) and send back the «h» of the last one: while nothing changes the answer is
    {v, now, igual} (smaller than version 4's question). When the copy differs (the publisher has not caught up, or has
    stopped, or the file is not what its stamp says), a page reads the fixed-shape functions (sitio_menu,
@@ -244,40 +247,40 @@
   }
 
   /* the home page ('portada'), the QR menu ('qr') and the room page ('habitacion', with its code): ONE question to the
-     database, with the stamp of the copy at hand when this browser can check it */
+     database in every state (second review, 2026-12-10). The copy first, within its time limits (the manifest 2 s, the
+     part 3 s), checked (its text hashes to its stamp); only then does the question carry that stamp. A part late,
+     missing or forged, or no SHA-256 here: the question goes without a stamp and its answer is the menu itself (never a
+     second question). After such an answer the next visit of this page (the QR menu refreshes every minute) reads the
+     manifest again, at most every 20 s: the publisher's newer stamp brings the tiny answer back */
+  var revisar = false;
   async function menu(o) {
     o = o || {};
     if (!activo()) return null;
-    var m = SUTIL ? await plazo(manifiesto(false), PLAZO.manifiesto) : null;
-    var tengo = m && HEX.test(String(selloDe(m, 'menu'))) ? selloDe(m, 'menu') : null;
-    var parte = tengo ? archivo(rutaDe(m, 'menu')) : null;            /* fetched from the place alongside the question */
-    var pedir = function (t) {
-      var p = { p_forma: o.forma || null, p_tengo: t };
-      return o.codigo ? funcion('sitio_menu_habitacion', Object.assign({ p_code: o.codigo }, p), { post: true }) : funcion('sitio_menu', p);
-    };
-    var f = await pedir(tengo);
+    var m = SUTIL ? await plazo(manifiesto(revisar), PLAZO.manifiesto) : null;
+    var s = m ? selloDe(m, 'menu') : null, tengo = null, copia = null;
+    if (typeof s === 'string' && HEX.test(s)) {
+      var c = await plazo(archivo(rutaDe(m, 'menu')), PLAZO.parte);    /* its text hashed to its stamp in archivo() */
+      copia = c && c.sello === s ? extraer('menu', c.datos) : null;
+      if (copia) tengo = s;
+    }
+    var p = { p_forma: o.forma || null, p_tengo: tengo };
+    var f = await (o.codigo ? funcion('sitio_menu_habitacion', Object.assign({ p_code: o.codigo }, p), { post: true }) : funcion('sitio_menu', p));
     if (f.status === 404) { sinFuncion(); return null; }               /* 0047 not there (or reverted): as before */
     var b = f.ok && f.body && typeof f.body === 'object' ? f.body : null;
     if (b && b.ok === false) return { menu: null, confirmado: true, de: 'funcion', error: b.error || 'unknown_room' };
     if (b && tengo && !b.menu && b.sello === tengo && Array.isArray(b.agotados)) {
-      /* the copy at hand is what the database has now: used once its text hashes to that stamp */
+      /* the copy at hand is what the database has now */
       recordar(b);
-      var c = await plazo(parte, PLAZO.parte), d = c && c.sello === tengo ? extraer('menu', c.datos) : null;
-      if (d) {
-        estado.copias++; estado.ultimo = 'copia';
-        await listas();
-        return { menu: agotar(d, b.agotados), confirmado: true, de: 'copia', ahora: Date.parse(b.now) };
-      }
-      /* the place did not give the part its stamp names, in time or at all: the menu itself, from the database */
-      f = await pedir(null);
-      b = f.ok && f.body && typeof f.body === 'object' ? f.body : null;
+      revisar = false;
+      estado.copias++; estado.ultimo = 'copia';
+      await listas();
+      return { menu: agotar(copia, b.agotados), confirmado: true, de: 'copia', ahora: Date.parse(b.now) };
     }
     if (b && Array.isArray(b.menu)) {
       estado.ultimo = 'funcion';
-      if (m) await listas();
+      if (m) { revisar = true; await listas(); }                     /* the copy was behind, or did not come: look again next time */
       return { menu: b.menu, confirmado: true, de: 'funcion', ahora: Date.parse(b.now) };
     }
-    if (f.status === 404) { sinFuncion(); return null; }              /* 0047 reverted between the two questions */
     /* the database did not answer: the published copy as what it is (unconfirmed), with the newest sold-out list known */
     estado.fallos++;
     var u = await ultima('menu');

@@ -53,14 +53,16 @@ function pantallas() {
 }
 
 /* a public page on its own device, with the place set (opts.lugar !== false) or empty (opts.lugar === false); every request
-   it makes is kept: pg.pedidos = [{url, metodo, que}] where que is 'tabla:<name>', 'rpc:<name>', 'lugar:<path>' or 'otro' */
+   it makes is kept: pg.pedidos = [{url, metodo, que, datos}] where que is 'tabla:<name>', 'rpc:<name>', 'lugar:<path>' or
+   'otro', and datos the body of a POST (the room page's question) */
 async function visita(browser, ruta, opts) {
   opts = opts || {};
   const pg = await page(browser, { lang: opts.lang || 'es', viewport: opts.viewport || { width: 390, height: 844 }, station: null, storage: opts.storage });
   pg.pedidos = [];
   pg.on('request', (r) => {
     const u = r.url(), m = TABLAS.exec(u), f = /\/rest\/v1\/rpc\/(\w+)/.exec(u);
-    pg.pedidos.push({ url: u, metodo: r.method(), que: m ? 'tabla:' + m[1] : f ? 'rpc:' + f[1] : u.startsWith(LUGAR) ? 'lugar:' + new URL(u).pathname : 'otro' });
+    pg.pedidos.push({ url: u, metodo: r.method(), que: m ? 'tabla:' + m[1] : f ? 'rpc:' + f[1] : u.startsWith(LUGAR) ? 'lugar:' + new URL(u).pathname : 'otro',
+                      datos: r.method() === 'POST' ? r.postData() || '' : '' });
   });
   if (opts.lugar !== false) await pg.addInitScript((b) => { window.HG_PUBLICO_PRUEBA = b; }, opts.base || LUGAR);
   if (opts.test) await pg.addInitScript((t) => { window.PANTALLA_TEST = t; }, opts.test);

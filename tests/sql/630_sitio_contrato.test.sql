@@ -98,14 +98,21 @@ select test.eq((select coalesce(string_agg(k, ' ' order by k), '') from (
                   (select * from d0 except select * from test.data630()) union all (select * from test.data630() except select * from d0)) z),
                '', '3 no business row changed');
 
--- what the public pages and the TVs need still runs for a visitor
+-- what the public pages and the TVs need still runs for a visitor (the new signatures too: the page's stamp, the TVs' «h»,
+-- the publisher's question, the room page's stamp; second review, 2026-12-10)
+select code as code630 from public.rooms where active order by number limit 1 \gset
 select test.login('anon'); set role anon;
-select test.eq(jsonb_array_length(public.sitio_menu() -> 'menu') > 0, true, '3 sitio_menu() runs for a visitor (the home page, the QR menu, both TVs)');
-select test.eq(public.sitio_tablero() ->> 'v', '1', '3 sitio_tablero() runs (the old board)');
-select test.eq(public.sitio_vivo('menu', 'menu-1') ->> 'v', '1', '3 sitio_vivo() runs (the live read)');
-select test.eq(public.sitio_pantalla('menu-1') ->> 'sello' ~ '^[0-9a-f]{64}$', true, '3 sitio_pantalla() runs (both TVs'' data with its stamp)');
-select test.eq(public.sitio_menu_habitacion('no-existe') ->> 'error', 'unknown_room', '3 sitio_menu_habitacion() runs, with room_lookup''s rule');
-select test.eq(jsonb_typeof(public.sitio_publicacion() -> 'pantallas'), 'object', '3 sitio_publicacion() runs (the publisher, with the public key)');
+select test.eq((select string_agg(k, ' ' order by k collate "C") from jsonb_object_keys(public.sitio_menu('qr', public.sitio_menu()::jsonb ->> 'sello')::jsonb) k), 'agotados now sello v', '3 sitio_menu(forma, tengo): the tiny answer for a visitor');
+select test.eq(public.sitio_vivo('menu', 'menu-1', public.sitio_vivo('menu', 'menu-1')::jsonb ->> 'h')::jsonb ->> 'igual', 'true', '3 sitio_vivo(pagina, tv, h): «igual» for a visitor');
+select test.eq(public.sitio_vivo('publicador', null, public.sitio_publicacion()::jsonb ->> 'sello')::jsonb ->> 'igual', 'true', '3 the publisher''s tiny question: «igual» with the public key');
+select test.eq((select string_agg(k, ' ' order by k collate "C") from jsonb_object_keys(public.sitio_menu_habitacion(:'code630', 'habitacion', public.sitio_menu()::jsonb ->> 'sello')::jsonb) k), 'agotados now ok sello v',
+               '3 sitio_menu_habitacion(code, forma, tengo): the tiny answer with ok, for a visitor');
+select test.eq(jsonb_array_length(public.sitio_menu()::jsonb -> 'menu') > 0, true, '3 sitio_menu() runs for a visitor (the home page, the QR menu, both TVs)');
+select test.eq(public.sitio_tablero()::jsonb ->> 'v', '1', '3 sitio_tablero() runs (the old board)');
+select test.eq(public.sitio_vivo('menu', 'menu-1')::jsonb ->> 'v', '1', '3 sitio_vivo() runs (the live read)');
+select test.eq(public.sitio_pantalla('menu-1')::jsonb ->> 'sello' ~ '^[0-9a-f]{64}$', true, '3 sitio_pantalla() runs (both TVs'' data with its stamp)');
+select test.eq(public.sitio_menu_habitacion('no-existe')::jsonb ->> 'error', 'unknown_room', '3 sitio_menu_habitacion() runs, with room_lookup''s rule');
+select test.eq(jsonb_typeof(public.sitio_publicacion()::jsonb -> 'pantallas'), 'object', '3 sitio_publicacion() runs (the publisher, with the public key)');
 select test.eq(jsonb_typeof(public.pantalla_datos('menu-1')), 'object', '3 pantalla_datos() runs (both TVs'' settings and slides)');
 select test.eq(public.pantalla_sello('promos', 'promos-1') ->> 'v', '1', '3 pantalla_sello() runs (version 4''s stamp)');
 select test.eq(public.room_lookup('no-existe') ->> 'ok', 'false', '3 room_lookup() runs');

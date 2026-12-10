@@ -109,8 +109,9 @@ sola vez: sus primeras corridas copian todas las fotos del menú (a lo sumo 40 f
 después solo las fotos nuevas. Cuánto pesan no está medido: unos 13 MB es una **estimación** de las fotos grandes
 solamente (37 fotos al tope de 350 KB que deja el botón de la versión 2, D-073; las miniaturas y las fotos de las TV se
 suman); la medida es la suma que muestre «Usage» esos días. El resumen de cada corrida dice «Fotos pedidas a Supabase en
-esta vuelta» (también cuando no hubo cambios) y cuántas quedan para las siguientes. Además, cada corrida hace una
-pregunta diminuta a la base y, solo si algo cambió, una lectura de todo. **Los 14 días empiezan el día después de la última de estas dos cosas:** la
+esta vuelta» y «Bytes de fotos bajados de Supabase en esta vuelta» (también cuando no hubo cambios) y cuántas quedan
+para las siguientes. Además, cada corrida hace una pregunta diminuta a la base y una lectura de todo solo si algo
+cambió, o cada 6 horas (el latido), o cuando le toca a una foto pendiente (unas 4 lecturas de todo más por día). **Los 14 días empiezan el día después de la última de estas dos cosas:** la
 publicación de la versión 7 (su «publico» en `config.js`) y la primera corrida cuyo resumen ya no deja fotos para las
 siguientes. Una corrida posterior que copia fotos nuevas (una foto subida en el Gestor del menú) es consumo normal del
 café y no la vuelve a empezar. El contrato (paso 10 del orden) tampoco: no cambia lo que leen las páginas de la
