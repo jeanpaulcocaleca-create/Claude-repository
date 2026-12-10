@@ -4821,7 +4821,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - H6 passed dates and the report's window: fixed in the recovery guide, its annex, the plan §4,
     `ACTIVACION-VENTAS-PAPEL.md` and E-47 to E-50. From 9 December the owner changes the report's first ▶ line from
     14 to 45 days (covers 24 November until 8 January). The tool and its test were not changed: the tool serves any
-    future outage, and its two cut lines alone do not widen the window. The IVA return is A-20.
+    future outage, and its two cut lines alone do not widen the window. The IVA return is A-20. *(2026-12-10: the
+    report now ships with 45 days; the guides no longer ask for a hand edit.)*
   - H7 public attack routes: recorded above; plan text trimmed; E-64.
   - M1 Logs Ingest measurable now, billed from early 2027: plan and companion.
   - M2 alerts without a base: plan, version 4 (days of quota against Free; one daily logs window, not every 6 hours).
@@ -4848,9 +4849,10 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   dated 8 and 9 December; condition 2 no longer says how the chat could fill the database; the compute restart on a
   downgrade is stated as documented for a transfer only; `production-snapshot.sql`'s «size» is the café's database
   only, while S2 sums every database as Supabase does; «a lo sumo un 13 %» became «cerca de un 13 %»; the cost line
-  adds tax; the review is cited as this entry, not as a local file. The four read-only queries S1–S4 were run again
-  on a local test database at migration 43 (they parse and run; S2 returns the local database's size, the others no
-  rows; first filed as «no rows» for all four).
+  adds tax; the review is cited as this entry, not as a local file (*2026-12-10:* the review's full text is now filed
+  unchanged, with a Spanish note for the owner, in `docs/CRITICA-PLAN-2026-12-08.md`). The four read-only queries
+  S1–S4 were run again on a local test database at migration 43 (they parse and run; S2 returns the local database's
+  size, the others no rows; first filed as «no rows» for all four).
 - **Review of the filed documents (2026-12-09, two independent reviewers, at `dc79082`; nothing in production
   contacted):** no blocker; 20 majors and 18 minors, two of them found by both (E-49's year, the GitHub storage
   consequence). One reviewer re-ran the SQL tests on a local database at 0043: the counts match the documents. Each

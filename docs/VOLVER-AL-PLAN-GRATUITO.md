@@ -445,6 +445,7 @@ limit 100;
 - supabase.com/docs/guides/observability/advanced-log-filtering
 - supabase.com/docs/guides/platform/project-transfer, …/requirements y …/what-changes
 - supabase.com/pricing (plan gratuito: pausa tras una semana sin uso, dos proyectos activos, registros de un día)
-- La revisión completa, en inglés, está resumida en la decisión D-075 de `docs/DECISIONS.md`. Lo que usted lee y
-  decide está en la fila E-65 de `docs/DEPENDENCIES.md` (la E-56 quedó reemplazada); el vigía en la E-54, y la lectura
-  de consumo de la versión 4 y su calibración en la E-67 y la E-68.
+- La revisión completa, en inglés, está en `docs/CRITICA-PLAN-2026-12-08.md` (archivada el 10 de diciembre, con una
+  nota en español al principio); su resumen y la respuesta a cada punto, en la decisión D-075 de `docs/DECISIONS.md`.
+  Lo que usted lee y decide está en la fila E-65 de `docs/DEPENDENCIES.md` (la E-56 quedó reemplazada); el vigía en la
+  E-54, y la lectura de consumo de la versión 4 y su calibración en la E-67 y la E-68.

@@ -179,9 +179,11 @@ Un rechazo como el de noviembre (402) no se puede provocar desde el café: se pr
 - **Ventas con su fecha real después de un corte largo.** Cada venta sube con su hora y cuenta en su día. Si la caja de
   ese día ya se cerró, la venta queda marcada «después del cierre» y el contador la revisa (guía de recuperación,
   sección 5). El costo de ventas de una venta que llega tarde queda en el día en que sube (igual que antes; ver
-  `docs/VENTAS-PAPEL-FECHA-REAL.md`, «Costo de ventas»). Un corte largo hace que pase más seguido.
-- **El efectivo de una venta de más de 14 días** no guarda lo recibido ni el vuelto (el total sí). Una caja no debería
-  quedar tanto tiempo sin subir.
+  `docs/VENTAS-PAPEL-FECHA-REAL.md`, sección «Costo de ventas», y `docs/ACTIVACION-VENTAS-PAPEL.md`, sección 2, punto 6).
+  Un corte largo hace que pase más seguido.
+- **El efectivo de una venta de más de 14 días** no guarda lo recibido ni el vuelto (el total sí). Los 14 días se cuentan
+  desde la hora de la venta en la caja (`0010_fx_cash.sql`). Sin ese detalle, una venta en efectivo cuenta por su total
+  en colones: si se cobró en dólares, se pierde que fueron dólares. Una caja no debería quedar tanto tiempo sin subir.
 - **Un servicio que responde «no» de una forma desconocida al renovar el ingreso** deja el ingreso guardado sin poder
   renovarse: la Caja sigue guardando ventas y muestra el aviso. Si dura con internet y el sistema funcionando en los demás
   aparatos: «Cerrar sesión» y volver a ingresar (las ventas guardadas no se pierden).

@@ -43,7 +43,8 @@ respetar las fechas reales.
    escriba con otro día o en otro aparato. El servidor responde «ya estaba» con el recibo que la tiene y dice si los datos
    coinciden. El número debe llevar el día de la nota (P24 solo vale para el 24).
 5. **Se niega** hoy, días futuros y días fuera de los permitidos; un día cuya **caja sigue abierta** (*nuevo:* su cierre
-   contaría el efectivo de las notas como esperado; primero se cierra con la forma 1); una nota cuyo número exacto está en
+   contaría el efectivo de las notas como esperado; primero se cierra con la forma 1, con noviembre ya abierto: con el
+   asiento automático encendido ese cierre asienta el día en el momento); una nota cuyo número exacto está en
    «Nombre o mesa» de una venta de Caja en pie (*nuevo:* la opción A de la guía con el número). **Pide confirmar** (*nuevo*),
    mostrando cuáles y por qué, si hay una venta parecida: del sistema ese día con el mismo total y forma de pago a menos de
    una hora; otra nota en papel de ese día igual a menos de una hora (un número mal escrito) o con el mismo número y otra
@@ -84,11 +85,28 @@ Están en `docs/ACTIVACION-VENTAS-PAPEL.md` §2. En resumen: la venta va a su d�
 lo que falta en los libros se asienta con «Asentar desde … hasta …» («Ventas y movimientos del (día)» en un día sin asiento,
 «Ajuste tardío del (día)» en uno ya asentado), nunca antes del primer día de los libros; con noviembre cerrado ese asiento
 lleva la fecha del día en que se asienta (diciembre) y reabrir después no lo mueve, por eso noviembre se mantiene abierto
-hasta asentar o se reabre antes; el costo de las ventas en papel queda en su día, con la receta y el costo de su hora; lo
+hasta asentar o se reabre antes, y antes de cerrar la caja del día del corte (con el asiento automático encendido, ese
+cierre asienta en el momento); el costo de las ventas en papel queda en su día, con la receta y el costo de su hora; lo
 que un conteo posterior ya había encontrado vuelve al inventario con un ajuste del día en que se registra la nota (no sale
 dos veces); una nota digitada en Caja con su número exacto no entra otra vez y una parecida pide confirmar, pero una
 digitada sin número y con otro contenido no se reconoce; el efectivo recibido y el vuelto no se guardan (no hacen falta);
 los recibos se numeran al registrar.
+
+## Costo de ventas
+
+*Escrita el 10 de diciembre: `docs/ACTIVACION-CAJA-CONTINUA.md` (sección 7) remitía a esta sección, que no existía.*
+
+- **Ventas en papel (versión 0, la 0041):** el movimiento de inventario de cada nota lleva la fecha y la hora de la
+  nota, con la receta y el costo de esa hora. El costo de ventas cae en el mismo día que la venta (punto 7 de arriba;
+  prueba 540, secciones 4 y 11).
+- **Ventas que una caja sube tarde** (guardadas en el aparato durante un corte): la venta cuenta en su día, pero su
+  movimiento de inventario queda con la fecha del día en que sube, y el costo de ventas cae ese día, no el de la venta
+  (ensayado el 8 de diciembre: `docs/ACTIVACION-VENTAS-PAPEL.md`, sección 2, punto 6). Una venta de noviembre que sube
+  en diciembre queda en noviembre y su costo en diciembre.
+- **Qué se puede hacer:** (a) si es material, el contador lo corrige con un asiento manual suyo (A-22); (b) fechar en el
+  día de la venta el inventario de todas las ventas que llegan tarde, también las de las cajas: no está construido,
+  cambiaría la Caja publicada y su efecto en días ya asentados, y queda para una decisión aparte («Descartado», abajo).
+  Ninguna de las dos cambia lo ya registrado: una corrección es un registro nuevo.
 
 ## Aprobación del contador, en tres momentos
 

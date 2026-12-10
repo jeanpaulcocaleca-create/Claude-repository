@@ -8,7 +8,10 @@
    - **«Respaldo nocturno», a las 2:17 a. m.: la base de datos, sola.** Copia los datos del café (las cuentas de
      acceso no: vea "Qué no se respalda"), **la restaura en una base de prueba desechable** y verifica tabla por tabla
      que no falte nada, la **cifra**, la guarda y la anota en la base. No depende de las fotos: con las fotos
-     rechazadas, la copia de la base se hace igual.
+     rechazadas, la copia de la base se hace igual. **Eso se probó solo en una copia local, con un rechazo («402»)
+     simulado en las fotos** (`tests/backup/test-backup-pipeline.sh`, 5e). La parte de la base **nunca se ha probado
+     contra una restricción real** del servicio: nadie sabe todavía si Supabase deja copiar la base durante un corte
+     como el de noviembre (qué hacer si falla: «Uso diario», abajo).
    - **«Respaldo de fotos», a la 1:47 a. m.: las fotos del menú, aparte.** Baja **solo** las fotos nuevas o
      cambiadas (y cada 7 días una copia fresca de cada una), comprueba cada una, las **cifra** en un archivo aparte
      (`canopy-fotos-….tar.age`) y dice cómo quedó: «fotos: completas», «incompletas (N de M)» u «omitidas». Nunca
@@ -338,6 +341,24 @@ Desconéctela y guárdela fuera del café. Con dos memorias que se turnan, mejor
   del resumen. Una foto que Storage ya no tiene («HTTP 404») se arregla volviendo a subirla o quitándola del menú;
   «HTTP 402» u «omitidas» con el servicio rechazado es un corte como el de noviembre: siga la guía de recuperación.
   Mientras la línea diga «incompletas», la copia anterior de cada foto sigue en sus archivos.
+- **Si «Respaldo nocturno» (la base) queda en rojo durante un corte** (*agregado el 10 de diciembre*): no se ha probado
+  nunca contra un corte real, así que puede pasar.
+  1. No borre nada y no lo corra una y otra vez: cada corrida pide al servicio y no arregla el corte.
+  2. Abra la corrida y lea la línea «ERROR en el paso: …». «conectar con la base: … No se copió nada» quiere decir que
+     el servicio no dejó entrar: esa noche no hay copia nueva. Si antes del error dice «restauración verificada», la base
+     sí se copió y lo que falló fue otro paso: avise al asistente con la línea exacta.
+  3. Su copia buena es la última en verde: la de su computadora (`HangingGarden-Respaldos`) y el archivo de la última
+     corrida verde en GitHub, que dura **14 días**: descárguelo ya si todavía está.
+  4. **No restaure nada en Supabase** por esto: la base del café no se pierde porque falle una copia. Restaurar es solo
+     para una base dañada o borrada, y es una decisión suya con el asistente.
+  5. Mientras dure el corte, la tarjeta de la base pasa a ámbar después de 26 horas y a rojo después de 50: es lo
+     esperado, no un daño nuevo.
+  6. Cuando el servicio vuelva: «Respaldo inmediato», espere el verde y guarde esa copia también fuera de GitHub (su
+     computadora o la memoria USB).
+  7. Volver al plan Pro para poder copiar es su decisión (`docs/VOLVER-AL-PLAN-GRATUITO.md`); este documento no la toma.
+
+  *Sin verificar:* si las corridas rojas de noviembre llegaron a copiar la base (la línea «restauración verificada»
+  antes del error de las fotos) está en sus registros de `canopy-respaldos`; nadie los ha mirado.
 
 ## Prueba de restauración (cada 3 meses, 30 minutos)
 

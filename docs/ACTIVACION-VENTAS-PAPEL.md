@@ -84,7 +84,11 @@ probado en producción.
    está al día); moverlos es un asiento manual del contador. Por eso: **reabrir primero, asentar después.** Reabrir:
    Contabilidad › Libros › Períodos › «Reabrir», el dueño con código o el contador; se niega si un mes posterior está
    **bloqueado**, y un mes bloqueado nunca se reabre. Si el mes de hoy también estuviera cerrado, «Asentar» se detiene y
-   lo dice.
+   lo dice. *Agregado el 10 de diciembre:* lo mismo vale para el **cierre de la caja del día del corte** (forma 1 de la
+   guía). En producción el asiento automático está encendido (lecturas del 26 de octubre, D-058 y D-059; nadie lo ha
+   vuelto a mirar), y encendido, cada cierre de caja asienta su día en ese momento (`0013_ledger.sql`). Con noviembre
+   cerrado, ese asiento sale con la fecha del cierre (diciembre) y reabrir después no lo mueve. Por eso noviembre se
+   confirma abierto, o se reabre, **antes de cualquier cierre de caja**, no solo antes de asentar.
 5. **IVA y efectivo por día:** el informe de IVA y «Efectivo por día» usan el día de cada venta: las notas salen en su día.
    En un día con caja cerrada, «Efectivo por día» muestra las ventas en efectivo con las notas incluidas, y el esperado, el
    contado y la diferencia **tal como se guardaron en el cierre** (el efectivo de las notas está en los sobres).
@@ -118,7 +122,10 @@ probado en producción.
    contador decide cada una: **dejarla en Caja** (y esa nota no se registra en la página: se sella «YA EN SISTEMA») o
    **devolverla hoy en Caja** y registrar después la nota con su fecha real.
 9. **Efectivo recibido y vuelto:** el servidor guarda ese detalle solo si la venta tiene menos de 14 días; la venta se
-   guarda igual. Una venta en papel no lo necesita: no lo envía, y el día la cuenta como efectivo por su total.
+   guarda igual. Una venta en papel no lo necesita: no lo envía, y el día la cuenta como efectivo por su total. Una venta
+   que todavía espera en la cola de una caja sí lo pierde a los 14 días de la hora en que se marcó (`0010_fx_cash.sql`):
+   la del 24 de noviembre desde el martes 8 de diciembre, la del 25 desde el miércoles 9, la del 26 desde el jueves 10,
+   la del 27 desde el viernes 11, la del 28 desde el sábado 12 y la del 29 desde el domingo 13, a la misma hora.
 10. **Números de recibo:** se dan al registrar, en ese orden (rango de diciembre); un hueco no es una venta borrada.
 11. **«Anular» de Caja no sirve en esos días:** el servidor no deja anular una venta de un día pasado sin caja ni de un día
     con la caja cerrada (ensayado: «closed_day»). Por eso la 0041 trae su propio «Anular» solo para notas en papel.
@@ -131,8 +138,8 @@ probado en producción.
 Antes de encender:
 1. La **hoja de cada día** (totales por forma de pago; efectivo de las notas contado; cierre del datáfono; SINPE según el
    banco) y la lista de notas apartadas (dólares, descuentos, cortesías), con su decisión para cada una.
-2. **Noviembre abierto** hasta asentar (o acepta, por escrito, que lo que falte se asiente en diciembre, sabiendo que
-   reabrir después no lo mueve: punto 4 de la sección 2).
+2. **Noviembre abierto** antes del cierre de la caja del día del corte y hasta asentar (o acepta, por escrito, que lo que
+   falte se asiente en diciembre, sabiendo que reabrir después no lo mueve: punto 4 de la sección 2).
 3. Que el costo de las **ventas que subieron las cajas** quede en el día en que llegaron, o un ajuste manual suyo.
 4. Las notas digitadas en Caja con la opción A (punto 8 de la sección 2): la lista de esas ventas, con o sin número, y su
    decisión para cada una.
@@ -142,14 +149,16 @@ Antes de encender:
 Su aprobación se registra al encender: su nombre, la fecha y dónde consta (un correo, una hoja firmada).
 
 Después de registrar:
-7. `ventas-papel.sql`: por día, papel contra hoja; notas anuladas y negadas con su motivo; quién digitó y quién aprobó;
-   las parecidas que el encargado confirmó como otra venta («parecidas_confirmadas»); las ventas de Caja con un número de
-   nota («caja_con_numero»): cada «posible_doble» true es la misma venta dos veces hasta que usted decida.
+7. `ventas-papel.sql`, corrido otra vez después de la última subida de cualquier caja: por día, papel contra hoja; notas
+   anuladas y negadas con su motivo; quién digitó y quién aprobó; las parecidas que el encargado confirmó como otra venta
+   («parecidas_confirmadas»); las ventas de Caja con un número de nota («caja_con_numero»): cada «posible_doble» true es
+   la misma venta dos veces hasta que usted decida; y las «ventas de caja subidas después de registrar notas del mismo
+   día» (sección 8, paso 7), que el encargado ya cotejó: cada una que sea la misma venta que una nota la decide usted.
 8. Asienta con «Asentar desde (primer día) hasta (último día)» y confirma que cada día dice «al_dia»: true en el informe.
 9. Revisa «ajustes_por_conteo_crc» (lo que un conteo ya había encontrado): queda en «conteos y ajustes».
 10. Apaga el interruptor.
 
-## 4. Antes (dueño), sin tocar producción
+## 4. Antes (dueño): leer primero, y dos pasos del café
 
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador;
 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
@@ -176,6 +185,10 @@ nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes, sola, por el camino c).
 
+*Cambiado el 10 de diciembre:* esta sección se llamaba «sin tocar producción». Los puntos 1 a 3 y 6 a 9 solo leen. El 4
+(reabrir noviembre, si está cerrado) y el 5 (cerrar la caja del día del corte, si sigue abierta) sí cambian la base: son
+operaciones normales del café, en sus pantallas de siempre, no un cambio de la base de datos. Van en ese orden.
+
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
 2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`:
    - `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras
@@ -187,15 +200,30 @@ Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
      antes.
-3. `supabase/tools/recuperacion-interrupcion.sql` (desde el 9 de diciembre, cambie en su primera línea ▶ el `14` por
-   `45`: si no, ya no ve el 24 de noviembre; guía de recuperación, 6.2): ¿se cerró la caja del día del corte? (si no, ciérrela con la forma 1
-   antes de registrar sus notas) ¿está cerrado noviembre? ¿se guardó un conteo de inventario después del 24?
-4. **Opción A:** pregunte a quien digitó notas en Caja el 29 o el 30 de noviembre (si alguien lo hizo) qué días, a qué
+3. **Solo leer, no cerrar nada todavía:** `supabase/tools/recuperacion-interrupcion.sql` tal como viene en el
+   repositorio, sin cambiarle nada. Su primera línea ▶ dice `45`: mira 45 días y ve el 24 de noviembre hasta el viernes
+   8 de enero de 2027. Si dice `14`, es una copia vieja (guía de recuperación, 6.2). Anote tres respuestas:
+   - ¿se cerró la caja del día del corte? (`f_operacion_pendiente`: `cajas_de_dias_anteriores_sin_cerrar`);
+   - ¿está cerrado noviembre? (`d_contabilidad`, `meses`: «202611: abierto», «202611: CERRADO» o «202611: BLOQUEADO»;
+     un mes bloqueado nunca se reabre: avise al contador), y ¿está encendido el asiento automático? (`d_contabilidad`,
+     `asiento_automatico_al_cerrar_caja`: `true` es encendido);
+   - ¿se guardó un conteo de inventario después del 24?
+4. **Noviembre abierto, antes de cualquier cierre de caja.** Si el punto 3 dice «202611: CERRADO», el contador lo reabre
+   (Contabilidad › Libros › Períodos › «Reabrir») **antes** del punto 5 y antes de encender. Con el asiento automático
+   encendido, cerrar la caja del día del corte con noviembre cerrado asienta ese día en ese momento con fecha de
+   diciembre, y reabrir después no lo mueve (sección 2, punto 4). Si el contador prefiere no reabrir, lo acepta por
+   escrito (sección 3, punto 2).
+5. **La caja del día del corte**, solo si el punto 3 dice que sigue abierta y solo después del punto 4: ciérrela una
+   sola vez con la forma 1 (guía de recuperación, 2.3) y abra la del día. La página niega notas de un día con la caja
+   abierta («La caja de ese día sigue abierta»). Mientras esa caja siga abierta, ningún día posterior pudo abrir caja:
+   cada uno quedó «sin caja» y entra a los libros solo con «Asentar» (guía de recuperación, «Si la caja del día del corte
+   sigue abierta»).
+6. **Opción A:** pregunte a quien digitó notas en Caja el 29 o el 30 de noviembre (si alguien lo hizo) qué días, a qué
    hora y en qué aparato; ubique esas ventas en Ventas, con número o sin él, y páselas al contador (sección 2, punto 8).
-5. **Primer día de los libros:** que sea el 24 de noviembre o antes (sección 2, punto 12).
-6. Si usa el «Ensayo en pruebas»: suba antes el `anonimizar.sql` de esta versión a `canopy-respaldos` (conoce las tablas
+7. **Primer día de los libros:** que sea el 24 de noviembre o antes (sección 2, punto 12).
+8. Si usa el «Ensayo en pruebas»: suba antes el `anonimizar.sql` de esta versión a `canopy-respaldos` (conoce las tablas
    nuevas: sin él el ensayo se detiene).
-7. `supabase/tools/production-snapshot.sql` y guarde la celda.
+9. `supabase/tools/production-snapshot.sql` y guarde la celda.
 
 ## 5. Aplicar la 0041 (fuera del horario de atención)
 
@@ -232,6 +260,16 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
 
 ## 8. Registrar (un encargado, un día a la vez, en un solo aparato)
 
+*Agregado el 10 de diciembre.* **Antes de la primera nota, cada caja y cada tableta que cobró o tomó pedidos durante el
+corte**, abierta en su navegador de siempre: la marca de arriba dice «en línea» (o «actualización lista») y, al
+tocarla, «Todo lo que se tomó en este dispositivo está guardado en el sistema.». Si dice «sin conexión», «sin sistema»,
+«guardando…» o «… sin guardar todavía», espere; no borre los datos del navegador. Si un aparato no aparece o su cola no
+se vacía, no empiece: avise al contador, que decide.
+
+Por qué: una venta que una caja sube **después** de que su nota ya se registró cuenta dos veces, y nada lo detiene. La
+página compara cada nota con las ventas que ya están en el sistema en ese momento; la caja, al subir, no mira las notas
+(`0041_ventas_papel.sql`: la caja sigue entrando por la misma función de siempre).
+
 1. Ventas → «Registrar las notas en papel». Elija su nombre y su PIN → «Abrir». A los 15 minutos la página pide el PIN
    otra vez (cada apertura queda en la bitácora).
 2. «Abrir el día». Escriba los totales de la **hoja del día** (efectivo, tarjeta, SINPE).
@@ -251,10 +289,16 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
 5. Al terminar el día, «Notas registradas» por forma de pago debe coincidir con la hoja («coincide»). Si no, deténgase y
    revíselo con el contador.
 6. Una nota mal registrada: «Anular», motivo, y regístrela de nuevo con una letra.
+7. **Al terminar todas las notas**, y otra vez después de la última subida de cualquier caja (si alguna subió algo
+   después), el dueño corre `supabase/tools/ventas-papel.sql` y el encargado revisa su sección «ventas de caja subidas
+   después de registrar notas del mismo día»: cada una se coteja contra las notas en papel de ese día. Si una es la
+   misma venta que una nota, **no se toca nada**: se anota y lo decide el contador (por ejemplo «Anular» la nota, con el
+   interruptor encendido, o «Devolver hoy» esa venta en Caja). Si es otra venta, se anota que se cotejó.
 
 ## 9. Verificar y asentar (el contador)
 
-1. `supabase/tools/ventas-papel.sql` en el SQL Editor (solo lectura; dice `"solo_lectura": "on"`).
+1. `supabase/tools/ventas-papel.sql` en el SQL Editor (solo lectura; dice `"solo_lectura": "on"`), corrido después de la
+   última subida de cualquier caja (sección 8, paso 7).
 2. Si noviembre está cerrado: **reabrirlo antes de asentar** (Libros › Períodos). Si se asienta con el mes cerrado, los
    asientos quedan en diciembre y reabrir después no los mueve (corregirlo es un asiento manual suyo).
 3. Contabilidad › Ingresos › «Asentar desde (24/11) hasta (el último día)» → «Asentar estos días». Lea el resultado. Un
@@ -267,9 +311,12 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
 
 - **Una nota que repite una venta que una caja subió** con otro total u otra hora: ningún informe la detecta sola; solo
   el cotejo contra el papel (paso 8.3) y el aviso de las parecidas.
+- **Una venta que una caja sube después de registrar su nota** cuenta dos veces: la caja no mira las notas. Por eso
+  cada caja y cada tableta del corte se deja «en línea» con la cola vacía antes de la primera nota, y `ventas-papel.sql`
+  se corre otra vez después de la última subida (sección 8, antes del paso 1 y paso 7).
 - **Una nota digitada en Caja (opción A) sin número y con otro total, otros productos u otra forma de pago,** o digitada
   después del día siguiente al último permitido: la página no la reconoce. Solo lo sabe quien la digitó (sección 4,
-  punto 4).
+  punto 6).
 - **Confirmar una parecida por costumbre:** cada confirmación queda en la bitácora con lo que se mostró, y el contador la
   ve en «parecidas_confirmadas».
 - **Un día equivocado**: el número lleva el día y la página lo exige; un error se anula y se registra de nuevo.
