@@ -83,6 +83,8 @@ select test.eq(test.diff585('d44', '(select * from test.data585())'), '', '2 no 
 \pset tuples_only off
 \pset format aligned
 select test.eq((:'j585'::jsonb) -> 'migrations_missing', '[44, 45, 46, 47]'::jsonb, '2 release-check.sql: migrations_missing = [44, 45, 46, 47] (45 to 47 reverted first)');
+\set hdr585 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0044.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq((:'j585'::jsonb) -> 'migrations_missing', nullif(:'hdr585', '')::jsonb, '2 the header of reversion-0044.sql says the migrations_missing that release-check.sql gives');
 select test.eq((:'j585'::jsonb) -> 'functions_missing', '["reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb,
                '2 release-check.sql: no function the pages need is missing but the seven of 0046, reverted first (they work without 0044)');
 select test.eq((:'j585'::jsonb) -> 'anon_can_run', '["canopy_schema_version", "order_status", "pantalla_datos", "place_room_order", "room_lookup"]'::jsonb,

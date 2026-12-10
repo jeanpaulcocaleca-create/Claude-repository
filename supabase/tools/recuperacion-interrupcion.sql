@@ -19,7 +19,7 @@
 --   f_operacion_pendiente   cajas de días anteriores sin cerrar, pedidos de cocina y cuentas abiertas que quedaron
 --   g_respaldos_de_la_base  última copia buena, color de la tarjeta de Inicio, noches con respaldo fallido o sin él
 --
--- Qué muestra de los últimos 14 días y hoy (el detalle de cada parte):
+-- Qué muestra de los últimos 45 días y hoy (el detalle de cada parte):
 --   info                    cuándo se generó, la migración de la base, y "solo_lectura": "on" (la prueba de que
 --                           esta consulta no podía cambiar nada)
 --   a_corte                 CUÁNDO FUE EL CORTE. El último cambio que el servidor aceptó antes del silencio y el
@@ -84,7 +84,11 @@ set local jit = off;
 set local datestyle = 'ISO, MDY';
 with
 p as (
-  select 14         as dias,               -- ▶ cuántos días hacia atrás mirar, además de hoy
+  -- Por qué 45 días (antes 14): el corte del martes 24 de noviembre de 2026 tiene que seguir a la vista mientras se
+  -- recupera. Con 45, el informe ve el 24 de noviembre hasta el viernes 8 de enero de 2027; con 14 lo vio solo hasta
+  -- el martes 8 de diciembre de 2026. El corte (a_corte) se busca siempre en los últimos 45 días, con este número o con
+  -- otro. Para mirar menos días, cambie solo el número de la línea ▶ de abajo.
+  select 45         as dias,               -- ▶ cuántos días hacia atrás mirar, además de hoy
          5          as minutos_iguales,    -- ▶ c_duplicados: ventas iguales marcadas con hasta estos minutos entre una y otra
          null::text as corte_desde,        -- ▶ normalmente null: el informe busca el corte solo. Para fijarlo a mano,
          null::text as corte_hasta         -- ▶ en hora de Costa Rica: '2026-11-24 15:00' y '2026-11-29 15:26'

@@ -58,6 +58,26 @@ casilla *aceptar_baja* (vacía también el historial de 14 días). Mientras no s
 de GitHub**, cada 10 minutos: acéptela pronto, o apague el flujo mientras lo resuelve. El latido semanal corre aunque
 la lectura se rechace.
 
+**Supabase no responde** (sin conexión, sin respuesta a tiempo, 402, 408, 429 o un error 5xx). Eso no es una falla
+del publicador. Si ya hay una copia publicada, se mantiene. Para no mandar un correo cada 10 minutos (D-083), solo
+quedan en rojo tres corridas, con un correo cada una:
+
+- la primera del corte;
+- la que corre cuando la copia pasa de 8 horas (la misma regla del vigía; con Cloudflare y `--latido 12`, 14 horas);
+- después, una por día.
+
+Las demás quedan en verde. Su resumen dice «**Supabase no responde:** se mantiene la copia publicada de <hora>» y
+cuándo toca el próximo aviso. Si Supabase vuelve a fallar menos de un día después del último aviso, no hay correo
+nuevo hasta que la copia pase de 8 horas. La memoria del corte (desde cuándo, el último aviso, por qué) queda en
+`manifiesto.json`, en la clave `corte`. Se escribe solo en las corridas en rojo, con la misma hora de lectura y los
+mismos archivos: las páginas y el vigía ven la misma copia, con su edad real. La primera lectura que funciona cierra el
+corte, y el resumen dice «Supabase volvió a responder». Sin ninguna copia publicada todavía, cada corrida queda en rojo.
+
+Las fallas propias del publicador siguen en rojo **en cada corrida**: una lectura rara o falsificada (la lista de
+arriba), un 401, 403 o 404, una respuesta que no es JSON, un error inesperado o una publicación en `gh-pages` que
+falla. Esto se probó con un reloj simulado contra una imitación local de Supabase (`tests/ops/test-publicador.py`,
+P24); el flujo real en GitHub no se probó.
+
 ## Qué hay aquí
 
 | Archivo | Para qué |
@@ -77,7 +97,9 @@ python3 ops/publicador/publicar.py --supabase http://127.0.0.1:<puerto> --clave 
 
 Códigos de salida:
 
-- **0**: publicó, o no había nada nuevo.
+- **0**: publicó, o no había nada nuevo, o Supabase sigue sin responder y ya se avisó (queda la última copia).
+- **4**: Supabase no responde y toca avisar. Solo se escribió la memoria del corte en `manifiesto.json`: el flujo la
+  publica y después queda en rojo.
 - **3**: rechazó la lectura. No se escribió nada y queda la última copia.
 - **2**: mal configurado.
 
@@ -130,7 +152,9 @@ Las páginas siguen mostrando lo correcto: leen la base, con la misma pregunta d
 gastar lo que gasta hoy (la respuesta trae las mismas columnas que la página lee hoy, unos 90 a 190 bytes más), y las
 fotos nuevas salen de Supabase. Hay tres avisos:
 
-1. **La corrida en rojo.** GitHub manda un correo a quien configuró el horario cuando una corrida falla.
+1. **La corrida en rojo.** GitHub manda un correo a quien configuró el horario cuando una corrida falla. Si la causa
+   es que Supabase no responde, solo al empezar, al pasar la copia de 8 horas y una vez por día («Supabase no
+   responde», arriba).
 2. **El vigía de caída** (`ops/vigia`, opcional). Con la propiedad `PUBLICADO_URL`, lee el manifiesto una vez por hora.
    Avisa una vez si la copia lleva más de 8 horas sin moverse (`PUBLICADO_HORAS`; con Cloudflare y `--latido 12`, ponga
    14), y otra vez cuando vuelve.

@@ -1,10 +1,12 @@
 -- supabase/tools/ventas-papel.sql, the owner's read-only report of the paper sales (migration 0041): one row, one cell
--- «ventas_papel», JSON text with six sections in a fixed order (info, dias, notas, caja_con_numero, rechazadas, bitacora). The
--- file runs as shipped: its first statement makes the paste a read-only transaction. The scenario, relative to now(): the
--- switch on for the three days before yesterday; the first of them had its register closed and posted, the other two no
--- register; four notes recorded (one of them voided, one confirmed as another sale than a look-alike), two refused (a
--- duplicate and a day outside the window); the first day posted again; two sales of Caja typed with a note number in
--- «Nombre o mesa» (one of them a note also recorded from paper). Then once more with the books starting on the second day.
+-- «ventas_papel», JSON text with seven sections in a fixed order (info, dias, notas, caja_con_numero, caja_subida_despues,
+-- rechazadas, bitacora). The file runs as shipped: its first statement makes the paste a read-only transaction. The
+-- scenario, relative to now(): the switch on for the three days before yesterday; the first of them had its register closed
+-- and posted, the other two no register; four notes recorded (one of them voided, one confirmed as another sale than a
+-- look-alike), two refused (a duplicate and a day outside the window); the first day posted again; two sales of Caja typed
+-- with a note number in «Nombre o mesa» (one of them a note also recorded from paper); three sales a till had kept from
+-- the second day, uploaded after that day's notes were registered (two hours ago), and one uploaded before them. Then once
+-- more with the books starting on the second day.
 begin;
 select (public.cr_today() - 4) as d1, (public.cr_today() - 3) as d2, (public.cr_today() - 2) as d3 \gset
 select to_char(:'d1'::date, 'DD') as n1, to_char(:'d2'::date, 'DD') as n2 \gset
@@ -67,6 +69,24 @@ select public.pos_record_sale(jsonb_build_object('id', '55000000-0000-4000-8000-
          'guest_name', :'n1' || '-009', 'items', jsonb_build_array(jsonb_build_object('item_name', 'Americano', 'price_crc', 1500, 'qty', 1)))) ->> 'ok' as c2 \gset
 reset role;
 select test.eq(:'c1' || ' ' || :'c2', 'true true', 'fixture: two sales of Caja with a note number in «Nombre o mesa»');
+-- a till that kept four sales of the second day: 11:05 and 18:00 like the two notes of that day (₡1700 SINPE, 1× Americano),
+-- 15:00 something else; the one of 16:00 it uploaded before the notes were registered (its time set back below)
+create function pg_temp.kept(k text, t text, meth text, item text, price int) returns text language sql as $$
+  select public.pos_record_sale(jsonb_build_object('id', '55000000-0000-4000-8000-0000000000' || k, 'created_at', public.cr_day_start(public.cr_today() - 3) + t::interval,
+           'payment_method', meth, 'total_crc', price, 'station', 'Terraza',
+           'items', jsonb_build_array(jsonb_build_object('item_name', item, 'price_crc', price, 'qty', 1)))) ->> 'ok'
+$$;
+select test.login('cafe'); set role authenticated;
+select test.eq(pg_temp.kept('d1', '11:05', 'sinpe', 'Americano', 1700) || ' ' || pg_temp.kept('d2', '15:00', 'card', 'Latte', 2000) || ' '
+               || pg_temp.kept('d3', '16:00', 'sinpe', 'Americano', 1700) || ' ' || pg_temp.kept('d4', '18:00', 'sinpe', 'Americano', 1700),
+               'true true true true', 'fixture: a till uploads four sales it had kept from the second day');
+reset role;
+-- the notes were registered two hours ago, the 16:00 sale reached the server three hours ago (no trigger: the rows stay
+-- as they are otherwise; paper notes cannot be changed through the café's functions)
+set local session_replication_role = replica;
+update public.paper_notes set entered_at = entered_at - interval '2 hours';
+update public.orders set received_at = now() - interval '3 hours' where id = '55000000-0000-4000-8000-0000000000d3';
+set local session_replication_role = origin;
 
 -- 2) the file as shipped, in a savepoint (see 530 for why everything seen inside goes to psql variables) --------------------
 \set QUIET on
@@ -101,12 +121,13 @@ select p[1] as header, array_length(p, 1) - 1 as n_rows, p[2] as cell, pg_temp.j
 select test.eq((select header from t550), 'ventas_papel', 'one column, named ventas_papel');
 select test.eq((select n_rows from t550), 1, 'one row');
 select test.ok((select js is not null from t550), 'the cell is valid JSON');
-select test.eq((select string_agg(k, ' ' order by n) from t550, json_object_keys(js) with ordinality x(k, n)), 'info dias notas caja_con_numero rechazadas bitacora', 'the six sections, in this order');
+select test.eq((select string_agg(k, ' ' order by n) from t550, json_object_keys(js) with ordinality x(k, n)), 'info dias notas caja_con_numero caja_subida_despues rechazadas bitacora',
+               'the seven sections, in this order');
 create function pg_temp.val(variadic path text[]) returns text language sql stable as $$ select j #>> path from t550 $$;
 
 -- info
 select test.eq(pg_temp.val('info', 'solo_lectura'), 'on', 'info: read only');
-select test.eq(pg_temp.val('info', 'informe'), 'Canopy OS · ventas en papel · solo lectura · v2', 'info: its name and version');
+select test.eq(pg_temp.val('info', 'informe'), 'Canopy OS · ventas en papel · solo lectura · v3', 'info: its name and version');
 select test.eq(pg_temp.val('info', 'migracion'), (select max(version)::text from canopy.migrations), 'info: the migration (the newest applied: 41 or later)');
 select test.eq(pg_temp.val('info', 'interruptor', 'encendido') || ' · ' || pg_temp.val('info', 'interruptor', 'desde') || ' · ' || pg_temp.val('info', 'interruptor', 'hasta')
                || ' · ' || pg_temp.val('info', 'interruptor', 'aprobo_el_contador') || ' · ' || pg_temp.val('info', 'interruptor', 'donde_consta'),
@@ -144,6 +165,25 @@ select test.ok((select bool_and(n ->> 'recibo' ~ '^[0-9]+$' and n -> 'marcas' @>
                'notas: each with its receipt and the server''s flags');
 select test.ok((select n ->> 'anulada' ~ ' · Nota en papel anulada: era de otro día$' from t550, jsonb_array_elements(j -> 'notas') n where n ->> 'numero' = 'P' || :'n1' || '-002'),
                'notas: the void says when and why');
+-- caja_subida_despues: the three sales of the second day uploaded after its first note was registered, with the notes like
+-- them; the one uploaded before is not there, nor any sale of a day without notes
+select test.eq((select string_agg((c ->> 'dia') || ' ' || (c ->> 'marcada') || ' · ' || (c ->> 'total') || ' ' || (c ->> 'forma') || ' · ' || (c ->> 'productos') || ' · '
+                                  || (c ->> 'aparato') || ' · ' || (c ->> 'posible_doble') || ' · '
+                                  || coalesce((select string_agg((x ->> 'numero') || ' ' || (x ->> 'hora') || ' (' || (x ->> 'por_que') || ')', ', ' order by n)
+                                                 from jsonb_array_elements(c -> 'notas_parecidas') with ordinality e(x, n)), 'ninguna'), E'\n' order by m)
+                  from t550, jsonb_array_elements(j -> 'caja_subida_despues') with ordinality f(c, m)),
+               :'d2' || ' 11:05 · 1700 SINPE · 1× Americano · Terraza · true · P' || :'n2' || '-001 11:00 (mismo total y forma de pago, a menos de una hora · '
+               || 'mismos productos, total y forma de pago), P' || :'n2' || '-002 11:20 (mismo total y forma de pago, a menos de una hora · mismos productos, total y forma de pago)' || E'\n'
+               || :'d2' || ' 15:00 · 2000 tarjeta · 1× Latte · Terraza · false · ninguna' || E'\n'
+               || :'d2' || ' 18:00 · 1700 SINPE · 1× Americano · Terraza · true · P' || :'n2' || '-001 11:00 (mismos productos, total y forma de pago), P' || :'n2'
+               || '-002 11:20 (mismos productos, total y forma de pago)',
+               'caja_subida_despues: each sale uploaded after the day''s first note, by the time it was rung, with the notes like it and why');
+select test.eq((select string_agg(distinct (c ->> 'primera_nota_registrada') || ' < ' || (c ->> 'subio'), ' | ') from t550, jsonb_array_elements(j -> 'caja_subida_despues') c),
+               to_char((now() - interval '2 hours') at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI') || ' < '
+               || to_char(now() at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'),
+               'caja_subida_despues: when the day''s first note was registered and when each sale reached the server');
+select test.ok((select bool_and(c ->> 'recibo' ~ '^[0-9]+$' and c -> 'marcas' @> '["late_sync"]') from t550, jsonb_array_elements(j -> 'caja_subida_despues') c),
+               'caja_subida_despues: each with its receipt and the server''s flags (late_sync)');
 -- rechazadas
 select test.eq((select string_agg(r ->> 'numero' || ' · ' || (r ->> 'motivo'), ' | ' order by r ->> 'motivo') from t550, jsonb_array_elements(j -> 'rechazadas') r),
                'P' || to_char(public.cr_today() - 1, 'DD') || '-001 · día fuera de los permitidos | P' || :'n2' || '-002 · parecida a otra venta (del sistema, otra nota, una venta de Caja '

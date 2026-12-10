@@ -17,9 +17,10 @@
 set -euo pipefail
 export LC_ALL=C GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# The home page's card for the tribute to Gabriel Barboza Villalobos (D-069) and his family's corrections to the tribute
-# page (D-070): no new file; the only files of BASE it may change are the home page, its Spanish strings and the tribute
-# page's text. His portrait and the sitemap, published with v2026.11.09-1 (D-068), stay byte for byte
+# Since v2026.11.10-1 (cb1d740) the home page's card for the tribute to Gabriel Barboza Villalobos (D-069) is published; his
+# family's corrections to the tribute page (D-070, 053ddbd, tagged v2026.11.11-1 but never published) are not: no new
+# file; the only files of BASE it may change are the home page, its Spanish strings and the tribute page's text. His
+# portrait and the sitemap, published with v2026.11.09-1 (D-068), stay byte for byte
 NEW=()
 CHANGED=(website/index.html website/lang.js website/gabriel-barboza.html)
 # Version 0 of the plan after the November outage (sales noted on paper, recorded with their real date): migration 0041
@@ -176,4 +177,9 @@ if [ "$rc" -ne 0 ] || [ -s "$W/bad" ] || [ "$np" -ne 1 ]; then
   sed 's/^/        /' "$W/bad"
   exit 1
 fi
-echo "  ok    no tocar: website/ ($ns archivos), supabase/migrations/ ($nm) y pages.yml idénticos byte a byte a la versión publicada $TAG ($B7, $tag_es) en el árbol y en el índice; $nn archivo(s) nuevo(s) y $nc cambiado(s), todos de las listas de esta versión · website/ ($ns files), supabase/migrations/ ($nm) and pages.yml byte for byte the published release $TAG ($B7, $tag_en) in the working tree and the index; $nn new file(s) and $nc changed, all on the lists of this version"
+# what the line says of pages.yml is what it is: changed (it is on CHANGED) or the same bytes, in the tree or the index
+PY=.github/workflows/pages.yml
+if [ "$(g rev-parse "$BASE:$PY")" = "$(g hash-object --no-filters "$TOP/$PY")" ] && [ "$(g rev-parse "$BASE:$PY")" = "$(g rev-parse ":$PY")" ]; then
+  py_es="pages.yml idéntico"; py_en="pages.yml the same"
+else py_es="pages.yml cambiado, está en la lista"; py_en="pages.yml changed, it is on the list"; fi
+echo "  ok    no tocar: frente a la versión publicada $TAG ($B7, $tag_es), en el árbol y en el índice: de website/ ($ns archivos), supabase/migrations/ ($nm) y pages.yml, $nc cambiado(s) y $nn nuevo(s), todos de las listas de esta versión ($py_es); lo demás, idéntico byte a byte · against the published release $TAG ($B7, $tag_en), in the working tree and the index: of website/ ($ns files), supabase/migrations/ ($nm) and pages.yml, $nc changed and $nn new, all on the lists of this version ($py_en); the rest byte for byte the same"

@@ -1,5 +1,5 @@
 -- =====================================================================================================
--- Canopy OS · VENTAS EN PAPEL: QUÉ SE REGISTRÓ, QUIÉN, Y QUÉ FALTA EN LOS LIBROS (SOLO LECTURA: no cambia nada) · v2
+-- Canopy OS · VENTAS EN PAPEL: QUÉ SE REGISTRÓ, QUIÉN, Y QUÉ FALTA EN LOS LIBROS (SOLO LECTURA: no cambia nada) · v3
 -- Supabase → SQL Editor → New query → pegar TODO → Run. Resultado: UNA celda ("ventas_papel").
 -- Pegue en una ventana nueva y vacía, sin dejar texto seleccionado y sin cambiar el rol del editor (postgres).
 -- Clic derecho en la celda → Copy cell, y péguela en un archivo o en el chat. Se puede correr las veces que haga falta:
@@ -26,12 +26,19 @@
 --   caja_con_numero  cada venta de Caja (vigente, desde el primer día permitido) cuyo «Nombre o mesa» o nota parece un número
 --               de nota en cualquier forma («P24-001», «Nota P24 1», «24-001»): la nota que sería y si esa nota también se
 --               registró desde el papel («posible_doble»: la misma venta contaría dos veces; la decide el contador)
+--   caja_subida_despues  cada venta de Caja (vigente) de un día con notas que llegó al servidor DESPUÉS de que se registró
+--               la primera nota de ese día (una caja que la tenía guardada sin internet y la subió tarde): cuándo se marcó,
+--               cuándo subió, y al lado las notas vigentes de ese día que se le parecen (mismo total y forma de pago a menos
+--               de una hora, o los mismos productos con el mismo total y forma de pago). Al registrar esas notas la página
+--               no podía ver esta venta todavía: si una nota es la misma venta, contaría dos veces («posible_doble»; la
+--               decide el contador con el papel)
 --   rechazadas  cada nota que la página no registró, con el PIN correcto, y por qué (ya estaba, ya digitada en Caja,
 --               parecida a una venta del sistema sin confirmar, día fuera de lo permitido…)
 --   bitacora    los cambios del interruptor y cuántas veces se abrió la página
 -- Qué NO puede decir: las notas que nadie digitó todavía; si una nota repite una venta que subió una caja con otro total u
---   otra hora (eso lo dice el cotejo contra el papel, en la página); ni una nota digitada en Caja sin su número después del
---   día siguiente a los permitidos (eso lo dice el equipo: docs/ACTIVACION-VENTAS-PAPEL.md §3).
+--   otra forma de pago (caja_subida_despues lista esa venta, pero sin notas parecidas: eso lo dice el cotejo contra el
+--   papel); ni una nota digitada en Caja sin su número después del día siguiente a los permitidos (eso lo dice el equipo:
+--   docs/ACTIVACION-VENTAS-PAPEL.md §3).
 -- Contiene montos, productos y nombres del equipo y del contador. No muestra PIN, contraseñas, claves ni tokens; el correo de
 -- quien cambió el interruptor se tapa.
 -- No cambie nada.
@@ -82,7 +89,7 @@ libros as (
 ),
 s_info as (
   select json_build_object(
-    'informe', 'Canopy OS · ventas en papel · solo lectura · v2',
+    'informe', 'Canopy OS · ventas en papel · solo lectura · v3',
     'generado', to_char(now() at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'),
     'solo_lectura', current_setting('transaction_read_only'),
     'migracion', (select max(version) from canopy.migrations),
@@ -176,6 +183,46 @@ s_caja as (
      and not exists (select 1 from public.paper_notes pn where pn.order_id = o.id)
      and o.created_at >= coalesce((select public.cr_day_start(min(x.dia)) from dias x), now())
 ),
+-- sales of the tills on a day with notes that reached the server after that day's first note was registered (kept on a
+-- device and uploaded late): the page could not show them as look-alikes when those notes went in. Next to each, the
+-- standing notes of that day with the same total and method, within an hour or with the same products
+s_subida as (
+  select coalesce(json_agg(json_build_object(
+    'dia', o.business_date, 'marcada', to_char(coalesce(o.rung_at, o.created_at) at time zone 'America/Costa_Rica', 'HH24:MI'),
+    'subio', to_char(o.received_at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'),
+    'primera_nota_registrada', to_char(pr.primera at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'),
+    'recibo', o.receipt_no, 'aparato', o.station, 'forma', coalesce((select nombre from pago where metodo = o.payment_method), o.payment_method),
+    'total', o.total_crc,
+    'productos', (select string_agg(i.qty || '× ' || i.item_name, ', ' order by i.id) from public.order_items i where i.order_id = o.id),
+    'marcas', o.flags,
+    'notas_parecidas', coalesce(pa.notas, '[]'::json),
+    'posible_doble', pa.notas is not null
+  ) order by o.business_date, coalesce(o.rung_at, o.created_at), o.id), '[]'::json) as v
+    from public.orders o
+    join (select business_date as dia, min(entered_at) as primera from public.paper_notes group by business_date) pr on pr.dia = o.business_date
+    cross join lateral (select (select string_agg(k || '×' || n, ' + ' order by k)
+                                  from (select lower(i.item_name) as k, sum(i.qty) as n from public.order_items i where i.order_id = o.id group by 1) t) as llave) ll
+    cross join lateral (
+      select json_agg(json_build_object('numero', x.number, 'hora', to_char(x.sold_at at time zone 'America/Costa_Rica', 'HH24:MI'), 'total', x.total_crc,
+                                        'productos', x.productos, 'registrada', to_char(x.entered_at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'),
+                                        'por_que', concat_ws(' · ', case when x.cerca then 'mismo total y forma de pago, a menos de una hora' end,
+                                                                    case when x.mismos then 'mismos productos, total y forma de pago' end))
+                      order by x.sold_at, x.number) as notas
+        from (select z.* from (
+              select pn.number, pn.sold_at, pn.total_crc, pn.entered_at,
+                     (select string_agg((y ->> 'qty') || '× ' || (y ->> 'name'), ', ') from jsonb_array_elements(pn.lines) y) as productos,
+                     pn.sold_at between coalesce(o.rung_at, o.created_at) - interval '60 minutes' and coalesce(o.rung_at, o.created_at) + interval '60 minutes' as cerca,
+                     (select string_agg(k || '×' || n, ' + ' order by k)
+                        from (select lower(y ->> 'name') as k, sum((y ->> 'qty')::int) as n from jsonb_array_elements(pn.lines) y group by 1) t) = ll.llave as mismos
+                from public.paper_notes pn join public.orders po on po.id = pn.order_id
+               where pn.business_date = o.business_date and po.voided_at is null and pn.total_crc = o.total_crc and pn.payment_method = o.payment_method) z
+               where z.cerca or z.mismos order by z.sold_at, z.number limit 10) x) pa
+   where o.received_at > pr.primera
+     and o.voided_at is null and coalesce(o.paid, true) and o.part_of is null and o.refund_of is null and o.refunded_at is null
+     and coalesce(o.status, '') <> 'cancelled'
+     and not exists (select 1 from public.orders x where x.refund_of = o.id and x.voided_at is null)
+     and not exists (select 1 from public.paper_notes pn where pn.order_id = o.id)
+),
 s_rechazadas as (
   select coalesce(json_agg(json_build_object(
     'cuando', to_char(a.at at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'), 'numero', a.target_id,
@@ -195,4 +242,5 @@ s_bitacora as (
     'anulaciones', (select count(*) from public.audit_log a where a.action = 'papel_anular')) as v
 )
 select json_build_object('info', (select v from s_info), 'dias', (select v from s_dias), 'notas', (select v from s_notas),
-                         'caja_con_numero', (select v from s_caja), 'rechazadas', (select v from s_rechazadas), 'bitacora', (select v from s_bitacora))::text as ventas_papel;
+                         'caja_con_numero', (select v from s_caja), 'caja_subida_despues', (select v from s_subida), 'rechazadas', (select v from s_rechazadas),
+                         'bitacora', (select v from s_bitacora))::text as ventas_papel;

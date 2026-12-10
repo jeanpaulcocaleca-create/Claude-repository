@@ -84,6 +84,8 @@ select test.eq((select count(*)::int from g47 g join pg_class c on c.oid = g.t::
 \pset tuples_only off
 \pset format aligned
 select test.eq((:'j625'::jsonb) -> 'migrations_missing', '[47]'::jsonb, '2 release-check.sql: migrations_missing = [47]');
+\set hdr625 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0047.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq((:'j625'::jsonb) -> 'migrations_missing', nullif(:'hdr625', '')::jsonb, '2 the header of reversion-0047.sql says the migrations_missing that release-check.sql gives');
 select test.eq((:'j625'::jsonb) -> 'functions_missing', '[]'::jsonb, '2 release-check.sql: no function the pages need is missing (they work without 0047: today''s reads)');
 select test.eq((:'j625'::jsonb) -> 'anon_can_run', '["canopy_schema_version", "order_status", "pantalla_datos", "pantalla_sello", "place_room_order", "room_lookup"]'::jsonb,
                '2 release-check.sql: a visitor runs what it ran before 0047');

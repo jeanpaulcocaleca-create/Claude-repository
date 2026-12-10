@@ -392,7 +392,7 @@ sobre producción. Una línea por archivo (entre paréntesis, las comprobaciones
   nada más (las 56 de la 0039 siguen funcionando), no borra datos (los pagos registrados y aplicados, sus asientos, la cuenta
   1160, los mapeos y la regla ampliada quedan), Contabilidad sigue viendo los pagos aplicados; la 0040 se aplica otra vez
   igual. Dos veces.
-- `tests/sql/530_recuperacion_interrupcion.test.sql` (44): `supabase/tools/recuperacion-interrupcion.sql`, el informe de solo
+- `tests/sql/530_recuperacion_interrupcion.test.sql` (44; 55 desde D-083): `supabase/tools/recuperacion-interrupcion.sql`, el informe de solo
   lectura del dueño para después de un corte del servicio (D-071). Con un corte armado (ventas normales, un silencio de más
   de 18 horas, tres ventas guardadas en dos cajas que suben después, la caja de ese día cerrada y asentada antes de la
   última, un turno sin salida, un respaldo fallido y uno bueno) devuelve una fila con una celda de JSON válido y sus ocho
@@ -520,14 +520,14 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
   - «Asentar desde … hasta …» (`papel_asentar`): niega un día anterior al primer día de los libros, nombrándolo; solo días pasados; el café no asienta.
   - Cada negativa con el PIN correcto queda en la bitácora con su motivo y en orden; las de PIN no.
   - Los permisos: nunca anon; las tablas con RLS y sin lectura directa.
-- `tests/sql/545_reversion_0041.test.sql` (25): `reversion-0041.sql` sola, dos veces. En el árbol integrado revierte antes la 0043 y la 0042.
+- `tests/sql/545_reversion_0041.test.sql` (25; 26 desde D-083): `reversion-0041.sql` sola, dos veces. En el árbol integrado revierte antes la 0043 y la 0042.
   - Se niega con una migración posterior.
   - Deja el interruptor apagado, con su última aprobación y una línea en la bitácora.
   - Quita exactamente 13 funciones y el disparador del inventario.
   - No cambia ningún registro del negocio (las notas, sus ventas, el inventario), y las tablas siguen protegidas.
   - Con la 0041 revertida (la 0047, la 0046, la 0045, la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`, las seis funciones de las páginas y las siete de la 0046; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
   - La 0041 se aplica otra vez igual: empieza apagada y no registra hasta encenderla, y sigue sabiendo la nota registrada.
-- `tests/sql/550_ventas_papel_herramienta.test.sql` (41): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, y dos ventas de Caja con un número de nota en «Nombre o mesa». Comprueba:
+- `tests/sql/550_ventas_papel_herramienta.test.sql` (41; 45 desde D-083): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, y dos ventas de Caja con un número de nota en «Nombre o mesa». Comprueba:
   - una fila con una celda de JSON válido y sus seis partes en orden;
   - «solo_lectura: on», la versión v2, la migración (la más nueva aplicada: la prueba la compara con la mayor de `canopy.migrations`) y el interruptor con su aprobación;
   - por día: la caja, el papel por forma de pago, lo que falta en los libros (₡1 300 en 1120) y `al_dia`;
@@ -557,10 +557,13 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
 
 No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local y la imitación local de Supabase (`tests/e2e/gateway.js`), nunca sobre producción. Una línea por archivo; entre paréntesis, las comprobaciones de la última corrida (2026-12-09).
 
+- `tests/sql/concurrency-papel.sh` (8, D-083): con dos conexiones a la vez, en una base propia, dos encargados
+  registran la misma nota de papel: una queda, la otra contesta «ya registrada» y queda anotada; en orden fijo, la
+  segunda espera a la primera; dos notas distintas a la vez, las dos quedan, sin bloqueo mutuo.
 - `tests/sql/560_fotos_tope.test.sql` (18):
   - La 0042 deja el depósito `menu-photos` público, con 1 MB por archivo y solo JPEG, PNG y JSON, y guarda lo que tenía antes.
   - No toca ninguna fila de `storage.objects` ni del café, y no crea el depósito donde no existe.
-- `tests/sql/565_reversion_0042.test.sql` (18):
+- `tests/sql/565_reversion_0042.test.sql` (18; 20 desde D-083):
   - `reversion-0042.sql` se niega cuando no corresponde y devuelve exactamente el tope y los tipos de antes.
   - La 0042 se vuelve a aplicar igual que la primera vez.
   - En el árbol integrado, la 560 y la 565 revierten primero la 0043: una reversión se niega con una migración posterior aplicada.
@@ -671,7 +674,7 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
 - El «too_many» por visita sigue; los visitantes solo pueden preguntar.
 - Nuevo: 200 filas con hora futura (de antes de la 0043) no llenan ningún tope, y el tope del minuto sigue contando las de ahora.
 
-**`tests/sql/575_reversion_0043.test.sql`** (19):
+**`tests/sql/575_reversion_0043.test.sql`** (19; 20 desde D-083):
 - La reversión se niega con una migración posterior o con la 0043 ya quitada.
 - Quita exactamente la función, el disparador y el índice, sin tocar filas.
 - La 0028 sigue; `migrations_missing` = `[43, 44, 45, 46, 47]` (la 0047, la 0046, la 0045 y la 0044 se revierten antes).
@@ -797,7 +800,7 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
     - si la cuenta pudiera más.
   - Quitarla no deja nada.
   - Corre con el candado de la cuenta del servidor compartido (`-- cluster-lock`).
-- **`tests/sql/585_reversion_0044.test.sql` (16):** la reversión y la vuelta a aplicar; después `migrations_missing` = `[44]`.
+- **`tests/sql/585_reversion_0044.test.sql` (16; 17 desde D-083):** la reversión y la vuelta a aplicar; después `migrations_missing` = `[44]`.
   Desde la integración de las versiones 5 y 6 revierte antes la 0046 y la 0045, y desde la de la versión 7 también,
   primero, la 0047: `[44, 45, 46, 47]` y las siete funciones de la 0046.
 - **`tests/sql/440_pantallas.test.sql` (181):** acepta el `search_path` más seguro de `pantalla_sello`.
@@ -840,7 +843,9 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
   - S8: un precio cambiado y devuelto mientras la TV baja el menú no se queda en pantalla («al día» con un precio que la base ya no tiene).
   - S8 también en la Pantalla B (una diapositiva de producto) y en el tablero viejo: cada página tiene su propia copia de la regla, y cambiarla en cualquiera de las dos hace fallar la prueba (comprobado).
   - `370_pantalla_menu` (34), `380_pantalla_promos` (31), `390_pantallas_admin` (27) y `445_fotos_publicas` (9) siguen pasando con el sello y la copia de cada foto juntos.
-- **lint 18** (`tests/tools/test-release-contains-live.sh`, 9 casos, en repositorios de prueba desechables, sin red): la comprobación que el asistente corre antes de nombrar un commit para publicar (`tests/tools/release-contains-live.sh`) dice 0 solo si el commit contiene el de la versión publicada hoy, 1 si no (por ejemplo, la versión 0 sola después de publicada la versión 1) y 2 si no puede saberlo (sin `gh-pages`, un mensaje de publicación escrito a mano, un nombre que no es un commit).
+- **lint 18** (`tests/tools/test-release-contains-live.sh`, 9 casos; 15 desde D-083, en repositorios de prueba desechables, sin red): la comprobación que el asistente corre antes de nombrar un commit para publicar (`tests/tools/release-contains-live.sh`) dice 0 solo si el commit contiene el de la versión publicada hoy, 1 si no (por ejemplo, la versión 0 sola después de publicada la versión 1) y 2 si no puede saberlo (sin `gh-pages`, un mensaje de publicación escrito a mano, un nombre que no es un commit).
+- **lint 22** (`tests/pantallas/test-no-tocar.sh`, 10 casos, D-083, en un repositorio de prueba desechable): la línea
+  «ok» de `tests/pantallas/no-tocar.sh` dice si `pages.yml` cambió frente a la versión publicada, y nunca lo contrario.
 - **lint 19:** la regla para volver al plan gratuito es un solo texto: el bloque entre `<!-- regla-volver` y `<!-- fin regla-volver -->` es idéntico en `docs/VOLVER-AL-PLAN-GRATUITO.md` (3.D) y `docs/ACTIVACION-AVISOS.md` (paso 6).
 - **Ensayo:** pasa, con la 0044 en la cadena de migraciones (las páginas en vivo y las del reinicio).
 - **Corrida completa** (`tests/run.sh`, 9 de diciembre, en el árbol integrado de las versiones 0 a 4, con Chromium
@@ -902,7 +907,7 @@ paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el 
   otro de una venta pueden tenerla igual: entonces la de antes tiene más transacciones en curso (`nxip`), y con la regla
   de la caja (`xmax` menor, o igual con más en curso) ninguna mirada es más vieja que la anterior. Con un sello mal hecho («la hora del último pedido») fallan 10 de 16. Usa su
   propia base (`<base de prueba>_conc590`), construida y borrada en cada corrida.
-- **`tests/sql/595_reversion_0045.test.sql` (22):** la reversión se niega con una migración posterior o sin la 0045.
+- **`tests/sql/595_reversion_0045.test.sql` (22; 23 desde D-083):** la reversión se niega con una migración posterior o sin la 0045.
   Desde la integración revierte antes la 0046 (versión 6), y desde la de la versión 7, antes que ella, la 0047. Quita
   las cuatro funciones y el índice, no cambia ningún pedido, el ajuste queda, `release-check.sql` dice `[45, 46, 47]` y
   las siete funciones de la 0046, y aplicar la 0045 otra
@@ -999,7 +1004,7 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
   nada.»; sobre una base cuya última migración es la 0044 (la 0045 revertida) se niega con «Falta aplicar antes la
   migración 45. Esta es la 46; la última aplicada es 44. No se cambió nada.» sin cambiar nada (desde la integración: el
   inicio de la 0046 es `canopy.migration_begin(46, …)`, que pide la 0045).
-- **`tests/sql/605_reversion_0046.test.sql` (30):** `reversion-0046.sql`, con marcas confirmadas, aprobadas y
+- **`tests/sql/605_reversion_0046.test.sql` (30; 31 desde D-083):** `reversion-0046.sql`, con marcas confirmadas, aprobadas y
   rechazadas. Se niega con una migración posterior. Quita exactamente 16 funciones; solo cambian `audit_log` y
   `settings` (el interruptor apagado con su línea); las marcas y revisiones siguen ahí, inmutables, con el ajuste y la
   confirmación. `release-check.sql` da `[46, 47]` y las siete funciones de las páginas (desde la integración de la
@@ -1102,7 +1107,7 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     se lee como el mismo jsonb) y pesa menos que el mismo contenido con los espacios de jsonb; una forma desconocida
     contesta `{ok: false, error: unknown_form}` (también en la habitación, con un código válido); un «tengo» o un «h»
     que no son 64 letras hexadecimales en minúscula (en mayúsculas, uno de más, un texto enorme) cuentan como ninguno.
-- **`tests/sql/625_reversion_0047.test.sql` (17; 18 desde la segunda revisión):** la reversión de las quince funciones
+- **`tests/sql/625_reversion_0047.test.sql` (17; 18 desde la segunda revisión; 19 desde D-083):** la reversión de las quince funciones
   y la vuelta a aplicar. En el árbol integrado revierte solo la 0047: la base queda en la 46. La lista de las quince se
   ordena byte a byte
   (`collate "C"`), como hacen la 595 y la 605 desde `a210cb2`: en una base con otro orden (en GitHub, `en_US.utf8`;
@@ -1136,7 +1141,7 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
 
 **Pruebas del publicador, del vigía y del respaldo**
 
-- **`tests/ops/test-publicador.py` (113; 137 desde la revisión, D-082; 146 desde la segunda revisión):** el
+- **`tests/ops/test-publicador.py` (113; 137 desde la revisión, D-082; 146 desde la segunda revisión; 206 desde D-083):** el
   publicador, con una base de Supabase de
   prueba dentro del mismo programa (solo la biblioteca estándar de Python).
   - Rechaza la llave secreta.
@@ -1161,6 +1166,13 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     2 MB): el primer día baja solo las otras fotos y 16 bytes, guarda la fecha de cada rechazo, y los días 2 a 4 pide
     «si cambió desde entonces» y recibe 304 con 0 bytes; un servidor sin fechas cuesta 16 bytes; después de volver a
     subirla, se copia; P23: un 401, un 402 y un 403 se vuelven a pedir a los 10 minutos, un 404 al día.
+- **`tests/ops/test-copiar-fotos.py` (52, D-083):** la copia de fotos de «Publish website», con una imitación de
+  Supabase dentro del mismo programa: la primera publicación baja todo y anota la fecha de cada foto; la segunda, sin
+  cambios, pregunta «¿cambió desde esa fecha?», recibe 304 y baja 0 bytes; solo se bajan las fotos nuevas o cambiadas;
+  una copia que no coincide con su huella o sin fecha se baja entera; el corte y una foto que falla siguen igual.
+- **`tests/ops/test-publicador.py`, P24 (D-083):** Supabase sin responder, con un reloj simulado: en rojo solo la
+  primera corrida del corte, la que pasa de 8 horas (14 con `--latido 12`) y una por día; en verde las demás, con
+  «Supabase no responde: se mantiene la copia publicada de <hora>»; las fallas propias, en rojo cada vez.
 - **`tests/ops/test-vigia.js` (106):** además de lo de la versión 4, la copia publicada.
   - Avisa una vez si la copia está quieta 8 horas o no se puede leer dos veces, y una vez a la vuelta.
   - Una dirección mal escrita nunca detiene la vigilancia de la base.

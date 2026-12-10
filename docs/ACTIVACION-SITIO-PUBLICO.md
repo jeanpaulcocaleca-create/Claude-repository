@@ -374,6 +374,14 @@ lo mismo con él y sin él.
 - Avisan la corrida en rojo (correo de GitHub), el vigía (`ops/vigia`, si le dio la dirección en el paso 4) y el
   diagnóstico de la Pantalla A y de la Pantalla B («Copia publicada: atrasada», sin la frase «este aparato no puede
   comprobarla (SHA-256)», que en ese aparato es lo normal: ver el paso 6).
+- **Si es Supabase el que no responde** (sin conexión, sin respuesta a tiempo, 402, 408, 429 o un error 5xx), la copia
+  publicada se mantiene y no llega un correo cada 10 minutos (D-083). Quedan en rojo solo tres corridas: la primera
+  del corte, la que corre cuando la copia pasa de 8 horas (14 con Cloudflare y `--latido 12`) y, después, una por día.
+  Las demás quedan en verde: su resumen dice «Supabase no responde: se mantiene la copia publicada de <hora>» y cuándo
+  toca el próximo aviso. Cuando Supabase vuelve, el resumen dice «Supabase volvió a responder». Las fallas propias del
+  publicador (una lectura rara o falsificada, un 401, 403 o 404, un error inesperado, una publicación que falla)
+  siguen en rojo en cada corrida (`ops/publicador/README.md`, «Supabase no responde»). Se probó solo con un reloj
+  simulado, contra una imitación local de Supabase.
 - Qué revisar: en el repositorio aparte, Actions → «Publicar menú y fotos». En rojo, abra la última corrida y lea su
   resumen: dice por qué no publicó. Apagado («disabled»): botón «Enable workflow».
 - GitHub apaga un horario tras 60 días sin actividad. El flujo hace un commit semanal (`latido.txt`) para evitarlo.

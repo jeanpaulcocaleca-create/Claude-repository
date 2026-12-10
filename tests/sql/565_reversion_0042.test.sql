@@ -83,6 +83,9 @@ select test.eq((select string_agg(k, ' ') from (select k, v from d42 except sele
 \pset tuples_only off
 \pset format aligned
 select test.eq(((:'j565'::jsonb) -> 'migrations_applied') @> '[42]'::jsonb, false, '3 release-check.sql: 42 no longer applied');
+select test.eq((:'j565'::jsonb) -> 'migrations_missing', '[42, 43, 44, 45, 46, 47]'::jsonb, '3 release-check.sql: migrations_missing = [42 to 47] (43 to 47 reverted first)');
+\set hdr565 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0042.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq((:'j565'::jsonb) -> 'migrations_missing', nullif(:'hdr565', '')::jsonb, '3 the header of reversion-0042.sql says the migrations_missing that release-check.sql gives');
 select test.eq((:'j565'::jsonb) -> 'storage_policies_missing', '[]'::jsonb, '3 release-check.sql: every Storage rule still there');
 -- the reversal again: refused (0042 is not applied)
 savepoint again;
