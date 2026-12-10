@@ -79,11 +79,20 @@ async function comoVisitante(ruta, init) {
   let body = null; try { body = await r.json(); } catch (e) {}
   return { status: r.status, body };
 }
-/* the pages before this version (the cached copy a TV or a phone may still run): website/ as it was in the commit
-   before the one that added sitio.js (while it is not committed yet: HEAD's); a folder to lay over website/ (OVERLAY) */
+/* the pages before this version (the cached copy a TV or a phone may still run): website/ as it was in b2165f8, the
+   commit version 7 was built on (its six public pages are those of the commit before sitio.js was added, byte for byte);
+   a folder to lay over website/ (OVERLAY). A shallow checkout without that commit (GitHub's CI clones one commit, where
+   «the commit before the one that added sitio.js» does not exist) fetches that one commit by its SHA, as spec 460's
+   test 11 does (no ref, no tag, no FETCH_HEAD written); when it still cannot be read the test fails and says why */
+const ANTES_V7 = 'b2165f889a5f4768cf9a6e58fc319bcbd9e018d6';
 function paginasViejas(nombres) {
-  const add = spawnSync('git', ['-C', ROOT, 'log', '--diff-filter=A', '--format=%H', '--', 'website/sitio.js'], { encoding: 'utf8' }).stdout.trim().split('\n').pop();
-  const ref = add ? add + '^' : 'HEAD';
+  const git = (args, o) => spawnSync('git', ['-C', ROOT].concat(args), Object.assign({ encoding: 'utf8' }, o || {}));
+  const hay = () => git(['cat-file', '-e', ANTES_V7 + '^{commit}']).status === 0;
+  if (!hay() && git(['rev-parse', '--is-shallow-repository']).stdout.trim() === 'true') {
+    git(['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--depth=1', 'origin', ANTES_V7], { timeout: 120000 });
+  }
+  if (!hay()) throw new Error('the pages before version 7 (' + ANTES_V7.slice(0, 7) + ') are not in this checkout and could not be fetched');
+  const ref = ANTES_V7;
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-viejas-'));
   for (const n of nombres) {
     const r = spawnSync('git', ['-C', ROOT, 'show', ref + ':website/' + n], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });

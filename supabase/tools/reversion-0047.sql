@@ -12,7 +12,8 @@
 --   * Quita la 0047 del registro de migraciones (la base vuelve a la versión anterior).
 -- Qué NO hace: no toca ninguna tabla, regla ni registro. El publicador (ops/publicador), si está en marcha, falla cerrado
 --   desde la siguiente vuelta: no publica nada y deja la última copia buena; desactívelo (docs/ACTIVACION-SITIO-PUBLICO.md).
--- Se niega si la 0047 no está aplicada o si hay una migración posterior aplicada (revierta esa primero: la 0048).
+-- Se niega si la 0047 no está aplicada o si hay una migración posterior aplicada (revierta esa primero; por ejemplo el
+-- contrato de la versión 7, supabase/tools/reversion-0048.sql, con el número que tenga cuando se aplicó).
 -- Después: release-check.sql dice migrations_missing = [47].
 -- =====================================================================================================
 do $$

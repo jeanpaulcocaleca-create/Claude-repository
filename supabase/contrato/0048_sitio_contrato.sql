@@ -1,9 +1,11 @@
 -- =====================================================================================================
 -- Canopy OS · migración 0048 · Sitio público separado, parte 2 (CONTRATO): las tablas dejan de leerse sin sesión
--- NO se aplica con las demás. Espera en supabase/contrato/ hasta que el dueño la aplique a mano, en el paso 6 de
--- docs/ACTIVACION-SITIO-PUBLICO.md: DOS SEMANAS después de que las páginas que leen la copia publicada (versión 7) estén
--- publicadas y funcionando, y con las TV recargadas. Pegar TODO en Supabase → SQL Editor → New query → Run.
--- Requiere: la 0047 aplicada y que sea la última (ver «Para quien integra»). Una sola transacción.
+-- NO se aplica con las demás. Espera en supabase/contrato/ hasta que el dueño la aplique a mano, en el paso 9 de
+-- docs/ACTIVACION-SITIO-PUBLICO.md: al menos DOS SEMANAS después de la 0047, con las páginas que leen la copia publicada
+-- (versión 7) publicadas y funcionando esas dos semanas, cuando cada TV diga «Copia publicada: en uso», y con las TV
+-- recargadas justo antes (paso 8). Pegar TODO en Supabase → SQL Editor → New query → Run.
+-- Requiere: la 0047 aplicada, y que el número de este archivo sea el siguiente al último aplicado (ver «Para quien
+-- integra»). Una sola transacción.
 --
 -- Qué hace
 --   1. Anota, en canopy.sitio_contrato_antes, exactamente lo que se cierra (para que la reversión lo devuelva igual).
@@ -21,28 +23,30 @@
 --      sigue siendo público.
 --      Cerrar también la LECTURA pública de las fotos (depósito privado) es OPCIONAL y no lo hace este archivo: el
 --      publicador necesitaría entonces una sesión propia (un secreto) para copiarlas, y cada foto nueva tardaría en
---      verse hasta la publicación siguiente. Ver la guía, «Opcional: cerrar las fotos».
+--      verse hasta la publicación siguiente. Ver la guía, «Opcional · cerrar también la lectura pública de las fotos».
 -- Qué cambia para el personal: nada. Las cajas, la cocina, el reloj, el Gestor del menú y las demás páginas del personal
 --   leen con su sesión (authenticated), que no cambia.
 -- Qué cambia en la base: una tabla nueva (canopy.sitio_contrato_antes, solo la nota de lo cerrado), permisos de anon y la
 --   lista de roles de las reglas de Storage que dejaban listar las fotos. Ningún registro del negocio se toca.
 -- Lo que se rompe A PROPÓSITO: una página pública VIEJA, guardada en la memoria de un navegador o abierta desde antes en
 --   una TV, que todavía lee las tablas: muestra «no se pudo cargar el menú» (o se queda con lo último que mostró) hasta
---   que se recarga. Por eso el paso 6 de la guía recarga cada TV ANTES de aplicar esto.
+--   que se recarga. Por eso el paso 8 de la guía recarga cada TV ANTES de aplicar esto.
 -- Antes de aplicarla: «Respaldo inmediato» en verde; release-check.sql con anon_reads_tables igual a la lista de arriba.
 -- Después: release-check.sql debe dar anon_reads_tables = [].
 -- Reversión: supabase/tools/reversion-0048.sql (devuelve exactamente lo anotado en el paso 1).
 -- =====================================================================================================
--- Para quien integra: el número es provisional. Esta migración se aplica semanas después de la 0047 y exige ser la
--- siguiente a la última aplicada; si antes se integra otra migración, esa toma el 0048 y esta pasa al número libre
--- siguiente (cambie el número aquí, en reversion-0048.sql y en tests/sql/630 y 635). Se mueve a supabase/migrations/
+-- Para quien integra: el número es provisional. Esta migración se aplica al menos dos semanas después de la 0047 y,
+-- como todas, exige ser la siguiente a la última aplicada; si antes se integra otra migración, esa toma el 0048 y esta
+-- pasa al número libre siguiente el día en que el dueño la vaya a aplicar (cómo renumerarla, archivo por archivo:
+-- docs/ACTIVACION-SITIO-PUBLICO.md, «Renumerar el contrato»). La guardia de abajo exige la 0047 por su número y su
+-- nombre, sea cual sea el número del contrato y lo que se haya aplicado entre las dos. Se mueve a supabase/migrations/
 -- solo cuando el dueño la vaya a aplicar: allí build-db.sh la aplicaría a todas las pruebas.
 select canopy.migration_begin(48, 'sitio_contrato');
 set local lock_timeout = '8s';
 
 do $contrato$
 begin
-  if not exists (select 1 from canopy.migrations where version = 47) then
+  if not exists (select 1 from canopy.migrations where version = 47 and name = 'sitio_publico') then
     raise exception 'Falta la migración 47 (sitio_publico): sin ella las páginas públicas no tendrían qué leer. No se cambió nada.';
   end if;
 end $contrato$;

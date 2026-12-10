@@ -20,6 +20,14 @@ select test.eq(:'out630b'::text, 'ERROR:  La migración 48 (sitio_contrato) ya e
 \set out630c `cd "$(git rev-parse --show-toplevel)" && (echo 'grant select (id) on public.orders to anon;'; cat supabase/contrato/0048_sitio_contrato.sql) | psql -X -q -v ON_ERROR_STOP=1 --single-transaction -d :'db630' 2>&1 | grep -o 'ERROR: .*' | head -1`
 select test.eq(:'out630c'::text, 'ERROR:  Quedan tablas legibles sin sesión (orders): no se cambió nada.',
                '1 a column a visitor could still read (granted by hand): refused, naming the table');
+-- the contract renumbered, as it will be on the day the owner applies it if another migration took 48 meanwhile
+-- (docs/ACTIVACION-SITIO-PUBLICO.md, «Renumerar el contrato»): its own guard asks for 0047 by number and name, whatever
+-- came in between (each probe rolled back)
+\set out630d `cd "$(git rev-parse --show-toplevel)" && (echo 'begin;'; echo "insert into canopy.migrations (version, name) values (48, 'otra de prueba');"; sed -e 's/migration_begin(48,/migration_begin(49,/' -e 's/migration_end(48,/migration_end(49,/' supabase/contrato/0048_sitio_contrato.sql; echo "select 'aplicada:' || string_agg(version::text, ' ' order by version) from canopy.migrations where version >= 47;"; echo 'rollback;') | psql -X -q -At -v ON_ERROR_STOP=1 -d :'db630' 2>&1 | grep -o 'aplicada:.*\|ERROR: .*' | head -1`
+\set out630e `cd "$(git rev-parse --show-toplevel)" && (echo 'begin;'; echo "update canopy.migrations set name = 'otra de prueba' where version = 47;"; echo "insert into canopy.migrations (version, name) values (48, 'otra de prueba');"; sed -e 's/migration_begin(48,/migration_begin(49,/' -e 's/migration_end(48,/migration_end(49,/' supabase/contrato/0048_sitio_contrato.sql; echo 'rollback;') | psql -X -q -At -v ON_ERROR_STOP=1 -d :'db630' 2>&1 | grep -o 'aplicada:.*\|ERROR: .*' | head -1`
+select test.eq(:'out630d'::text, 'aplicada:47 48 49', '1 renumbered to 49 with a 48 in between: it applies over 0047');
+select test.eq(:'out630e'::text, 'ERROR:  Falta la migración 47 (sitio_publico): sin ella las páginas públicas no tendrían qué leer. No se cambió nada.',
+               '1 renumbered to 49, the 47 in the ledger not 0047 (sitio_publico): refused by its own guard');
 
 create function test.data630() returns table (k text, v text) language plpgsql stable as $$
 declare r record;

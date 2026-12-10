@@ -21,7 +21,10 @@ jobs:
     runs-on: ubuntu-24.04
     # the run of 25bc645 took 35 minutes; versions 1 and 4 add about 20 minutes of browser tests locally (about 14 to 16
     # on GitHub, about 50 in all) and versions 5 and 6 add more: 90 keeps a slow runner from ending in a cancelled, red
-    # run (integration review 2026-12-09)
+    # run (integration review 2026-12-09). Measured: a210cb2 (versions 0 to 6) took 75 minutes on GitHub (browser tests
+    # 65.5). Version 7 adds about 3 minutes of browser tests (480 to 483: 176 s of tests locally; GitHub ran the browser
+    # step at about 0.95 of local time) and seconds of SQL and publisher tests: an estimate of about 78, so 90 stays,
+    # with about 12 minutes to spare (D-081). Next split or raise it, with a measured run, before more is added.
     timeout-minutes: 90
     services:
       postgres:
@@ -68,7 +71,7 @@ jobs:
         run: bash tests/run-sql.sh
       - name: Backup pipeline
         run: bash tests/backup/test-backup-pipeline.sh
-      - name: Operations (the outage watch under stand-ins for Google; the usage reading job)
+      - name: Operations (the outage watch under stand-ins for Google; the usage reading job; the public site's publisher)
         run: bash tests/ops/run.sh
       - name: Migration rehearsal (production as it is today, every migration, the live pages; the one-time reset, then the pages on the empty café)
         env:

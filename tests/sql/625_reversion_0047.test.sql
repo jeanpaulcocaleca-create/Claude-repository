@@ -54,7 +54,7 @@ select test.eq(test.diff625('f47', '(select * from test.fns625())') || test.diff
 \o
 set local lock_timeout = 0;   -- as before the reversal (it sets its own for the transaction)
 select test.eq(public.canopy_schema_version(), 46, '2 back at the version before (0046, version 6)');
-select test.eq((select string_agg(f.k, ' ' order by f.k) from f47 f where not exists (select 1 from test.fns625() g where g.k = f.k)),
+select test.eq((select string_agg(f.k, ' ' order by f.k collate "C") from f47 f where not exists (select 1 from test.fns625() g where g.k = f.k)),
                'canopy._sitio_menu(boolean) canopy._sitio_sello(text) canopy._sitio_tablero() sitio_menu() sitio_menu_habitacion(text) sitio_pantalla(text) sitio_publicacion() sitio_tablero() sitio_vivo(text,text)',
                '2 exactly the nine functions of 0047 are gone');
 select test.eq(test.diff625('(select * from f47 where k !~ ''sitio_'')', '(select * from test.fns625())'), '', '2 every other function as it was (text and rights)');

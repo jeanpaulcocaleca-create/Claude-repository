@@ -102,6 +102,9 @@ declare
                        -- 0044: the usage readings (sizes, request counts, estimates against the Free quotas and the summary
                        -- the job printed): about the project, no person, no business record
                        'canopy.consumo_lecturas.estado', 'canopy.consumo_lecturas.datos', 'canopy.consumo_lecturas.resumen',
+                       -- 0047 adds functions only. Version 7's contract (supabase/contrato/, applied later by the owner): what
+                       -- it closed ('tabla:<name>', 'defecto:postgres', 'regla:<rule>') and the rights or roles each had: no person
+                       'canopy.sitio_contrato_antes.cosa', 'canopy.sitio_contrato_antes.valor',
                        'public.bank_accounts.bank', 'public.bank_accounts.currency', 'public.bank_accounts.gl_account', 'public.bank_lines.status',
                        'public.board_group_slides.item_ids', 'public.board_group_slides.kicker', 'public.board_group_slides.title',
                        'public.board_settings.mode', 'public.board_settings.rotation', 'public.board_settings.tagline', 'public.board_settings.theme',
