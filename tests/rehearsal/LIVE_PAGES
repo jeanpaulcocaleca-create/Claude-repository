@@ -8,5 +8,13 @@
 # v2026.10.20-1 (f9cfdef, gh-pages 2ade5f6, 2026-10-20, D-048/D-049), v2026.10.17-1 (671fc0e, gh-pages 1daae6f,
 # 2026-10-18, D-047), v2026.10.15-1 (3b67783, gh-pages 99f698b, 2026-10-16), v2026.10.14-1 (3c7e020, gh-pages ab97d44,
 # 2026-10-15) and the pre-launch build 8950054 (2026-10-09).
-# Update this line only when a new release is published (docs/PUBLICAR.md).
+# Update this line only when a new release is published (docs/PUBLICAR.md). It also stays as «the build from before the
+# release rules» that tests/tools/release-contains-live.sh and tests/tools/live-site-check.sh recognise (D-082).
 77a5fb19e182cda4632f6c82ad368ee017f0b148
+# The releases the owner published after it, newest last: «live-release <tag> <the commit it was built from>». Every commit
+# named for the owner to tag must contain each one: tests/tools/release-contains-live.sh refuses one that does not, with no
+# network, also when gh-pages cannot be read or is the build above (D-083). Add a line when the owner publishes a release;
+# never remove one. v2026.11.10-1: the home page's card for the tribute to don Gabriel (D-069), published 2026-11-10 21:26
+# UTC («Publish website» run #61, gh-pages 66cb289 «Publish website v2026.11.10-1 cb1d740…»; read-only check, 2026-12-10).
+# v2026.11.11-1 (053ddbd, D-070) is tagged but was never published: it has no line.
+live-release v2026.11.10-1 cb1d740a6041068b12d11a54e9e18807cda39e07

@@ -174,5 +174,8 @@ fi
 if grep -rnE '@@[A-Z_]+@@|[A-Z]+_PLACEHOLDER' docs ops 2>/dev/null; then
   bad "a placeholder (@@NAME@@ or …_PLACEHOLDER) is left in docs/ or ops/ (tests/lint.sh 21)"
 fi
+# 22) the «no tocar» guard (tests/pantallas/no-tocar.sh) works and its «ok» line says what is true of pages.yml (D-083:
+#     it said «pages.yml idénticos byte a byte» while pages.yml was changed), tested on a throw-away repository
+bash "$(dirname "$0")/pantallas/test-no-tocar.sh" >/dev/null || bad "tests/pantallas/no-tocar.sh (run tests/pantallas/test-no-tocar.sh)"
 [ "$fail" -eq 0 ] && echo "  ok    lint"
 exit "$fail"

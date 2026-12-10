@@ -43,5 +43,19 @@ expect 2 "gh-pages not written by a release" "$BOTH"
 # no gh-pages at all (no connection, a fork): it cannot tell
 g "$T/dev" push -q "$T/origin.git" --delete gh-pages 2>/dev/null
 expect 2 "no live site branch to read" "$BOTH"
-[ "$fail" -eq 0 ] && echo "  ok    release-contains-live (9 cases)"
+# version 1 recorded as live in tests/rehearsal/LIVE_PAGES (D-083): a commit without it is refused with no network at all,
+# and also when gh-pages is the build from before the release rules; a commit with it goes on to the gh-pages check
+mkdir -p "$T/clone/tests/rehearsal"
+printf '# test\nlive-release v2026.12.10-1 %s\n' "$V1" > "$T/clone/tests/rehearsal/LIVE_PAGES"
+expect 1 "recorded as live, no live site branch: version 0 alone" "$V0"
+expect 1 "recorded as live, no live site branch: the commit before version 1" "$A"
+expect 2 "recorded as live, no live site branch: the merge (contains it, nothing newer could be read)" "$BOTH"
+g "$T/dev" push -q "$T/origin.git" gh-pages 2>/dev/null
+KNOWN="$(g "$T/dev" rev-parse gh-pages)"
+printf '# test\n%s\nlive-release v2026.12.10-1 %s\n' "$KNOWN" "$V1" > "$T/clone/tests/rehearsal/LIVE_PAGES"
+expect 1 "recorded as live, gh-pages the build from before the rules: version 0 alone" "$V0"
+expect 0 "recorded as live, gh-pages the build from before the rules: the merge" "$BOTH"
+printf '# test\nlive-release v2026.12.10-1 %s\n' "$(printf '%040d' 7)" > "$T/clone/tests/rehearsal/LIVE_PAGES"
+expect 2 "the release recorded as live is not in the repository" "$BOTH"
+[ "$fail" -eq 0 ] && echo "  ok    release-contains-live (15 cases)"
 exit "$fail"
