@@ -106,6 +106,8 @@ reset role;
 \pset tuples_only off
 \pset format aligned
 select test.eq((:'j595'::jsonb) -> 'migrations_missing', '[45, 46, 47]'::jsonb, '2 release-check.sql: migrations_missing = [45, 46, 47] (47 and 46 reverted first)');
+\set hdr595 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0045.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq((:'j595'::jsonb) -> 'migrations_missing', nullif(:'hdr595', '')::jsonb, '2 the header of reversion-0045.sql says the migrations_missing that release-check.sql gives');
 select test.eq((:'j595'::jsonb) -> 'functions_missing', '["reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb,
                '2 release-check.sql: no function the pages need is missing but the seven of 0046, reverted first (the pages work without 0045)');
 create temp table d44 as select * from test.data595();

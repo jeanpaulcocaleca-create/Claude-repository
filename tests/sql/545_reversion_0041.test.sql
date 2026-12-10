@@ -102,6 +102,8 @@ select test.throws($$delete from public.paper_notes$$, 'paper_note_immutable', '
 \pset tuples_only off
 \pset format aligned
 select test.eq((:'j545'::jsonb) -> 'migrations_missing', '[41, 42, 43, 44, 45, 46, 47]'::jsonb, '2 release-check.sql: migrations_missing = [41 to 47] (42 to 47 reverted first)');
+\set hdr545 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0041.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq((:'j545'::jsonb) -> 'migrations_missing', nullif(:'hdr545', '')::jsonb, '2 the header of reversion-0041.sql says the migrations_missing that release-check.sql gives');
 select test.eq((:'j545'::jsonb) -> 'functions_missing', '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", "reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb,
                '2 release-check.sql: the six functions of the pages, and the seven of 0046 (reverted first)');
 -- while reverted: the paper sale is an ordinary sale; voiding it in Caja is refused like any sale of a past day; the books post it

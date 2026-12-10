@@ -20,7 +20,7 @@
 --   si hiciera falta, con la corrección de turnos de siempre). El ajuste, su descripción y la confirmación del contador
 --   quedan (son ajustes, no registros).
 -- Se niega si la 0046 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [46].
+-- Después: release-check.sql dice migrations_missing = [46, 47] (la 0047 se revierte antes).
 -- =====================================================================================================
 do $$
 begin

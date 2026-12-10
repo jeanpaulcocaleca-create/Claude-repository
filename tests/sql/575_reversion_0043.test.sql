@@ -96,6 +96,8 @@ select test.eq(test.rows575(), 21, '2 without 0043 the 21st of the minute is kep
 \pset tuples_only off
 \pset format aligned
 select test.eq((:'j575'::jsonb) -> 'migrations_missing', '[43, 44, 45, 46, 47]'::jsonb, '2 release-check.sql: migrations_missing = [43, 44, 45, 46, 47] (44 to 47 reverted first)');
+\set hdr575 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0043.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq((:'j575'::jsonb) -> 'migrations_missing', nullif(:'hdr575', '')::jsonb, '2 the header of reversion-0043.sql says the migrations_missing that release-check.sql gives');
 select test.eq((:'j575'::jsonb) -> 'functions_missing', '["reloj_guardada_confirmar", "reloj_guardada_subir", "reloj_guardadas_estado", "reloj_guardadas_lista", "reloj_guardadas_periodo", "reloj_guardadas_revisar", "reloj_marcar"]'::jsonb, '2 release-check.sql: no function the pages need is missing but the seven of 0046 (reverted first)');
 create temp table d42 as select * from test.data575();
 
