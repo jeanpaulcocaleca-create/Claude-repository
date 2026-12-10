@@ -525,7 +525,7 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
   - Deja el interruptor apagado, con su última aprobación y una línea en la bitácora.
   - Quita exactamente 13 funciones y el disparador del inventario.
   - No cambia ningún registro del negocio (las notas, sus ventas, el inventario), y las tablas siguen protegidas.
-  - Con la 0041 revertida (la 0046, la 0045, la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44, 45, 46]`, las seis funciones de las páginas y las siete de la 0046; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
+  - Con la 0041 revertida (la 0047, la 0046, la 0045, la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`, las seis funciones de las páginas y las siete de la 0046; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
   - La 0041 se aplica otra vez igual: empieza apagada y no registra hasta encenderla, y sigue sabiendo la nota registrada.
 - `tests/sql/550_ventas_papel_herramienta.test.sql` (41): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, y dos ventas de Caja con un número de nota en «Nombre o mesa». Comprueba:
   - una fila con una celda de JSON válido y sus seis partes en orden;
@@ -549,7 +549,7 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
   - Ventas: muestra la marca y la nota; el menú no cambia y queda en una fila a 1280 px; la línea a la página solo con el interruptor encendido.
   - Reloj › Horas y equipo › «Otra semana»: abre una semana de hace 15 días; la fecha va en la fila de pestañas; la bitácora nombra las acciones nuevas en inglés y en español; el título en español.
 - Ajustadas por la 0041:
-  - Las pruebas de reversión encadenadas (`340`, `360`, `370`, `400`, `420`, `450`, `470`, `480`, `500`, `520` y `525`) revierten antes la 0041 y esperan la 41 y sus seis funciones de las páginas en `release-check.sql` (con `papel_asentar`). Desde la integración revierten primero la 0043 y la 0042, y esperan también la 42 y la 43.
+  - Las pruebas de reversión encadenadas (`340`, `360`, `370`, `400`, `420`, `450`, `470`, `480`, `500`, `520` y `525`) revierten antes la 0041 y esperan la 41 y sus seis funciones de las páginas en `release-check.sql` (con `papel_asentar`). Desde las integraciones revierten primero las posteriores, de la 0047 a la 0042 (la más nueva primero), y esperan también de la 42 a la 47.
   - El navegador `300_recipes` revierte también la 0043, la 0042 y la 0041.
   - En `340_pin_autofill` hay 23 casillas de PIN (la de «Ventas en papel»).
 
@@ -674,7 +674,7 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
 **`tests/sql/575_reversion_0043.test.sql`** (19):
 - La reversión se niega con una migración posterior o con la 0043 ya quitada.
 - Quita exactamente la función, el disparador y el índice, sin tocar filas.
-- La 0028 sigue; `migrations_missing` = `[43, 44, 45, 46]` (la 0046, la 0045 y la 0044 se revierten antes).
+- La 0028 sigue; `migrations_missing` = `[43, 44, 45, 46, 47]` (la 0047, la 0046, la 0045 y la 0044 se revierten antes).
 - La 0043 se aplica otra vez igual, dos veces.
 
 **`tests/e2e/specs/446_chat_guardia.spec.js`** (3; antes 445, número que usa otra versión), con el código del chat de la portada publicada:
@@ -798,8 +798,8 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
   - Quitarla no deja nada.
   - Corre con el candado de la cuenta del servidor compartido (`-- cluster-lock`).
 - **`tests/sql/585_reversion_0044.test.sql` (16):** la reversión y la vuelta a aplicar; después `migrations_missing` = `[44]`.
-  Desde la integración de las versiones 5 y 6 revierte antes la 0046 y la 0045: `[44, 45, 46]` y las siete funciones de
-  la 0046.
+  Desde la integración de las versiones 5 y 6 revierte antes la 0046 y la 0045, y desde la de la versión 7 también,
+  primero, la 0047: `[44, 45, 46, 47]` y las siete funciones de la 0046.
 - **`tests/sql/440_pantallas.test.sql` (181):** acepta el `search_path` más seguro de `pantalla_sello`.
 - **`tests/ops/test-vigia.js` (81):** el vigía, con dobles de Google.
   - Instalar y desinstalar.
@@ -899,12 +899,13 @@ paréntesis, las comprobaciones de la corrida completa del 9 de diciembre en el 
   de la caja (`xmax` menor, o igual con más en curso) ninguna mirada es más vieja que la anterior. Con un sello mal hecho («la hora del último pedido») fallan 10 de 16. Usa su
   propia base (`<base de prueba>_conc590`), construida y borrada en cada corrida.
 - **`tests/sql/595_reversion_0045.test.sql` (22):** la reversión se niega con una migración posterior o sin la 0045.
-  Desde la integración revierte antes la 0046 (versión 6). Quita las cuatro funciones y el índice, no cambia ningún
-  pedido, el ajuste queda, `release-check.sql` dice `[45, 46]` y las siete funciones de la 0046, y aplicar la 0045 otra
+  Desde la integración revierte antes la 0046 (versión 6), y desde la de la versión 7, antes que ella, la 0047. Quita
+  las cuatro funciones y el índice, no cambia ningún pedido, el ajuste queda, `release-check.sql` dice `[45, 46, 47]` y
+  las siete funciones de la 0046, y aplicar la 0045 otra
   vez da las mismas respuestas.
 - Las pruebas encadenadas de reversiones (340 … 575, la 583 y la 585 de la versión 4, `300_recipes.spec.js` y
-  `450_avisos_inicio.spec.js`) revierten la 0046, la 0045 y la 0044, de la más nueva a la más vieja, antes que las
-  suyas.
+  `450_avisos_inicio.spec.js`) revierten la 0047, la 0046, la 0045 y la 0044, de la más nueva a la más vieja, antes que
+  las suyas.
 - **Navegador `460_consultas` (13)**, con demora agregada a cada consulta:
   - Consultas por hora con y sin la función: las mismas miradas que hoy y del 91 al 95 % menos bytes de cuerpo sin
     comprimir.
@@ -997,7 +998,8 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
 - **`tests/sql/605_reversion_0046.test.sql` (30):** `reversion-0046.sql`, con marcas confirmadas, aprobadas y
   rechazadas. Se niega con una migración posterior. Quita exactamente 16 funciones; solo cambian `audit_log` y
   `settings` (el interruptor apagado con su línea); las marcas y revisiones siguen ahí, inmutables, con el ajuste y la
-  confirmación. `release-check.sql` da `[46]` y las siete funciones de las páginas. La 0046 se aplica otra vez idéntica;
+  confirmación. `release-check.sql` da `[46, 47]` y las siete funciones de las páginas (desde la integración de la
+  versión 7 revierte antes la 0047). La 0046 se aplica otra vez idéntica;
   con la versión revertida, el dueño pone «hours», y al volver a aplicar la 0046 el interruptor queda apagado con la
   línea «clock_offline: hours → off (al aplicar la 0046)».
 - **Navegador `470_marcas_guardadas` (12):**
@@ -1061,6 +1063,136 @@ la 585 y la 450 (la 580 de esta versión es ahora la 600, la 585 la 605 y la 450
     (4), 070 (10), 100 (6), 280 (1) y 300 (7) pasan.
   - Y la revisión de las páginas en vivo contra la versión que sirve hoy la rama del sitio (`gh-pages` 66cb289, la
     v2026.11.10-1), sobre la copia del ensayo con la 0046: 14 de 14.
+
+## Pruebas automáticas del sitio público separado (0047 y el contrato, versión 7, D-081)
+
+No son parte del ensayo: corren con `tests/run.sh` sobre bases de prueba locales y no tocan producción, Supabase,
+GitHub ni Cloudflare. En lugar del lugar publicado se usa uno de prueba, que la pasarela de pruebas
+(`tests/e2e/gateway.js`) sirve en el puerto del sitio + 2000. Entre paréntesis, las comprobaciones de la corrida
+completa del 9 de diciembre en el árbol integrado (versiones 0 a 7). El contrato está en `supabase/contrato/` con el
+número provisional 48: ninguna prueba lo espera como migración del repositorio.
+
+**Pruebas de la base**
+
+- **`tests/sql/620_sitio_publico.test.sql` (84):** las funciones `sitio_menu`, `sitio_tablero`, `sitio_pantalla`,
+  `sitio_menu_habitacion`, `sitio_vivo` y `sitio_publicacion`.
+  - Su forma es fija y no traen ninguna columna interna ni nombres del personal.
+  - Cada sello es el SHA-256 del texto exacto que guarda el publicador. Cambia exactamente cuando cambia lo que muestra
+    cada página; lo agotado va aparte.
+  - Lo que se baja de una función trae el sello de su propia lectura: un cambio que vuelve atrás (A→B→A) baja con el
+    sello de B.
+  - El menú de la habitación sale solo con un código válido.
+  - Las lecturas tienen límites (EXPLAIN).
+  - La llave pública puede ejecutar las funciones, y ningún permiso de tabla cambia.
+- **`tests/sql/625_reversion_0047.test.sql` (16):** la reversión de las nueve funciones y la vuelta a aplicar. En el
+  árbol integrado revierte solo la 0047: la base queda en la 46. La lista de las nueve se ordena byte a byte
+  (`collate "C"`), como ya hacen la 595 y la 605 en `a210cb2`: en una base con otro orden (en GitHub, `en_US.utf8`;
+  aquí se probó con ICU `en-US`) salía en otro orden y fallaba.
+- **`tests/sql/630_sitio_contrato.test.sql` (44):** el contrato.
+  - Anota lo que cierra.
+  - Quita a `anon` la lectura de cada tabla, también de las tablas nuevas.
+  - Toda regla que dejaba listar las fotos sin sesión (también una «to public») queda solo para el personal. La regla
+    de otro depósito no se toca.
+  - Se niega sin la 0047, o si queda una tabla, una columna o una regla de fotos legible.
+  - Las funciones siguen funcionando con la llave pública.
+  - Agregado en la integración: el contrato renumerado a 49, con otra 48 en medio, se aplica; con una 47 que no se
+    llama `sitio_publico`, se niega. Su guardia exige la 0047 por número y por nombre (la guía, «Renumerar el
+    contrato»).
+- **`tests/sql/635_reversion_0048.test.sql` (17):** devuelve exactamente lo anotado, también cada regla de fotos.
+  - Se niega sin el contrato.
+  - Se niega si hay una migración posterior.
+- **`tests/sql/240_release_check.test.sql` (21):** `anon_reads_tables` (también por columnas), `anon_reads_new_tables`
+  y `anon_lists_menu_photos`. La excepción de la rama para las migraciones 45 y 46 ya no está: la serie llega a la 47.
+- **Otras pruebas de la base:** las reversiones en cadena (340 a 585) revierten la 0047, la 0046 y la 0045 antes de la
+  suya; la 595 y la 605 revierten primero la 0047; `concurrency-marcas.sh` también. Sus valores de
+  `migrations_missing` suman la 47.
+
+**Pruebas del publicador, del vigía y del respaldo**
+
+- **`tests/ops/test-publicador.py` (113):** el publicador, con una base de Supabase de prueba dentro del mismo
+  programa (solo la biblioteca estándar de Python).
+  - Rechaza la llave secreta.
+  - Rechaza una lectura con forma o conteos equivocados, o más vieja.
+  - Rechaza un menú con menos de 3 productos, también la primera vez.
+  - Rechaza una baja frente a la copia más grande de 14 días, aunque venga de a poco en varias corridas, salvo con
+    «aceptar baja».
+  - Guarda el texto con su sello, y SHA-256(texto) = sello.
+  - Pide cada foto a Supabase una sola vez: ninguna en una corrida sin cambios, solo las nuevas cuando las hay, a lo
+    sumo 40 y 2 minutos por corrida, y los datos se publican igual.
+  - Si nada cambió, no escribe nada, salvo el latido. Sale con 3 si rechaza.
+  - En el flujo de GitHub, la rama `gh-pages` que no se puede leer deja la corrida en rojo, sin escribir nada, y el
+    latido semanal corre aunque se rechace la lectura.
+- **`tests/ops/test-vigia.js` (106):** además de lo de la versión 4, la copia publicada.
+  - Avisa una vez si la copia está quieta 8 horas o no se puede leer dos veces, y una vez a la vuelta.
+  - Una dirección mal escrita nunca detiene la vigilancia de la base.
+- **`tests/backup/test-backup-pipeline.sh`, sección 2c:** una copia con el contrato, restaurada con `restore.sh`, sigue
+  cerrada. `anon` no lee `menu_items` ni una tabla creada después; el personal con sesión sí.
+- **El ensayo (`tests/rehearsal/`):** aplica 0000 a 0047. Su lista revisada de funciones que la llave pública puede
+  ejecutar suma las seis `sitio_*` (D-081): la primera corrida con la 0047 se negó por ellas, como debe.
+
+**Pruebas en el navegador**
+
+- **`tests/e2e/specs/480_sitio_publico.spec.js` (5):**
+  - las seis páginas públicas leen la copia y ninguna tabla;
+  - con el publicador detenido, un precio nuevo se ve en seguida desde las funciones;
+  - lo agotado se oculta en seguida;
+  - las fotos salen primero de la copia propia del sitio, después de la del publicador, y nada de Supabase Storage;
+  - con «publico» vacío, todo lee como antes.
+- **`tests/e2e/specs/481_sitio_caidas.spec.js` (4):**
+  - Con Supabase sin respuesta:
+    - el menú QR muestra la copia con su nota y su hora;
+    - la portada, la habitación, la Pantalla B y el tablero viejo nunca la muestran;
+    - la Pantalla A recién encendida muestra solo nombres;
+    - ninguna página lee tablas.
+  - La regla de frescura en las dos TV: al día → por confirmar → sin verificar.
+  - Con la 0047 revertida, todo lee como antes y el publicador se niega.
+  - La página de la habitación funciona con su código.
+- **`tests/e2e/specs/482_sitio_contrato.spec.js` (3):**
+  - con el contrato, tanto con el lugar vacío como puesto, cero lecturas de tablas;
+  - el chat de la habitación, la copia de fotos de la versión 3 y el publicador siguen funcionando;
+  - las páginas viejas en caché se rompen como dice la guía, y se arreglan al recargar. Desde la integración, esas
+    páginas viejas son las de `b2165f8` (las seis páginas públicas, idénticas byte por byte a las de antes de
+    `sitio.js`), que la prueba trae por su SHA cuando la copia del repositorio es de un solo commit, como en GitHub; si
+    no puede leerlas, falla y dice por qué.
+- **`tests/e2e/specs/483_sitio_revision.spec.js` (5):** lo que agregó la revisión.
+  - R1: una parte cambiada en el lugar bajo su propio sello se rechaza. El menú QR y la Pantalla A leen la función y
+    muestran el nombre y el precio de la base. Durante una caída, esa parte tampoco se muestra.
+  - R2: un precio cambiado y devuelto mientras una TV baja de una función (A→B→A) nunca queda «al día» en la Pantalla A,
+    la Pantalla B ni el tablero viejo.
+  - R3: los errores 402, 429 y 401 no son una tarjeta mala.
+    - La página de la habitación muestra su aviso de caída («no pudimos comprobar su tarjeta»), con el lugar vacío y
+      puesto. Un código desconocido sigue diciendo «no válida».
+    - Con 402, el menú QR muestra la copia con fecha y la Pantalla A solo nombres.
+  - R4: si solo falla la lectura viva:
+    - el menú QR muestra el precio de la base desde la función, sin copia vieja;
+    - la portada y la habitación no leen tablas;
+    - el código de la habitación va solo en el cuerpo de un POST.
+  - R5: la copia sin confirmar:
+    - nunca se muestra si tiene más de 3 días;
+    - un menú abierto hace rato usa el manifiesto más nuevo;
+    - cuál copia es más nueva se decide con la hora del servidor, aunque el reloj del teléfono vaya 10 horas
+      adelantado.
+- **Las pruebas del navegador que revierten migraciones:** la 300 y la 450 revierten la 0047, la 0046 y la 0045 antes
+  de la suya; la 460 (`revert0045()`) y la 470 revierten primero la 0047.
+
+- **Corrida completa en el árbol integrado** (`tests/run.sh`, 9 de diciembre, D-081, versiones 0 a 7, con Chromium
+  completo; 82 min 27 s en esta máquina):
+  - lint, pasa;
+  - pruebas SQL: 91 archivos, todos pasan (620 84, 625 16, 630 44, 635 17, 240 21; 590 227, 595 22, 600 262, 605 30,
+    `concurrency-consultas` 23, `concurrency-marcas` 18);
+  - respaldo en dos partes (con la sección 2c), pasa; vigía 106, lectura de consumo 230 y publicador 113, pasan;
+  - ensayo de migraciones 0000–0047, pasa; páginas en vivo 14 y 14, páginas del café vacío 2;
+  - navegador: 513 pasan y 2 fallan, `320_home_reviews` R2 y R3, las mismas de siempre (las páginas de reseñas no se
+    alcanzan desde esta máquina; corrida sola, fallan igual). Entre las que pasan: 480 (5), 481 (4), 482 (3), 483 (5),
+    450 (7), 455 (9), 460 (13), 470 (12) y 300 (7);
+  - «no tocar», pasa.
+  - Una primera corrida del ensayo con la 0047 se negó: su lista revisada de funciones que la llave pública puede
+    ejecutar no tenía las seis `sitio_*` (arriba). Con ellas, el ensayo pasó solo y en la corrida completa.
+  - Después de la corrida, la 625 se probó también en una base ICU `en-US` (arriba): falló por el orden y, con
+    `collate "C"`, pasa allí y aquí. En esa base, la 620, la 630, la 635 y la 240 pasan sin cambios; la 595 falla
+    como en GitHub hasta que llegue `a210cb2`.
+  - Después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
+@@HS@@
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

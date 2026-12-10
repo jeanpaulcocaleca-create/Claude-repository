@@ -158,10 +158,17 @@ la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7)
 del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
 revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
 aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
-que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
-volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un
-ajuste de cajas y cocina, aplicar o revertir la 0045). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
-commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio
+público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde
+publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: nueve
+funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
+primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
+TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando cada TV
+diga «Copia publicada: en uso» (con las corridas en verde y cada TV recargada justo antes); 11) los 14 días de medición
+para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar
+un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una
+vez). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la rama de
+integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
 falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
 de nombrarlo (`tests/tools/release-contains-live.sh`).
 
@@ -169,12 +176,12 @@ Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes
 
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
 2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`:
-   - `migrations_missing` = `[41, 42, 43, 44, 45, 46]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras
+   - `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras
      versiones del plan. Pueden ir en la misma ventana, después de la 0041, solo si la versión 2 ya está publicada y su
      botón presionado (E-64, camino a). Si no, la 0041 va sola y la 0042 y la 0043 juntas en una ventana posterior
      (camino c). La 0044 (avisos) **nunca va en esta ventana**: es el paso 6 del orden, después de la 0043 y de su
-     propio «Respaldo inmediato» en verde; la 0045 y la 0046 son los pasos 7 y 8.
-   - `migrations_missing` = `[39, 40, 41, 42, 43, 44, 45, 46]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
+     propio «Respaldo inmediato» en verde; la 0045, la 0046 y la 0047 son los pasos 7, 8 y 9.
+   - `migrations_missing` = `[39, 40, 41, 42, 43, 44, 45, 46, 47]`: la 0041 **no se puede aplicar sola** (las migraciones van en orden: diría
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
      antes.
@@ -192,7 +199,7 @@ Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes
 
 1. Supabase → SQL Editor → New query. Pegue **todo** `supabase/migrations/0041_ventas_papel.sql` → Run. Debe decir
    *Success*. Si dice «ya estaba aplicada», no pasó nada. Cualquier otro error: no se aplicó nada; copie el mensaje.
-2. `release-check.sql`: `migrations_missing` = `[42, 43, 44, 45, 46]` (o `[44, 45, 46]` si en la misma ventana aplicó
+2. `release-check.sql`: `migrations_missing` = `[42, 43, 44, 45, 46, 47]` (o `[44, 45, 46, 47]` si en la misma ventana aplicó
    también la 0042 y la 0043), `functions_missing` = las siete de la 0046 (`reloj_…`, versión 6, que va después), `anon_can_run` igual
    que antes, `tables_without_rls` vacío.
 3. `production-snapshot.sql`: `0041` = 14 funciones; `functions_total` + 14; `functions_changed` y `functions_unknown`
@@ -283,8 +290,8 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
    las 13 funciones y el disparador de la 0041 y deja el interruptor **apagado** (si seguía encendido, con una línea en la
    bitácora): si la 0041 se aplica otra vez, empieza apagada y hay que encenderla de nuevo con la aprobación del contador.
    **No borra nada** (las notas, sus ventas, sus movimientos y sus ajustes quedan). Si una migración posterior (de la 0042
-   a la 0046) ya está aplicada, se niega sin cambiar nada: sus reversiones van antes, de la más nueva a la más vieja
-   (pregunte primero). Después `release-check.sql` dice `migrations_missing` = `[41, 42, 43, 44, 45, 46]`.
+   a la 0047) ya está aplicada, se niega sin cambiar nada: sus reversiones van antes, de la más nueva a la más vieja
+   (pregunte primero). Después `release-check.sql` dice `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`.
 4. Una nota mal registrada **no** se corrige con la reversión: se anula en la página mientras esté encendida, o con una
    devolución de hoy si ya se apagó (lo decide el contador).
 

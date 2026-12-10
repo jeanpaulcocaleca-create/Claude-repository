@@ -14,10 +14,17 @@ la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7)
 del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
 revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
 aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
-que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
-volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un
-ajuste de cajas y cocina, aplicar o revertir la 0045). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
-commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio
+público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde
+publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: nueve
+funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
+primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
+TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando cada TV
+diga «Copia publicada: en uso» (con las corridas en verde y cada TV recargada justo antes); 11) los 14 días de medición
+para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar
+un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una
+vez). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la rama de
+integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
 falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
 de nombrarlo (`tests/tools/release-contains-live.sh`).
 
@@ -220,8 +227,8 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
 
 ### B.3 Comprobar
 
-1. `supabase/tools/release-check.sql` (solo lectura): `migrations_missing` = `[44, 45, 46]` (la 0044, la 0045 y la 0046
-   van después: pasos 6, 7 y 8 del orden). Otro valor: deténgase y copie el resultado en el chat.
+1. `supabase/tools/release-check.sql` (solo lectura): `migrations_missing` = `[44, 45, 46, 47]` (de la 0044 a la 0047
+   van después: pasos 6, 7, 8 y 9 del orden). Otro valor: deténgase y copie el resultado en el chat.
 2. Solo lectura:
    `select tgname from pg_trigger where tgrelid = 'public.chat_questions'::regclass and not tgisinternal order by 1;`
    Debe mostrar `chat_questions_guard` y `chat_questions_guard_total`.
@@ -243,8 +250,8 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
 
 SQL Editor → pegue **todo** `supabase/tools/reversion-0043.sql` → Run. Debe decir `listo: la 0043 se quitó; …`. Quita
 la guardia, su función y su índice; no borra ni cambia ninguna pregunta; la guardia de la 0028 queda. Después,
-`release-check.sql` dice `migrations_missing` = `[43, 44, 45, 46]`. Si una migración posterior (de la 0044 a la 0046)
-ya está aplicada, se niega sin cambiar nada: revierta antes, de la más nueva a la más vieja, la 0046, la 0045
+`release-check.sql` dice `migrations_missing` = `[43, 44, 45, 46, 47]`. Si una migración posterior (de la 0044 a la
+0047) ya está aplicada, se niega sin cambiar nada: revierta antes, de la más nueva a la más vieja, la 0047 (`reversion-0047.sql`, con su contrato revertido antes si está aplicado: `docs/ACTIVACION-SITIO-PUBLICO.md`, «Vuelta atrás»), la 0046, la 0045
 (`docs/ACTIVACION-MARCAS-GUARDADAS.md` §8, `docs/ACTIVACION-CONSULTAS.md` §7) y la 0044 (`reversion-0044.sql`, con el trabajo «Lectura de consumo» desactivado antes;
 `docs/ACTIVACION-AVISOS.md`, «Cómo deshacer»). No hace falta publicar nada.
 

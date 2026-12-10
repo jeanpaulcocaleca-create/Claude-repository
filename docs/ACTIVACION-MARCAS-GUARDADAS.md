@@ -136,10 +136,17 @@ la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7)
 del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
 revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
 aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
-que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
-volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un
-ajuste de cajas y cocina, aplicar o revertir la 0045). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
-commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio
+público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde
+publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: nueve
+funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
+primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
+TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando cada TV
+diga «Copia publicada: en uso» (con las corridas en verde y cada TV recargada justo antes); 11) los 14 días de medición
+para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar
+un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una
+vez). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la rama de
+integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
 falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
 de nombrarlo (`tests/tools/release-contains-live.sh`).
 
@@ -263,7 +270,8 @@ hasta que la 0045 se aplique otra vez. Para un problema de cajas o cocina, use e
 
 Si además hay que quitar la versión de la base (solo el dueño, en el SQL Editor, después de un «Respaldo inmediato»):
 
-1. Pegar `supabase/tools/reversion-0046.sql` completo y «Run». Si hay una migración posterior a la 0046 aplicada, se
+1. Pegar `supabase/tools/reversion-0046.sql` completo y «Run». Si hay una migración posterior a la 0046 aplicada (la
+   0047 de la versión 7: antes la 0047 (`reversion-0047.sql`, con su contrato revertido antes si está aplicado: `docs/ACTIVACION-SITIO-PUBLICO.md`, «Vuelta atrás»)), se
    detiene sin cambiar nada («Hay una migración posterior a la 0046 aplicada (…): revierta esa primero. No se cambió
    nada.»); si la 0046 no está aplicada, también («La migración 0046 no está aplicada: no hay nada que revertir.»).
 2. Qué hace: apaga el interruptor (con su línea en la bitácora: «clock_offline: … → off (reversión de la 0046)») y
@@ -271,7 +279,7 @@ Si además hay que quitar la versión de la base (solo el dueño, en el SQL Edit
    que siguen sin poder cambiarse ni borrarse), el ajuste y la confirmación del contador. Los turnos creados al aprobar
    siguen siendo turnos normales: si alguno estaba mal, se corrige en «Horas» con el PIN de un encargado, como cualquier
    turno.
-3. Después, `supabase/tools/release-check.sql` muestra la 46 en `migrations_missing` y sus funciones en
+3. Después, `supabase/tools/release-check.sql` muestra la 46 y la 47 en `migrations_missing` y sus funciones en
    `functions_missing`: es lo esperado.
 4. Las páginas de la versión 6 con la base sin la 0046 se comportan como la versión 1 (la hoja de papel): lo comprueban
    las pruebas.

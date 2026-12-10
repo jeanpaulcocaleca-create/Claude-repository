@@ -1,6 +1,7 @@
 # Activar el sitio público separado (versión 7)
 
-Plan del corte de noviembre (`docs/INCIDENTE-2026-11-29-PLAN.md`), versión 7; registro D-080. Esta guía la sigue el dueño.
+Plan del corte de noviembre (`docs/INCIDENTE-2026-11-29-PLAN.md`), versión 7; registro D-081; lo que queda de usted: E-72
+(el sitio aparte), E-73 (el vigía de la copia) y E-74 (el contrato). Esta guía la sigue el dueño.
 
 Claude preparó y probó todo **en copias locales**. **No publicó nada, no creó ningún repositorio ni cuenta, no aplicó
 nada en Supabase y no cambió ningún dato de producción.** Cada paso que toca producción lo hace usted, cuando lo decida.
@@ -84,6 +85,31 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
 
 ## Orden
 
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
+contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
+5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
+la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera
+del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
+revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
+aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio
+público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde
+publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: nueve
+funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
+primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
+TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando cada TV
+diga «Copia publicada: en uso» (con las corridas en verde y cada TV recargada justo antes); 11) los 14 días de medición
+para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar
+un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una
+vez). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la rama de
+integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
+de nombrarlo (`tests/tools/release-contains-live.sh`).
+
+Esta guía es el paso 9 (sus pasos 0 a 6) y el paso 10 (sus pasos 7 a 9). Primero, sus decisiones de arriba: sin la
+excepción a D-001 no se crea nada de esta versión. La 0047 sola es inofensiva (nueve funciones de solo lectura que
+ninguna página usa mientras «publico» esté vacío), pero exige la 0046: va después de la versión 6 (paso 8).
+
 ### Paso 0 · Respaldo
 
 «Respaldo inmediato» en verde, como antes de cualquier migración.
@@ -92,7 +118,8 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
 
 Supabase → SQL Editor → New query. Pegue **todo** `supabase/migrations/0047_sitio_publico.sql` y pulse Run.
 
-- Exige la 0046 aplicada (ver «Para quien integra»).
+- Exige la 0046 aplicada: sin ella dice «Falta aplicar antes la migración 46…» y no cambia nada (las migraciones van
+  en orden; la 0045 y la 0046 son los pasos 7 y 8 del orden de todo).
 - Corre en una sola transacción. Si algo falla, no cambia nada.
 - **No cambia nada visible.** Las páginas de hoy no usan estas funciones, y las nuevas tampoco mientras «publico» esté
   vacío.
@@ -129,8 +156,10 @@ Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar v
    - debe aparecer la rama `gh-pages`.
 
    La primera corrida copia las fotos: unas 40 por corrida y a lo sumo 2 minutos (el resumen dice cuántas quedan para
-   las siguientes). Con el menú de hoy son unos 13 MB de Supabase **una sola vez**. Después solo pide las fotos
-   nuevas: la línea «Fotos pedidas a Supabase en esta vuelta» del resumen debe decir 0 casi siempre.
+   las siguientes). Con el menú de hoy serían unos 13 MB de Supabase **una sola vez**: es una **estimación, no una
+   medida** (37 fotos al tope de 350 KB que deja el botón de la versión 2, D-073; sin ese botón, las fotos de hoy
+   pesan más). La primera corrida real lo dice. Después solo pide las fotos nuevas: la línea «Fotos pedidas a Supabase
+   en esta vuelta» del resumen debe decir 0 casi siempre.
 
    Si queda en rojo, el resumen dice por qué. Por ejemplo, «la dirección de Supabase no es válida» o «la llave no es la
    pública».
@@ -186,6 +215,9 @@ Después, **recargue cada TV**, así usan las páginas nuevas:
 - apague y encienda el aparato, o
 - abra la página de nuevo (`docs/INSTALACION-TV.md`).
 
+Publicar esta versión y las primeras corridas del publicador (las que copian las fotos) mueven el consumo: los 14 días
+de medición para volver al plan gratuito empiezan después de los dos (`docs/VOLVER-AL-PLAN-GRATUITO.md`, 3.B).
+
 ### Paso 6 · Comprobar
 
 | Dónde | Qué debe verse |
@@ -197,7 +229,8 @@ Después, **recargue cada TV**, así usan las páginas nuevas:
 
 ### Paso 7 · Esperar dos semanas
 
-Deje funcionar así **al menos dos semanas** antes del contrato. En ese tiempo:
+Deje funcionar así **al menos dos semanas** antes del contrato: dos semanas después de la 0047 **y** con la versión 7
+en uso (paso 5). En ese tiempo:
 
 - el vigía no debe haber avisado de una copia detenida, o se resolvió;
 - las corridas deben estar en verde casi siempre;
@@ -213,7 +246,12 @@ la versión del sitio publicada en el paso 5.
 
 ### Paso 9 · El contrato
 
-Supabase → SQL Editor. Pegue **todo** `supabase/contrato/0048_sitio_contrato.sql` y pulse Run.
+Antes: «Respaldo inmediato» en verde, y el `anonimizar.sql` de esta versión subido a `canopy-respaldos` si usa el
+«Ensayo en pruebas» (clasifica la tabla nueva del contrato: con el de antes, el primer ensayo después del contrato se
+detendría sin copiar nada).
+
+Supabase → SQL Editor. Pegue **todo** el contrato y pulse Run: `supabase/contrato/0048_sitio_contrato.sql`, o el
+archivo con el número que el asistente le nombre si entretanto se aplicó otra migración (ver «Renumerar el contrato»).
 
 - Anota en `canopy.sitio_contrato_antes` exactamente lo que cierra. La vuelta atrás lo devuelve tal cual.
 - Quita a `anon` el permiso de leer cada tabla de `public`.
@@ -302,7 +340,7 @@ Supabase → SQL Editor. Pegue **todo** `supabase/contrato/0048_sitio_contrato.s
 
 | Paso | Cómo volver | Qué queda |
 |---|---|---|
-| 9 (contrato) | Pegue `supabase/tools/reversion-0048.sql` en el SQL Editor | Devuelve exactamente lo anotado en `canopy.sitio_contrato_antes` (permisos de cada tabla, el de las tablas nuevas y la regla de fotos), borra esa nota y la fila 48. Se niega si no se aplicó el contrato o si después se aplicó otra migración. |
+| 9 (contrato) | Pegue `supabase/tools/reversion-0048.sql` en el SQL Editor (o la del número que tenga el contrato) | Devuelve exactamente lo anotado en `canopy.sitio_contrato_antes` (permisos de cada tabla, el de las tablas nuevas y cada regla de fotos), borra esa nota y la fila del contrato en el registro de migraciones. Se niega si no se aplicó el contrato o si después se aplicó otra migración. |
 | 5 (dirección en el sitio) | Deje `publico: ''` en `website/config.js` y publique | Las páginas leen exactamente como antes de esta versión. Si el contrato está puesto, primero vuelva atrás el paso 9: con «publico» vacío las páginas nuevas siguen funcionando con el contrato (leen las funciones), pero las viejas no. |
 | 4 (vigía) | Borre la propiedad `PUBLICADO_URL` | El vigía deja de mirar la copia |
 | 2 y 3 (lugar aparte) | **Primero** el paso 5 (vacíe «publico» y publique el sitio). Después Settings → Pages → «None», y Actions → el flujo → «Disable workflow». O borre el repositorio. **Nunca borre el lugar (ni el proyecto de Cloudflare) mientras «publico» apunte a él**: otra persona podría tomar esa dirección y servir otras fotos. | Las páginas no encuentran el manifiesto y leen la base con las funciones. Nada se rompe. |
@@ -330,18 +368,28 @@ y la propiedad del vigía, todos a la vez.
 
 ---
 
-## Para quien integra
+## Renumerar el contrato
 
-- **0047.** Se construyó sobre la 0044 mientras las versiones 5 y 6 tomaban la 0045 y la 0046. Con las tres juntas:
-  - cambie el bloque `do $inicio$ … $inicio$;` del principio de la 0047 por `select canopy.migration_begin(47, 'sitio_publico');`
-    y quite del encabezado el aviso «¡NO LA PEGUE ANTES DE LA 0045 Y LA 0046!» (en esta rama la guardia acepta una base
-    en la 0044 solo para las pruebas);
-  - quite la excepción `{45, 46}` de `supabase/tools/release-check.sql` (y de sus pruebas);
-  - ponga la 0047 después de la 0046 en las cadenas de reversión.
-- **El contrato** está en `supabase/contrato/`, **fuera** de `supabase/migrations/`, porque espera la decisión del
-  dueño y las dos semanas.
-  - Su número, 48, es provisional.
-  - `migration_begin` es estricto: mientras el contrato espera, la siguiente migración del repositorio tomará la 48, y
-    el contrato tendrá que renumerarse a la siguiente libre (archivo, `migration_begin`/`migration_end`, su reversión y
-    sus pruebas 630 y 635).
-  - Cuando el dueño lo aplique, se mueve a `supabase/migrations/` con su número definitivo.
+El contrato lleva el número **48, provisional**, y espera en `supabase/contrato/`, fuera de `supabase/migrations/`.
+`canopy.migration_begin` exige que cada migración sea la siguiente a la última aplicada. Si antes del día del contrato
+se integra otra migración en `supabase/migrations/`, esa toma la 48 y el contrato pasa al número libre siguiente (N)
+**el día en que usted lo vaya a aplicar**, no antes. Quien lo prepare (el asistente) cambia, con ese número:
+
+1. **El archivo:** de `supabase/contrato/0048_sitio_contrato.sql` a `supabase/migrations/00NN_sitio_contrato.sql`, y
+   dentro `migration_begin(48, …)` y `migration_end(48, …)` por N.
+2. **Su reversión:** `supabase/tools/reversion-0048.sql` pasa a `reversion-00NN.sql`, con cada 48 de sus guardias y
+   mensajes cambiado por N.
+3. **Las pruebas:** `tests/sql/630_sitio_contrato.test.sql` y `tests/sql/635_reversion_0048.test.sql` (sus mensajes
+   esperados y los nombres de archivo), la sección 2c de `tests/backup/test-backup-pipeline.sh`,
+   `tests/e2e/sitio-prueba.js` y la prueba 482, que lo aplican; `supabase/tools/release-check.sql` (la serie de
+   `migrations_missing` llega a N) con su prueba 240, la instantánea (`tests/tools/snapshot-known.sh`) y las pruebas
+   encadenadas, que revierten desde la más nueva.
+4. **Los documentos:** `docs/MIGRACIONES.md`, esta guía, E-74 y los comentarios que nombran el archivo
+   (`ops/backup/restore.sh`, `ops/backup/repositorio-respaldos/anonimizar.sql`, `tests/pantallas/no-tocar.sh`).
+
+La guardia del contrato pide la 0047 **por su número y su nombre** (`sitio_publico`), no «la anterior»: vale con
+cualquier número y con lo que se haya aplicado entre las dos (prueba 630, con el contrato renumerado a 49 y otra 48
+en medio). Ni `release-check.sql`, ni la instantánea, ni las pruebas encadenadas cuentan hoy la 48 como una migración
+del repositorio: solo las pruebas del contrato (630, 635, 482 y la sección 2c) lo aplican, con su número. Se mueve a
+`supabase/migrations/` solo cuando usted lo vaya a aplicar: allí `tests/build-db.sh` lo aplicaría en todas las
+pruebas, y las páginas viejas que todavía leen tablas dejarían de funcionar en ellas a propósito.

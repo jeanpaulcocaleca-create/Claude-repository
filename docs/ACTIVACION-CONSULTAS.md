@@ -183,10 +183,17 @@ la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7)
 del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
 revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
 aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
-que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) los 14 días de medición para
-volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un
-ajuste de cajas y cocina, aplicar o revertir la 0045). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
-commit de la rama de integración trae juntas las versiones 0 a 6. Y ese commit trae todo lo ya publicado: uno al que le
+que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio
+público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde
+publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: nueve
+funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
+primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
+TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando cada TV
+diga «Copia publicada: en uso» (con las corridas en verde y cada TV recargada justo antes); 11) los 14 días de medición
+para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar
+un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una
+vez). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la rama de
+integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
 falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
 de nombrarlo (`tests/tools/release-contains-live.sh`).
 
@@ -201,8 +208,8 @@ Esta guía es el paso 7: la 0045 después de la 0044, y después la publicación
    Espera a lo sumo 8 s para crear el índice; si la tabla de pedidos está ocupada, se detiene entera sin cambiar nada
    y se vuelve a intentar.
 3. **Comprobar** (solo lectura):
-   - `supabase/tools/release-check.sql`: `migrations_missing` = `[46]` (la 0046, versión 6, va después: paso 8 del
-     orden) y `functions_missing` = las siete de la 0046 (`reloj_…`); con la 0046 ya aplicada, las dos vacías.
+   - `supabase/tools/release-check.sql`: `migrations_missing` = `[46, 47]` (la 0046, versión 6, y la 0047, versión 7, van
+     después: pasos 8 y 9 del orden) y `functions_missing` = las siete de la 0046 (`reloj_…`); con la 0046 ya aplicada, las dos vacías.
    - `supabase/tools/production-snapshot.sql`, comparado con el que guardó antes: `0045` = 4 en
      `functions_by_version` (`caja_en_vivo`, `cocina_en_vivo`, `consultas_horario`, `consultas_horario_cafe`),
      `functions_total` cuatro más, `functions_changed` y
@@ -269,10 +276,10 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
   se quitó; las cajas y la cocina vuelven a la lectura y al ritmo de hoy, ningún pedido cambió`. Quita las cuatro
   funciones y el índice; no cambia ningún pedido; el ajuste queda (no hace nada sin las páginas nuevas). Se niega si hay una migración
   posterior aplicada, y si la 0045 no está aplicada. **Después del paso 8 (0046 aplicada) eso quita también la versión
-  6**: primero `reversion-0046.sql` (`docs/ACTIVACION-MARCAS-GUARDADAS.md` §8: apagar las marcas guardadas, revisar las
+  6** (y la 7, si su 0047 está aplicada: antes la 0047 (`reversion-0047.sql`, con su contrato revertido antes si está aplicado: `docs/ACTIVACION-SITIO-PUBLICO.md`, «Vuelta atrás»)): luego `reversion-0046.sql` (`docs/ACTIVACION-MARCAS-GUARDADAS.md` §8: apagar las marcas guardadas, revisar las
   pendientes, volver a publicar las páginas anteriores, fuera del horario), y solo después la 0045; la versión 6 no
   puede volver hasta que la 0045 se aplique otra vez (la 0046 la necesita). Por eso, para un problema de cajas o cocina
-  durante el servicio, use el apagado de arriba. Después, `release-check.sql` dice `migrations_missing` = `[45, 46]`.
+  durante el servicio, use el apagado de arriba. Después, `release-check.sql` dice `migrations_missing` = `[45, 46, 47]`.
   Las cajas y la cocina abiertas lo notan en su mirada siguiente (a lo sumo 60 s después, si estaban en el ritmo lento)
   y desde ahí leen como hoy y miran cada 5 y 4 s como hoy, también con la pestaña escondida, de noche o con el ajuste
   encendido; sin mensaje y sin recargar (prueba 460, números 2 y 8).
@@ -301,10 +308,10 @@ Sin hacer ventas de prueba; con pedidos reales, en un rato tranquilo:
   ganchos en `tests/build-db.sh` y `tests/tools/snapshot-known.sh` se borraron.
 - Las reversiones van de la más nueva a la más vieja (cada una se niega con una posterior aplicada): las pruebas
   encadenadas (`tests/sql/` 340 … 575, la 583 y la 585 de la versión 4, y `tests/e2e/specs/300_recipes.spec.js` y
-  `450_avisos_inicio.spec.js`) revierten la 0046, la 0045 y la 0044 antes que las suyas; la 595 revierte antes la
-  0046, y la 460 también (`revert0045()`).
-- `supabase/tools/release-check.sql` llega a la 46; su lista `functions_missing` no tiene las funciones de la 0044 ni
-  de la 0045 (las páginas siguen sin ellas, leyendo como antes; `migrations_missing` dice si están aplicadas). Lo dice
+  `450_avisos_inicio.spec.js`) revierten la 0047, la 0046, la 0045 y la 0044 antes que las suyas; la 595 revierte
+  antes la 0047 y la 0046, y la 460 también (`revert0045()`).
+- `supabase/tools/release-check.sql` llega a la 47; su lista `functions_missing` no tiene las funciones de la 0044, de
+  la 0045 ni de la 0047 (las páginas siguen sin ellas, leyendo como antes; `migrations_missing` dice si están aplicadas). Lo dice
   su encabezado (revisión de la integración del 9 de diciembre). `supabase/tools/production-snapshot.sql` se regeneró con las tres aplicadas (`tests/tools/snapshot-known.sh`:
   `0045` = 4, `0044` = 9, `0046` = 17). La 0045 no agrega tablas ni columnas: `anonimizar.sql` no cambia por ella.
 - El ensayo de migraciones (`tests/rehearsal/`, dentro de `tests/run.sh`) no se había corrido con la 0045. En su

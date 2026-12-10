@@ -105,10 +105,15 @@ encendido del publicador de la versión 7 o de su «publico» en `config.js`. Si
 fines de semana.
 
 *El publicador de la versión 7* (`ops/publicador/`, `docs/ACTIVACION-SITIO-PUBLICO.md`) pide cada foto a Supabase una
-sola vez: sus primeras corridas copian unos 13 MB con el menú de hoy (a lo sumo 40 fotos y 2 minutos por corrida), y
-después solo las fotos nuevas. El resumen de cada corrida lo dice en «Fotos pedidas a Supabase en esta vuelta», que
-debe decir 0 casi siempre. Además, cada corrida hace una sola lectura de la base. Empiece a medir después de esas
-primeras corridas.
+sola vez: sus primeras corridas copian todas las fotos del menú (a lo sumo 40 fotos y 2 minutos por corrida), y
+después solo las fotos nuevas. Cuánto pesan no está medido: unos 13 MB es una **estimación** (37 fotos al tope de
+350 KB que deja el botón de la versión 2, D-073); la medida es la suma que muestre «Usage» esos días. El resumen de
+cada corrida dice «Fotos pedidas a Supabase en esta vuelta» y cuántas quedan para las siguientes. Además, cada corrida
+hace una sola lectura de la base. **Los 14 días empiezan el día después de la última de estas dos cosas:** la
+publicación de la versión 7 (su «publico» en `config.js`) y la primera corrida cuyo resumen ya no deja fotos para las
+siguientes. Una corrida posterior que copia fotos nuevas (una foto subida en el Gestor del menú) es consumo normal del
+café y no la vuelve a empezar. El contrato (paso 10 del orden) tampoco: no cambia lo que leen las páginas de la
+versión 7.
 
 *Por qué 14:* el café tiene un ritmo semanal; dos semanas muestran cada día de la semana dos veces, y un día raro no
 decide. Supabase aconseja mirar varios días (punto 8). Pro guarda 7 días de registros: una lectura el día 7 y otra el
@@ -231,8 +236,9 @@ los registros: hace falta lo del renglón 3 en la sección 6 y medir otros 14 d�
    prueba, la copia fuera de GitHub y el simulacro del vigía pueden completarse durante la medición. Las cuatro
    condiciones de la sección 3.A se cumplen todas antes de bajar (sección 7). Lo que vaya a publicar y mueva el consumo
    (la versión 4, con sus TV que preguntan «¿cambió algo?»; la versión 3; la versión 5 con su 0045, que cambia cómo
-   miran las cajas y la cocina; la versión 6, que cambia el Reloj aunque salga apagada) va antes: publicarlo después
-   vuelve a empezar los 14 días (es el paso 9 del orden de sus pasos, plan sección 4). Encender o apagar el ajuste
+   miran las cajas y la cocina; la versión 6, que cambia el Reloj aunque salga apagada; la versión 7, que cambia lo
+   que leen las páginas públicas y las TV, con las primeras corridas de su publicador) va antes: publicarlo después
+   vuelve a empezar los 14 días (es el paso 11 del orden de sus pasos, plan sección 4). Encender o apagar el ajuste
    «Cajas y cocina con el café quieto», o el apagado de la versión 5 («Cajas y cocina: lectura de una llamada»),
    también mueve el consumo.
 2. ¿La ventana vale? 14 días seguidos, sin publicaciones que cambien el consumo, sin días de corte, con dos fines
