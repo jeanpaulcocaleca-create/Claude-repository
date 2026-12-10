@@ -241,15 +241,40 @@ operaciones normales del café, en sus pantallas de siempre, no un cambio de la 
 
 Con «Tests» en verde, la etiqueta y «Publish website» como siempre (`docs/PUBLICAR.md`), **después** de guardar el sitio
 de hoy. **Etiquete solo el commit que el asistente le nombre para esta versión.** Un commit de la rama de integración
-(`wip/integracion`) trae también las demás versiones de esa rama (hoy de la 1 a la 6; vea `docs/CHECKLIST.md`): publicarlo pone en uso, por ejemplo, las fotos livianas
+(`wip/integracion`) trae también las demás versiones de esa rama (hoy de la 1 a la 7; vea `docs/CHECKLIST.md`): publicarlo pone en uso, por ejemplo, las fotos livianas
 (de las fotos nuevas ya no se guarda el original: su decisión 6, E-61) y la copia de fotos al publicar, antes de su
 paso en el orden. Y al revés, el commit debe traer **todo lo ya publicado**: la rama `wip/v0-ventas-papel` (64b7a52)
 tiene la versión 0 sola, sin la versión 1. Si la versión 1 ya está publicada (paso 2), publicar esa rama quitaría a las
 cajas su arranque sin conexión y el ingreso que aguanta un rechazo como el de noviembre
 (`docs/ACTIVACION-CAJA-CONTINUA.md`, secciones 8 y 9): no la publique.
 Solo antes del paso 2 serviría tal cual. El asistente comprueba el commit antes de nombrarlo
-(`tests/tools/release-contains-live.sh`). La versión publicada trae también lo que esté sin publicar en la rama (por
-ejemplo D-069 y D-070): revise con el asistente la lista de lo que trae la etiqueta antes de publicar.
+(`tests/tools/release-contains-live.sh`). La versión publicada trae también lo que esté sin publicar en la rama (hoy,
+la página de don Gabriel con las correcciones de la familia: D-070, E-46): revise con el asistente la lista de lo que
+trae la etiqueta antes de publicar.
+
+**El commit de la versión 0 sola y su calendario** (agregado el jueves 10 de diciembre de 2026):
+
+- Hoy ese commit es `64b7a52`. Es el único con la versión 0 sin las demás. Sirve solo antes del paso 2 (arriba).
+- Trae todo lo ya publicado. El sitio en vivo es `v2026.11.10-1` (`cb1d740`): usted lo publicó el martes 10 de
+  noviembre a las 15:26. Incluye Proveedores, publicado el domingo 8 de noviembre. Si la base todavía no tiene la 0039
+  y la 0040, van antes de la 0041 (sección 4, punto 2; E-60).
+- Trae también la página de don Gabriel con las correcciones de la familia (D-070). Esa página nunca se publicó: su
+  etiqueta `v2026.11.11-1` existe, sin publicar. Publicar `64b7a52` la pone en uso. Antes, apruébela con la familia
+  (E-46) o pida al asistente un commit sin ella. Lo mismo vale para cualquier commit posterior de este trabajo.
+- Nunca corrió en GitHub. Al ponerle la etiqueta empieza su primera corrida de «Tests». Se calculan unos 30 minutos:
+  la última corrida sin la versión 0, la del lunes 30 de noviembre, tardó 27. Es una estimación: en ese commit nunca
+  se midió. Su límite es de 60 minutos. Publique solo con esa corrida en verde; si sale en rojo, no publique y avise
+  al asistente. La etiqueta no publica nada: puede ponerla antes de la ventana de la 0041, para tener el verde a
+  tiempo.
+- «Publish website» baja primero 14 archivos (el video, las fotos de la portada y el logo) de un servidor ajeno,
+  `d2ol7oe51mr4n9.cloudfront.net` (E-57). Si uno no baja, la corrida se detiene sin publicar nada y el sitio de hoy
+  sigue igual. Intente otra vez más tarde y avise al asistente. Volver atrás con «restaurar» no baja nada.
+- El límite es la declaración de IVA de noviembre. Se cree que vence el martes 15 de diciembre; no está confirmado
+  (A-20). Con el contador, elija la noche de la ventana dejando tiempo para la corrida, la publicación y el registro de
+  las notas.
+- El sitio de hoy ya está guardado: la etiqueta `sitio-2026-11-11` nombra `66cb289`, lo que se ve hoy. Guarde igual uno
+  nuevo el día que publique (`docs/PUBLICAR.md`).
+
 Comprobar: con el interruptor apagado, Ventas se ve igual que antes; la página `papel.html` abre y dice «Apagado».
 
 ## 7. Encender (el contador, o usted con el código)
