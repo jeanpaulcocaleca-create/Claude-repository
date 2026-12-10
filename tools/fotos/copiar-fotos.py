@@ -16,12 +16,23 @@ error. A photo that fails any of this counts as not downloaded.
 
 What it writes into --sitio: fotos/<the first 20 hex of the SHA-256>.<jpg|png|webp|gif> (the name changes when the bytes
 do), fotos/manifest.json and fotos-lista.js (window.HG_FOTOS_LISTA, read by website/fotos.js): for each original address
-{"ruta": the copy's path in the site, "bytes", "sha256"}, with "v", "hecho", "version" and "origen".
+{"ruta": the copy's path in the site, "bytes", "sha256", and "modificada" (the server's Last-Modified) when it gave one},
+with "v", "hecho", "version" and "origen".
+
+Only new or changed photos are downloaded (D-083): a photo already in the site published now (--anterior: the gh-pages
+branch unpacked) under the same address, its file there with the SHA-256 its list gives, and with the Last-Modified
+Storage gave when it was copied ("modificada" in its entry), is asked for conditionally (If-Modified-Since): Storage
+answers 304 with no body and that copy is published again. Uploaded again since (a newer Last-Modified), Storage sends the
+new bytes and they are copied. A copy is never published again unconfirmed: one whose file is missing or does not match
+its SHA-256, or listed without a Last-Modified (an older list, or a server that sends none), is downloaded whole again.
+The summary says how many bytes of photos came from Supabase («Bytes de fotos bajados de Supabase en esta publicación»):
+a second publish with nothing changed downloads none.
 
 During an outage: if the menu cannot be read or comes back empty, it keeps the copies of the site published now
-(--anterior: the gh-pages branch unpacked), each checked against its SHA-256, says so in the run summary and writes the
-same list with "origen": "reutilizado". A single photo that cannot be downloaded keeps its previous copy when it had one;
-otherwise it is left off the list (the pages then show it from Supabase, its thumbnail first) and the summary names it.
+(--anterior), each checked against its SHA-256, says so in the run summary and writes the same list with "origen":
+"reutilizado" (each entry keeps its "modificada"). A single photo that cannot be downloaded (or confirmed) keeps its
+previous copy when it had one; otherwise it is left off the list (the pages then show it from Supabase, its thumbnail
+first) and the summary names it.
 A TV that cannot be read, or answers that it is off, keeps the previous copies of the TV photos (pantallas/), named.
 It never writes an empty list: with nothing to list (a first publish during an outage) it writes nothing, leaves the
 repository's fotos-lista.js (null: every photo from its own address, as in version 2) and says so in the summary in bold;
@@ -37,6 +48,7 @@ written); 1 an unexpected error.
 """
 import argparse
 import datetime
+import email.utils
 import hashlib
 import http.client
 import json
@@ -117,6 +129,30 @@ class SoloEstosServidores(urllib.request.HTTPRedirectHandler):
 ABRIR = urllib.request.build_opener(SoloEstosServidores(()))
 
 
+def leer_entera(r, limite, cuenta=None):
+    """(body, whether a Content-Length vouched for it); a body cut short is an error. cuenta['bytes'] grows by every byte
+    of body that came, whole or not (what the download cost)"""
+    largo = r.headers.get('Content-Length')
+    if largo is not None and largo.strip().isdigit() and int(largo) > limite:
+        # too big by its own word: refused before its body is read (a photo over the limit costs no download)
+        raise ValueError('más de %d bytes (%s)' % (limite, largo.strip()))
+    try:
+        cuerpo = r.read(limite + 1)          # cut short with chunked encoding: http.client raises IncompleteRead
+    except http.client.IncompleteRead as e:
+        if cuenta is not None:
+            cuenta['bytes'] += len(e.partial or b'')
+        raise
+    if cuenta is not None:
+        cuenta['bytes'] += len(cuerpo)
+    if len(cuerpo) > limite:
+        raise ValueError('más de %d bytes' % limite)
+    if largo is not None:
+        # cut short with a Content-Length: read() gives back what came, silently; compared here
+        if not largo.strip().isdigit() or int(largo) != len(cuerpo):
+            raise ValueError('llegó incompleta (%d de %s bytes)' % (len(cuerpo), largo.strip()))
+    return cuerpo, largo is not None
+
+
 def pedir(url, clave=None, limite=LIMITE):
     """(status, Content-Type, body, whether a Content-Length vouched for the body); a body cut short is an error"""
     req = urllib.request.Request(url, headers={'User-Agent': 'canopy-publicar-fotos/1'})
@@ -124,18 +160,38 @@ def pedir(url, clave=None, limite=LIMITE):
         req.add_header('apikey', clave)
         req.add_header('Authorization', 'Bearer ' + clave)
     with ABRIR.open(req, timeout=ESPERA) as r:
-        largo = r.headers.get('Content-Length')
-        if largo is not None and largo.strip().isdigit() and int(largo) > limite:
-            # too big by its own word: refused before its body is read (a photo over the limit costs no download)
-            raise ValueError('más de %d bytes (%s)' % (limite, largo.strip()))
-        cuerpo = r.read(limite + 1)          # cut short with chunked encoding: http.client raises IncompleteRead
-        if len(cuerpo) > limite:
-            raise ValueError('más de %d bytes' % limite)
-        if largo is not None:
-            # cut short with a Content-Length: read() gives back what came, silently; compared here
-            if not largo.strip().isdigit() or int(largo) != len(cuerpo):
-                raise ValueError('llegó incompleta (%d de %s bytes)' % (len(cuerpo), largo.strip()))
-        return r.status, r.headers.get('Content-Type', ''), cuerpo, largo is not None
+        cuerpo, con_largo = leer_entera(r, limite)
+        return r.status, r.headers.get('Content-Type', ''), cuerpo, con_largo
+
+
+class SinCambios(Exception):
+    """the server answered 304 to If-Modified-Since: the copy published now is still the photo (nothing downloaded)"""
+
+
+def marca(v):
+    """a Last-Modified worth keeping and sending back: a short single line"""
+    return v if isinstance(v, str) and 0 < len(v) <= 200 and '\n' not in v and '\r' not in v else None
+
+
+def pedir_foto(url, desde=None, cuenta=None):
+    """a photo: (Content-Type, body, whether a Content-Length vouched for it, its Last-Modified or None). With desde (the
+    Last-Modified of the copy published now) the request is conditional: not uploaded again since, the server answers 304
+    and SinCambios is raised (no body comes)"""
+    req = urllib.request.Request(url, headers={'User-Agent': 'canopy-publicar-fotos/1'})
+    if desde:
+        req.add_header('If-Modified-Since', desde)
+    if cuenta is not None:
+        cuenta['pedidas'] += 1
+    try:
+        r = ABRIR.open(req, timeout=ESPERA)
+    except urllib.error.HTTPError as e:
+        if e.code == 304 and desde:
+            e.close()
+            raise SinCambios(desde)
+        raise
+    with r:
+        cuerpo, con_largo = leer_entera(r, LIMITE, cuenta)
+        return r.headers.get('Content-Type', ''), cuerpo, con_largo, marca(r.headers.get('Last-Modified'))
 
 
 def leer_json(url, clave):
@@ -283,16 +339,27 @@ def main():
         archivos = {}
         quedan = []          # Supabase photos the pages will still ask Supabase for
         tv_sin_leer = []
+        # what the photos cost Supabase in this publish: requests, bytes of body that came, copies confirmed by a 304
+        de_supabase = {'pedidas': 0, 'bytes': 0, 'sin_cambios': 0, 'bajadas': 0}
+        de_otros = {'pedidas': 0, 'bytes': 0}
+        fotos_previas = previa.get('fotos') if isinstance(previa, dict) else None
+        fotos_previas = fotos_previas if isinstance(fotos_previas, dict) else {}
 
-        def guardar(u, b, ext):
+        def marca_previa(u):
+            e = fotos_previas.get(u)
+            return marca(e.get('modificada')) if isinstance(e, dict) else None
+
+        def guardar(u, b, ext, modificada=None):
             h = sha(b)
             ruta = 'fotos/%s.%s' % (h[:20], ext)
             archivos[ruta] = b
             lista[u] = {'ruta': ruta, 'bytes': len(b), 'sha256': h}
+            if marca(modificada):
+                lista[u]['modificada'] = modificada
 
         if motivo:
             for url, b in copias_previas.items():
-                guardar(url, b, clase(b) or 'jpg')
+                guardar(url, b, clase(b) or 'jpg', marca_previa(url))
             origen = 'reutilizado'
             if copias_previas:
                 resumen.append('**Fotos:** %s. Se reutilizan las %d copias de la publicación anterior (%s, hecha el %s), comprobadas una por una.'
@@ -329,16 +396,26 @@ def main():
                 if p.scheme not in ('https', 'http') or not (desde_supabase or p.netloc in hosts_assets):
                     notas.append('%s: no es del depósito de fotos ni de ASSETS.md; no se copia' % u)
                     continue
+                # the copy published now, checked by its SHA-256 and with its Last-Modified: asked for only if it changed
+                desde = marca_previa(u) if u in copias_previas else None
+                cuenta = de_supabase if desde_supabase else de_otros
                 try:
-                    _, tipo, b, con_largo = pedir(u)
+                    tipo, b, con_largo, modificada = pedir_foto(u, desde, cuenta)
                     ext = clase(b)
                     if not ext or not tipo.lower().startswith('image/'):
                         raise ValueError('no es una foto (%s)' % (tipo or 'sin tipo'))
                     if not con_largo and not entera(b, ext):
                         raise ValueError('llegó cortada: el archivo no termina como un %s' % ext.upper())
+                    if desde_supabase:
+                        de_supabase['bajadas'] += 1
+                except SinCambios:
+                    b, modificada = copias_previas[u], desde
+                    ext = clase(b) or 'jpg'
+                    if desde_supabase:
+                        de_supabase['sin_cambios'] += 1
                 except ERRORES as e:
                     if u in copias_previas:
-                        b = copias_previas[u]
+                        b, modificada = copias_previas[u], marca_previa(u)
                         ext = clase(b) or 'jpg'
                         notas.append('%s: no se pudo bajar (%s); se reutiliza la copia anterior' % (u, causa(e)))
                     else:
@@ -347,13 +424,13 @@ def main():
                         if desde_supabase:
                             quedan.append(u)
                         continue
-                guardar(u, b, ext)
+                guardar(u, b, ext, modificada)
             # a TV not read (or off): the TV photos of the site published now stay listed, so the TV keeps them off Supabase
             arrastradas = 0
             if tv_sin_leer:
                 for u, b in copias_previas.items():
                     if u.startswith(publico + 'menu-photos/pantallas/') and u not in lista:
-                        guardar(u, b, clase(b) or 'jpg')
+                        guardar(u, b, clase(b) or 'jpg', marca_previa(u))
                         arrastradas += 1
                 notas.append(('se conserva 1 copia anterior de una foto de las TV' if arrastradas == 1 else
                               'se conservan %d copias anteriores de fotos de las TV' % arrastradas) if arrastradas else
@@ -369,13 +446,19 @@ def main():
             if RUTA_OK.match(ruta):
                 lista.setdefault(url, {'ruta': ruta, 'bytes': len(b), 'sha256': sha(b)})
 
+        # what this publish cost Supabase in photos (a second publish with nothing changed: 0 bytes)
+        costo = ['Bytes de fotos bajados de Supabase en esta publicación: %d.' % de_supabase['bytes'],
+                 'Fotos pedidas a Supabase: %d (%d bajadas enteras; %d sin cambios desde la publicación anterior: respondió 304, '
+                 'nada bajado, y se publica otra vez la copia de antes, comprobada por su SHA-256).'
+                 % (de_supabase['pedidas'], de_supabase['bajadas'], de_supabase['sin_cambios'])]
+
         if not lista:
             # a first publish during an outage (or nothing at all to list): no list is written, the repository's
             # fotos-lista.js (null) stays, and the publish goes on: the pages show every photo from its own address
             escribir_resumen(['**Fotos: SIN COPIAS EN ESTA PUBLICACIÓN.** %s y el sitio publicado no tiene copias que reutilizar. '
                               'No se escribió ninguna lista: las páginas y las TV siguen pidiendo las fotos a Supabase, como en la '
                               'versión 2, hasta la próxima publicación con Supabase en servicio.' % (motivo or 'No se pudo copiar ninguna foto')]
-                             + ([''] + ['Avisos:'] + ['- ' + x for x in notas] if notas else []))
+                             + costo + ([''] + ['Avisos:'] + ['- ' + x for x in notas] if notas else []))
             print('::warning::Fotos: sin copias en esta publicación; las fotos siguen saliendo de Supabase hasta la próxima.')
             return 0
 
@@ -419,6 +502,7 @@ def main():
             resumen.insert(0, cabeza)
             resumen.append('TV leídas: %s. Las diapositivas de otra TV, o que empiezan en más de un día, se copian en una publicación posterior.'
                            % (', '.join(t for t in tvs if t not in tv_sin_leer) or 'ninguna'))
+        resumen += costo
         if notas:
             resumen.append('')
             resumen.append('Avisos:')

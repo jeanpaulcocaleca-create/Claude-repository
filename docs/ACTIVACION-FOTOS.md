@@ -175,7 +175,8 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
   website» (`.github/workflows/pages.yml`) con `tools/fotos/copiar-fotos.py`: solo lee, con la llave pública del sitio;
   no escribe nada en Supabase.
   - Las copias quedan en `fotos/` con un nombre sacado de su contenido, y la lista en `fotos/manifest.json` y
-    `fotos-lista.js`: para cada dirección original, la ruta de la copia, sus bytes y su huella SHA-256.
+    `fotos-lista.js`: para cada dirección original, la ruta de la copia, sus bytes, su huella SHA-256 y la fecha de la
+    foto que dio Supabase («Last-Modified»).
   - Solo copia del depósito de fotos de Supabase y de los servidores de `ASSETS.md`; una foto de otro servidor no se
     copia y el resumen lo dice. Una redirección a otro servidor no se sigue.
   - Solo lista una foto que llegó **entera** (con el tamaño que anunció el servidor o, si no lo anunció, con el final
@@ -241,7 +242,8 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
 ### Comprobaciones
 
 - En el resumen de la corrida: «Fotos: N copiadas al sitio (X MB)…» y, si los hay, los avisos (fotos de otro servidor,
-  fotos que no se pudieron bajar).
+  fotos que no se pudieron bajar). También «Bytes de fotos bajados de Supabase en esta publicación: N»: si no hubo fotos
+  nuevas ni cambiadas desde la publicación anterior, debe ser 0 o casi 0.
 - Abra `https://hanginggardencafe.com/fotos/manifest.json`: la lista, con `"origen": "menu"` y la versión publicada.
 - En el Gestor: «Todas las fotos del menú están copiadas en el sitio.»
 - En una computadora, abra el menú QR con las herramientas del navegador (pestaña «Red»/«Network», filtro `supabase`):
@@ -268,20 +270,29 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
   un día).
 - La primera publicación de la versión 3 hecha durante un corte no trae copias (sigue como la versión 2) hasta la
   siguiente publicación con Supabase en servicio.
-- **Una foto se copia una vez por dirección** (aquí y en el publicador de la versión 7): la copia se reutiliza mientras
-  la dirección siga en la lista, sin volver a pedirla a Supabase. El Gestor del menú y Pantallas nunca suben una foto
-  sobre otra (cada subida es una dirección nueva, que se copia en la siguiente publicación o corrida). Reemplazar una
-  foto en el panel de Supabase con el **mismo nombre** no llega a la copia: para cambiar una foto, súbala otra vez desde
-  el Gestor del menú o Pantallas. Una foto que el publicador rechazó (no es una foto, un formato que las páginas no
-  pueden asegurar, más de 15 MB) se vuelve a pedir al día siguiente, solo «si cambió desde entonces» (sin cambios,
-  Supabase no la manda: `docs/ACTIVACION-SITIO-PUBLICO.md`, «Si el publicador se detiene»).
+- **Al publicar, solo se bajan las fotos nuevas o cambiadas** (D-083). Una foto que ya tiene su copia en el sitio
+  publicado, con su huella SHA-256 y su fecha, se pregunta a Supabase «¿cambió desde esa fecha?». Sin cambios, Supabase
+  contesta sin mandar la foto y se publica la misma copia. Una segunda publicación sin fotos nuevas baja 0 bytes de
+  fotos, y el resumen lo dice. Una copia que no coincide con su huella, o que no tiene fecha, se baja entera otra vez:
+  nunca se publica una copia sin comprobar. Esto se probó solo contra una imitación local de Supabase
+  (`tests/ops/test-copiar-fotos.py`). Si el Supabase real no contestara así, cada foto se bajaría entera, como antes, y
+  el número de bytes del resumen lo mostraría.
+- **El publicador de la versión 7 copia una foto una vez por dirección:** no vuelve a pedir una foto ya copiada. El
+  Gestor del menú y Pantallas nunca suben una foto sobre otra (cada subida es una dirección nueva, que se copia en la
+  siguiente publicación o corrida). Reemplazar una foto en el panel de Supabase con el **mismo nombre** llega al sitio
+  en la siguiente publicación, pero no a la copia del publicador: para cambiar una foto, súbala otra vez desde el Gestor
+  del menú o Pantallas. Una foto que el publicador rechazó (no es una foto, un formato que las páginas no pueden
+  asegurar, más de 15 MB) se vuelve a pedir al día siguiente, solo «si cambió desde entonces» (sin cambios, Supabase no
+  la manda: `docs/ACTIVACION-SITIO-PUBLICO.md`, «Si el publicador se detiene»).
 
 ### Vuelta atrás
 
 - **Paso 2:** volver a publicar la versión anterior o el sitio guardado (`sitio-AAAA-MM-DD`). Las fotos vuelven a salir de
   Supabase (vuelve el consumo de antes).
-- Una copia mala (se ve otra foto o ninguna): publique otra vez la misma etiqueta: las copias se hacen de nuevo desde el
-  menú. Si el problema sigue, vuelva a la versión anterior.
+- Una copia mala (se ve otra foto o ninguna): publique otra vez la misma etiqueta. Se baja otra vez toda copia que no
+  coincide con su huella y toda foto que cambió en Supabase. Si sigue mal, suba esa foto otra vez desde el Gestor del
+  menú o Pantallas (es una dirección nueva: se copia entera en la siguiente publicación). Si el problema sigue, vuelva a
+  la versión anterior.
 - Nada que revertir en la base: la versión 3 no la cambia.
 
 ---
