@@ -9,7 +9,9 @@
 -- D-083's review added to the second day: a voided note and a note more than an hour away with other products (neither is
 -- a look-alike), a kept sale uploaded an hour ago whose look-alike note was registered after it (the page showed the sale
 -- and the manager confirmed another sale: not a possible double), and four kept sales that do not stand (voided, refunded,
--- cancelled, unpaid). Then once more with the books starting on the second day.
+-- cancelled, unpaid). Then once more with the books starting on the second day. Then (round fx2, the review of D-083's
+-- fixes) the third day: a note leaves a late sale's look-alikes only when the page showed THAT sale for THAT note and the
+-- manager confirmed another sale, never by time order; and a bill paid in parts lists the bill, not its parts.
 begin;
 select (public.cr_today() - 4) as d1, (public.cr_today() - 3) as d2, (public.cr_today() - 2) as d3 \gset
 select to_char(:'d1'::date, 'DD') as n1, to_char(:'d2'::date, 'DD') as n2 \gset
@@ -155,7 +157,7 @@ create function pg_temp.val(variadic path text[]) returns text language sql stab
 
 -- info
 select test.eq(pg_temp.val('info', 'solo_lectura'), 'on', 'info: read only');
-select test.eq(pg_temp.val('info', 'informe'), 'Canopy OS · ventas en papel · solo lectura · v3', 'info: its name and version');
+select test.eq(pg_temp.val('info', 'informe'), 'Canopy OS · ventas en papel · solo lectura · v4', 'info: its name and version');
 select test.eq(pg_temp.val('info', 'migracion'), (select max(version)::text from canopy.migrations), 'info: the migration (the newest applied: 41 or later)');
 select test.eq(pg_temp.val('info', 'interruptor', 'encendido') || ' · ' || pg_temp.val('info', 'interruptor', 'desde') || ' · ' || pg_temp.val('info', 'interruptor', 'hasta')
                || ' · ' || pg_temp.val('info', 'interruptor', 'aprobo_el_contador') || ' · ' || pg_temp.val('info', 'interruptor', 'donde_consta'),
@@ -200,8 +202,8 @@ select test.ok((select n ->> 'anulada' ~ ' · Nota en papel anulada: era de otro
                'notas: the void says when and why');
 -- caja_subida_despues: the four standing sales of the second day uploaded after its first note was registered, with the
 -- standing notes like them registered before they arrived; the one uploaded before is not there, nor any sale of a day
--- without notes, nor the voided, refunded, cancelled or unpaid ones. The 14:00 sale has no look-alike: note 8 was
--- registered after it arrived (the page showed it). The 15:00 sale has none either: note 6 is voided, note 7 is 90 minutes
+-- without notes, nor the voided, refunded, cancelled or unpaid ones. The 14:00 sale has no look-alike: the page showed it
+-- for note 8 and the manager confirmed another sale. The 15:00 sale has none either: note 6 is voided, note 7 is 90 minutes
 -- away with other products
 select test.eq((select string_agg((c ->> 'dia') || ' ' || (c ->> 'marcada') || ' · ' || (c ->> 'total') || ' ' || (c ->> 'forma') || ' · ' || (c ->> 'productos') || ' · '
                                   || (c ->> 'aparato') || ' · ' || (c ->> 'posible_doble') || ' · '
@@ -261,6 +263,135 @@ rollback to savepoint report2;
 select test.eq((select string_agg((d ->> 'dia') || ' ' || (d #>> '{libros,antes_de_los_libros}') || ' ' || coalesce(d #>> '{libros,al_dia}', 'null'), ' | ' order by d ->> 'dia')
                   from jsonb_array_elements(:'out2'::jsonb -> 'dias') d),
                :'d1' || ' true null | ' || :'d2' || ' false false | ' || :'d3' || ' false true', 'dias: a day before the books'' first day says so and is not «al día» either way');
+
+-- 4) round fx2: which look-alike notes a late sale keeps. On the third day (empty so far), after a first note (08:00):
+--   case 1  a kept sale (09:00, ₡2500 card, 1× Americano) uploaded, then a note of the same products, total and method
+--           for 14:00: the page shows nothing (its «system» rule is an hour, its «typed_later» only sales rung later) and
+--           nobody confirms anything → a possible double
+--   case 2  thirteen kept sales (16:00–16:48, ₡3000 SINPE) uploaded, then a note for 16:30: the page shows twelve (its
+--           cap) and the manager confirms → only the thirteenth, never shown, is a possible double
+--   case 3  a kept sale (18:00, ₡2200 cash) shown for a note of 18:10; another (18:20) reaches the server before the
+--           manager confirms: the confirmation records both, the page showed one → only the 18:20 sale is a possible double
+--   case 4  a kept sale (10:00, ₡1300 SINPE) shown for a note of 10:20; the manager corrects the hour to 20:00 and
+--           records it, which the page no longer finds alike → a possible double (same products, total and method)
+--   split   a bill paid in parts (rung 12:00: a ₡1700 SINPE part at 12:05, ₡1700 SINPE left) uploaded after a note of
+--           12:10 (₡1700 SINPE): the bill is listed with that note, its part is not
+select to_char(:'d3'::date, 'DD') as n3 \gset
+create function pg_temp.kept3(k text, t text, meth text, price int) returns text language sql as $$
+  select public.pos_record_sale(jsonb_build_object('id', '55000000-0000-4000-8000-0000000030' || k, 'created_at', public.cr_day_start(public.cr_today() - 2) + t::interval,
+           'payment_method', meth, 'total_crc', price, 'station', 'Terraza',
+           'items', jsonb_build_array(jsonb_build_object('item_name', 'Americano', 'price_crc', price, 'qty', 1)))) ->> 'ok'
+$$;
+create function pg_temp.shown(num text, act text) returns setof text language sql stable as $$
+  select x ->> 'order_id' from public.audit_log a, jsonb_array_elements(a.details -> 'similar') x
+   where a.action = act and a.details ->> 'number' = num and jsonb_typeof(a.details -> 'similar') = 'array'
+     and (act <> 'papel_rechazada' or a.details ->> 'error' = 'similar')
+$$;
+select test.login('cafe'); set role authenticated;
+select test.eq(public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-001', :'d3', '08:00', 'cash_crc', 1100)) ->> 'ok', 'true',
+               'fx2 fixture: the third day''s first note');
+-- case 1
+select test.eq(pg_temp.kept3('a1', '09:00', 'card', 2500), 'true', 'fx2 case 1: a till uploads a kept 09:00 sale');
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-002', :'d3', '14:00', 'card', 2500)) as c1 \gset
+select test.eq((:'c1'::jsonb ->> 'ok') || ' ' || coalesce(:'c1'::jsonb ->> 'similar', 'nothing shown'), 'true nothing shown',
+               'fx2 case 1: the page records the 14:00 note without showing the 09:00 sale');
+-- case 2
+select test.eq((select string_agg(pg_temp.kept3('b' || to_hex(g), to_char(time '16:00' + g * interval '4 minutes', 'HH24:MI'), 'sinpe', 3000), ' ') from generate_series(0, 12) g),
+               rtrim(repeat('true ', 13)), 'fx2 case 2: a till uploads thirteen kept sales, 16:00 to 16:48');
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-003', :'d3', '16:30', 'sinpe', 3000)) as c2 \gset
+select test.eq((:'c2'::jsonb ->> 'error') || ' ' || jsonb_array_length(:'c2'::jsonb -> 'similar'), 'similar 12', 'fx2 case 2: the page shows twelve of the thirteen (its cap)');
+select test.eq(public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-003', :'d3', '16:30', 'sinpe', 3000) || '{"confirm_similar": true}') ->> 'ok', 'true',
+               'fx2 case 2: the manager confirms another sale');
+-- case 3
+select test.eq(pg_temp.kept3('c1', '18:00', 'cash_crc', 2200), 'true', 'fx2 case 3: a till uploads a kept 18:00 sale');
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-004', :'d3', '18:10', 'cash_crc', 2200)) as c3 \gset
+select test.eq((:'c3'::jsonb ->> 'error') || ' ' || jsonb_array_length(:'c3'::jsonb -> 'similar') || ' ' || (:'c3'::jsonb #>> '{similar,0,order_id}'),
+               'similar 1 55000000-0000-4000-8000-0000000030c1', 'fx2 case 3: the page shows the 18:00 sale');
+select test.eq(pg_temp.kept3('c2', '18:20', 'cash_crc', 2200), 'true', 'fx2 case 3: another kept sale (18:20) arrives before the manager confirms');
+select test.eq(public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-004', :'d3', '18:10', 'cash_crc', 2200) || '{"confirm_similar": true}') ->> 'ok', 'true',
+               'fx2 case 3: the manager confirms another sale');
+-- case 4
+select test.eq(pg_temp.kept3('d1', '10:00', 'sinpe', 1300), 'true', 'fx2 case 4: a till uploads a kept 10:00 sale');
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-005', :'d3', '10:20', 'sinpe', 1300)) as c4 \gset
+select test.eq((:'c4'::jsonb ->> 'error') || ' ' || jsonb_array_length(:'c4'::jsonb -> 'similar') || ' ' || (:'c4'::jsonb #>> '{similar,0,order_id}'),
+               'similar 1 55000000-0000-4000-8000-0000000030d1', 'fx2 case 4: the page shows the 10:00 sale for a note of 10:20');
+select test.eq(public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-005', :'d3', '20:00', 'sinpe', 1300) || '{"confirm_similar": true}') ->> 'ok', 'true',
+               'fx2 case 4: the manager corrects the hour to 20:00 and records the note');
+-- split
+select test.eq(public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-006', :'d3', '12:10', 'sinpe', 1700)) ->> 'ok', 'true',
+               'fx2 split: a note of 12:10, ₡1700 SINPE');
+reset role;
+-- the bill and its part as the server keeps them after a part payment (tab_pay: the part is a sale of its own with part_of,
+-- the bill keeps what is left), dated on the third day and reaching the server late
+insert into public.orders (id, created_at, total_crc, payment_method, paid, status, source, needs_kitchen, station, guest_name, parts_crc, parts_items_crc)
+  values ('55000000-0000-4000-8000-0000000030e0', public.cr_day_start(:'d3') + interval '12 hours', 1700, 'sinpe', true, 'done', 'front', false, 'Terraza', 'Mesa 4', 1700, 0);
+insert into public.order_items (order_id, item_name, price_crc, qty) values ('55000000-0000-4000-8000-0000000030e0', 'Americano', 1700, 2);
+insert into public.orders (id, created_at, total_crc, payment_method, paid, status, source, needs_kitchen, station, guest_name, part_of, notes)
+  values ('55000000-0000-4000-8000-0000000030e1', public.cr_day_start(:'d3') + interval '12 hours 5 minutes', 1700, 'sinpe', true, 'done', 'front', false, 'Terraza', 'Mesa 4',
+          '55000000-0000-4000-8000-0000000030e0', 'Part of Mesa 4');
+-- what the page showed and what the confirmations recorded
+select test.eq((select count(*) from pg_temp.shown('P' || :'n3' || '-003', 'papel_rechazada')) || ' ' || (select count(*) from pg_temp.shown('P' || :'n3' || '-003', 'papel_venta'))
+               || ' ' || (select count(*) from (select * from pg_temp.shown('P' || :'n3' || '-003', 'papel_rechazada')
+                                                except select * from pg_temp.shown('P' || :'n3' || '-003', 'papel_venta')) x),
+               '12 12 0', 'fx2 case 2: the confirmation recorded the same twelve sales the page showed');
+select test.eq((select string_agg(s, ' ' order by s collate "C") from pg_temp.shown('P' || :'n3' || '-004', 'papel_venta') s) || ' / '
+               || (select string_agg(s, ' ' order by s collate "C") from pg_temp.shown('P' || :'n3' || '-004', 'papel_rechazada') s),
+               '55000000-0000-4000-8000-0000000030c1 55000000-0000-4000-8000-0000000030c2 / 55000000-0000-4000-8000-0000000030c1',
+               'fx2 case 3: the confirmation recorded both sales, the page had shown one');
+select test.eq((select coalesce(string_agg(s, ' '), 'none') from pg_temp.shown('P' || :'n3' || '-005', 'papel_venta') s) || ' / '
+               || (select string_agg(s, ' ') from pg_temp.shown('P' || :'n3' || '-005', 'papel_rechazada') s),
+               'none / 55000000-0000-4000-8000-0000000030d1', 'fx2 case 4: the 20:00 note was recorded with no look-alike; the 10:20 one had shown the sale');
+-- when each note went in and each sale arrived: the order of the story (the first note six hours ago; case 1's note after
+-- its sale arrived, and so on)
+set local session_replication_role = replica;
+update public.paper_notes set entered_at = now() - interval '6 hours' where number = 'P' || :'n3' || '-001';
+update public.orders set received_at = now() - interval '5 hours' where id = '55000000-0000-4000-8000-0000000030a1';
+update public.paper_notes set entered_at = now() - interval '290 minutes' where number = 'P' || :'n3' || '-002';
+update public.orders set received_at = now() - interval '4 hours' where id::text like '55000000-0000-4000-8000-0000000030b_';
+update public.paper_notes set entered_at = now() - interval '230 minutes' where number = 'P' || :'n3' || '-003';
+update public.orders set received_at = now() - interval '3 hours' where id = '55000000-0000-4000-8000-0000000030c1';
+update public.orders set received_at = now() - interval '170 minutes' where id = '55000000-0000-4000-8000-0000000030c2';
+update public.paper_notes set entered_at = now() - interval '160 minutes' where number = 'P' || :'n3' || '-004';
+update public.orders set received_at = now() - interval '2 hours' where id = '55000000-0000-4000-8000-0000000030d1';
+update public.paper_notes set entered_at = now() - interval '110 minutes' where number = 'P' || :'n3' || '-005';
+update public.paper_notes set entered_at = now() - interval '90 minutes' where number = 'P' || :'n3' || '-006';
+update public.orders set received_at = now() - interval '1 hour' where id::text like '55000000-0000-4000-8000-0000000030e_';
+set local session_replication_role = origin;
+\set QUIET on
+\set out_file `mktemp`
+\pset format unaligned
+\pset tuples_only on
+savepoint report4;
+\o :out_file
+\ir ../../supabase/tools/ventas-papel.sql
+\o
+rollback to savepoint report4;
+\set out4 `cat :'out_file'`
+\set out_removed `rm -f :'out_file'`
+\pset format aligned
+\pset tuples_only off
+create temp table t4 as
+select m, c, (c ->> 'posible_doble')::boolean as doble from jsonb_array_elements(:'out4'::jsonb -> 'caja_subida_despues') with ordinality f(c, m) where c ->> 'dia' = :'d3';
+select test.eq((select string_agg((c ->> 'marcada') || ' · ' || (c ->> 'total') || ' ' || (c ->> 'forma') || ' · ' || coalesce(c ->> 'productos', '-') || ' · '
+                                  || (c ->> 'posible_doble') || ' · '
+                                  || coalesce((select string_agg((x ->> 'numero') || ' ' || (x ->> 'hora') || ' (' || (x ->> 'por_que') || ')', ', ' order by n)
+                                                 from jsonb_array_elements(c -> 'notas_parecidas') with ordinality e(x, n)), 'ninguna'), E'\n' order by m)
+                  from t4 where c ->> 'total' <> '3000'),
+               '09:00 · 2500 tarjeta · 1× Americano · true · P' || :'n3' || '-002 14:00 (mismos productos, total y forma de pago)' || E'\n'
+               || '10:00 · 1300 SINPE · 1× Americano · true · P' || :'n3' || '-005 20:00 (mismos productos, total y forma de pago)' || E'\n'
+               || '12:00 · 1700 SINPE · 2× Americano · true · P' || :'n3' || '-006 12:10 (mismo total y forma de pago, a menos de una hora)' || E'\n'
+               || '18:00 · 2200 efectivo · 1× Americano · false · ninguna' || E'\n'
+               || '18:20 · 2200 efectivo · 1× Americano · true · P' || :'n3' || '-004 18:10 (mismo total y forma de pago, a menos de una hora · mismos productos, total y forma de pago)',
+               'fx2 cases 1, 3, 4 and split: a note stays next to a late sale unless the page showed that sale for it and the manager confirmed');
+select test.eq((select count(*) || ' ' || count(*) filter (where doble) || ' · ' || string_agg((c ->> 'recibo') || ' ' || (c #>> '{notas_parecidas,0,numero}') || ' '
+                                                                                             || (c #>> '{notas_parecidas,0,hora}'), '') filter (where doble)
+                  from t4 where c ->> 'total' = '3000'),
+               '13 1 · ' || (select o.receipt_no from public.orders o where o.id::text like '55000000-0000-4000-8000-0000000030b_'
+                               and o.id::text not in (select * from pg_temp.shown('P' || :'n3' || '-003', 'papel_rechazada'))) || ' P' || :'n3' || '-003 16:30',
+               'fx2 case 2: the thirteen are listed; only the one the page never showed is a possible double, next to the 16:30 note');
+select test.eq((select count(*) filter (where c ->> 'recibo' = (select receipt_no::text from public.orders where id = '55000000-0000-4000-8000-0000000030e0')) || ' '
+                       || count(*) filter (where c ->> 'recibo' = (select receipt_no::text from public.orders where id = '55000000-0000-4000-8000-0000000030e1')) from t4),
+               '1 0', 'fx2 split: the bill paid in parts is listed, its part is not');
 
 select test.done();
 rollback;
