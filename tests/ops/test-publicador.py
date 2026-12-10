@@ -3,7 +3,9 @@
 small stand-in for Supabase in this process (no network, no account): what it writes and in which order, that it writes
 nothing when nothing changed (but a heartbeat), that it fails closed (a bad shape, wrong counts, a sudden drop, an older
 read, an error, no answer: nothing written, the last good copy kept, exit 3), the photos (whole, only from the project's
-public Storage, the previous copy kept when one fails), the key (never a secret one), and the GitHub workflow file.
+public Storage, the previous copy kept when one fails, a refused one remembered and not asked for again before its time,
+one too big by its Content-Length never downloaded), the tiny question before the read (rpc/sitio_vivo with the stamp of
+the last publication: unchanged, the read is skipped), the key (never a secret one), and the GitHub workflow file.
     python3 tests/ops/test-publicador.py
 The same script against the real database functions (rpc/sitio_publicacion of migration 0047) and the pages reading what
 it wrote: browser spec tests/e2e/specs/480_sitio_publico.spec.js."""
@@ -19,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.parse
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SCRIPT = os.path.join(RAIZ, 'ops', 'publicador', 'publicar.py')
@@ -57,7 +60,10 @@ def png(n):
 # ---------------------------------------------------------------- the stand-in
 class Estado:
     publicacion = None        # the answer of rpc/sitio_publicacion (dict), or an int (that status), or 'cuelga'
-    fotos = {}                # '/storage/v1/object/public/<bucket>/<path>' -> bytes, or an int (that status), or ('redirige', url)
+    vivo = None               # the answer of rpc/sitio_vivo?p_pagina=publicador: None = as the database would give it (from
+                              # publicacion), or an int (that status)
+    fotos = {}                # '/storage/v1/object/public/<bucket>/<path>' -> bytes, or an int (that status), or ('redirige', url),
+                              # or ('tipo', Content-Type, bytes), or ('largo', Content-Length it claims)
     pedidos = []
 
 
@@ -81,11 +87,34 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             if isinstance(p, int):
                 return self.responder(p, b'{"message":"falla de prueba"}')
             return self.responder(200, json.dumps(p).encode())
+        if self.path.startswith('/rest/v1/rpc/sitio_vivo'):
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            p = Estado.vivo if Estado.vivo is not None else Estado.publicacion
+            if isinstance(p, int):
+                return self.responder(p, b'{"message":"falla de prueba"}')
+            if q.get('p_pagina') != ['publicador']:
+                return self.responder(400, b'{"message":"pagina"}')
+            if q.get('p_h') == [p['sello']]:
+                return self.responder(200, json.dumps({'v': 1, 'now': p['now'], 'igual': True}).encode())
+            return self.responder(200, json.dumps({'v': 1, 'now': p['now'], 'igual': False, 'h': p['sello']}).encode())
         f = Estado.fotos.get(self.path)
         if f is None:
             return self.responder(400, b'{"error":"not_found"}')
         if isinstance(f, int):
             return self.responder(f, b'{}')
+        if isinstance(f, tuple) and f[0] == 'tipo':
+            return self.responder(200, f[2], f[1])
+        if isinstance(f, tuple) and f[0] == 'largo':
+            # a body far bigger than a photo may be, by its own Content-Length: only its first bytes are ever sent
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/png')
+            self.send_header('Content-Length', str(f[1]))
+            self.end_headers()
+            try:
+                self.wfile.write(png(1))
+            except OSError:
+                pass
+            return
         if isinstance(f, tuple):
             return self.responder(302, b'', extra={'Location': f[1]})
         return self.responder(200, f, 'image/png')
@@ -131,13 +160,24 @@ def lectura(productos=10, ahora='2026-12-09T15:00:00.000000+00:00', precio=2500,
     tv = {'ok': True, 'tv': {'id': 'promos-1', 'kind': 'promos'}, 'slides': [{'id': 1, 'kind': 'marca', 'photo_url': PUB + 'pantallas/marca.png'}]}
     todos = [i for c in cats for i in c['menu_items']]
     menu_sin = [dict(c, menu_items=[{k: v for k, v in i.items() if k != 'available'} for i in c['menu_items']]) for c in cats]
-    return {'v': 1, 'now': ahora,
+    return sellar({'v': 1, 'now': ahora,
             'menu': parte(menu_sin, agotados=sorted(i['id'] for i in todos if not i['available'])),
             'tablero': parte({'ajustes': {'mode': 'cycle', 'rotation': 'auto', 'menu_seconds': 25, 'slide_seconds': 8,
                                           'tagline': 'café', 'theme': 'auto'}, 'grupos': []}),
             'pantallas': {'promos-1': parte(tv)},
             'cuentas': {'categorias': len(cats), 'productos': len(todos), 'disponibles': sum(1 for i in todos if i['available']),
-                        'con_foto': sum(1 for i in todos if i['photo_url']), 'grupos': 0, 'pantallas': 1}}
+                        'con_foto': sum(1 for i in todos if i['photo_url']), 'grupos': 0, 'pantallas': 1}})
+
+
+def resumen_de(lec):
+    """the stamp of the whole publication, as canopy._sitio_resumen gives it: the parts' stamps and the sold-out list"""
+    return sello(json.dumps({'agotados': lec['menu']['agotados'], 'menu': lec['menu']['sello'], 'tablero': lec['tablero']['sello'],
+                             'pantallas': {tv: pt['sello'] for tv, pt in lec['pantallas'].items()}}, sort_keys=True))
+
+
+def sellar(lec):
+    lec['sello'] = resumen_de(lec)
+    return lec
 
 
 def cambiar(lec, que, f):
@@ -145,7 +185,7 @@ def cambiar(lec, que, f):
     d = json.loads(lec[que]['texto'])
     f(d)
     lec[que] = dict(lec[que], **parte(d))
-    return lec
+    return sellar(lec)
 
 
 def fotos_pedidas_a_supabase():
@@ -208,7 +248,9 @@ try:
     eq(code, 0, 'P1 the first publish: exit 0')
     ok('**Publicado:**' in out, 'P1 the summary says what was published', out)
     m = man(s)
-    eq(sorted(m), ['archivos', 'cuentas', 'hecho_en', 'historial', 'leido_en', 'origen', 'publicador', 'sellos', 'v'], 'P1 the manifest\'s keys')
+    eq(sorted(m), ['archivos', 'cuentas', 'hecho_en', 'historial', 'leido_en', 'origen', 'publicador', 'sello', 'sellos', 'v'], 'P1 the manifest\'s keys')
+    eq(m['sello'], Estado.publicacion['sello'], 'P1 the manifest keeps the stamp of the whole publication (the next run\'s tiny question)')
+    ok('Fotos pedidas a Supabase en esta vuelta: 7' in out, 'P1 the summary says how many photos were asked of Supabase', out)
     eq(m['leido_en'], '2026-12-09T15:00:00.000000+00:00', 'P1 the manifest says when the database was read (its own clock)')
     eq(m['sellos']['menu'], Estado.publicacion['menu']['sello'], 'P1 the menu\'s stamp as the database gave it')
     eq(m['cuentas'], Estado.publicacion['cuentas'], 'P1 the counts')
@@ -246,6 +288,10 @@ try:
     ok('**Sin cambios:**' in out, 'P2 says so', out)
     eq(todo(s), antes, 'P2 not one file written (no commit, no deploy)')
     eq(fotos_pedidas_a_supabase(), [], 'P2 not one photo asked of Supabase again (no egress for photos already copied)')
+    ok('Fotos pedidas a Supabase en esta vuelta: 0' in out, 'P2 «Sin cambios» also says how many photos were asked for (review 2026-12-10)', out)
+    eq([p.split('?')[0] for p, _ in Estado.pedidos], ['/rest/v1/rpc/sitio_vivo'],
+       'P2 only the tiny question was asked (rpc/sitio_vivo with the last stamp): the whole read is skipped')
+    ok(any('p_h=' + m['sello'] in p for p, _ in Estado.pedidos), 'P2 … with the stamp the manifest keeps')
     Estado.pedidos = []
     correr(s)
     eq(fotos_pedidas_a_supabase(), [], 'P2 … nor on the run after')
@@ -302,7 +348,10 @@ try:
     rechazo('P7 a sudden drop (10 products to 6)', lectura(productos=6, ahora='2026-12-09T22:00:00+00:00'), r'baja repentina.*productos: 10 → 6')
     rechazo('P8 everything sold out at once', lectura(ahora='2026-12-09T22:00:00+00:00', agotados=range(10)), r'todo agotado a la vez')
     rechazo('P9 a read older than the published one', lectura(ahora='2026-12-09T20:00:00+00:00'), r'más vieja que la publicada')
-    rechazo('P10 the database answers 503', 503, r'no se pudo leer la publicación \(503')
+    rechazo('P10 the database answers 503 (to the tiny question first)', 503, r'no se pudo preguntar a la base si algo cambió \(503')
+    Estado.vivo = {'v': 1, 'now': '2026-12-09T22:00:00+00:00', 'sello': '0' * 64}
+    rechazo('P10 … or only to the whole read', 503, r'no se pudo leer la publicación \(503')
+    Estado.vivo = None
     bad = lectura(ahora='2026-12-09T22:00:00+00:00')
     bad['pantallas']['promos-1'] = parte(dict(json.loads(bad['pantallas']['promos-1']['texto']), now='2026-12-09T22:00:00+00:00'))
     rechazo('P11 a TV\'s data with its clock (its stamp would never match)', bad, r'TV promos-1 trae datos inválidos')
@@ -343,16 +392,26 @@ try:
     pedidas = fotos_pedidas_a_supabase()
     ok(code == 0 and PUB + 'p1.png' in fl and leer(s, fl[PUB + 'p1.png']['ruta']) == png(1), 'P13 a photo copied before stays, from its previous copy', out)
     eq(sorted(pedidas), sorted('/storage/v1/object/public/menu-photos/' + n for n in nuevas.values()), 'P13 only the NEW photos are asked of Supabase')
-    ok(PUB + 'n7.png' not in fl and 'n7.png: no se pudo bajar' in out and 'se intenta otra vez' in out,
-       'P13 a new photo that fails is left out (Supabase shows it) and the summary names it', out)
+    ok(PUB + 'n7.png' not in fl and 'n7.png: no se pudo bajar (500' in out and 'no se pide otra vez antes de 2026-12-09T22:30:00+00:00' in out,
+       'P13 a new photo that fails is left out (Supabase shows it), the summary names it and when it is tried again (10 min)', out)
+    fa = json.loads(leer(s, man(s)['archivos']['fotos']))['fallidas']
+    eq(sorted((u.rsplit('/', 1)[1], e['veces'], e['otra_vez']) for u, e in fa.items()),
+       [('n7.png', 1, '2026-12-09T22:30:00+00:00'), ('n8.png', 1, '2026-12-10T22:20:00+00:00')],
+       'P13 the failures remembered in the photo list: a 500 in 10 minutes, a redirection elsewhere in a day')
     ok(PUB + 'n8.png' not in fl and 'redirige a otro servidor' in out, 'P13 a redirection to another server is not followed', out)
     ok(PUB + 'n9.png' in fl and leer(s, fl[PUB + 'n9.png']['ruta']) == png(9), 'P13 a new photo that answers is copied whole')
     ok('https://otro.invalid/x.png' not in fl and 'no es del depósito público del proyecto' in out, 'P13 a photo outside the project\'s Storage is not copied')
     f['/storage/v1/object/public/menu-photos/n7.png'] = png(7)
     Estado.pedidos = []
+    Estado.publicacion = dict(Estado.publicacion, now='2026-12-09T22:25:00+00:00')
     code, out = correr(s)
-    eq(fotos_pedidas_a_supabase(), ['/storage/v1/object/public/menu-photos/n7.png', '/storage/v1/object/public/menu-photos/n8.png'],
-       'P13 next run: only the photos still missing are asked for again')
+    eq((code, fotos_pedidas_a_supabase(), [p.split('?')[0] for p, _ in Estado.pedidos]), (0, [], ['/rest/v1/rpc/sitio_vivo']),
+       'P13 five minutes later: nothing asked for (the failed photos wait their turn; nothing changed)')
+    Estado.pedidos = []
+    Estado.publicacion = dict(Estado.publicacion, now='2026-12-09T22:31:00+00:00')
+    code, out = correr(s)
+    eq(fotos_pedidas_a_supabase(), ['/storage/v1/object/public/menu-photos/n7.png'],
+       'P13 eleven minutes later: only the photo whose turn came is asked for again (the redirected one waits its day)')
     ok(PUB + 'n7.png' in foto_de_copia(s, man(s)), 'P13 … and the one that answers now is copied (a new photo list published)', out)
     Estado.fotos = fotos_base()
 
@@ -371,7 +430,98 @@ try:
     Estado.pedidos = []
     code, out = correr(s3)
     ok(code == 0 and len(fotos_pedidas_a_supabase()) == 4 and len(foto_de_copia(s3, man(s3))) == 7, 'P17 the next run copies the four left', out)
+    Estado.pedidos = []
+    code, out = correr(s3)
+    eq((code, [p.split('?')[0] for p, _ in Estado.pedidos]), (0, ['/rest/v1/rpc/sitio_vivo']), 'P17 … and then nothing is left: the tiny question only')
     shutil.rmtree(os.path.dirname(s3), ignore_errors=True)
+
+    # P19 a photo the publisher refuses for its content (review 2026-12-10, B1): remembered, not downloaded again on every run ----
+    s5 = nuevo()
+    AVIF = b'\x00\x00\x00\x1cftypavif' + b'\x00' * 2000
+    f = fotos_base()
+    f['/storage/v1/object/public/menu-photos/p1.png'] = ('tipo', 'application/octet-stream', png(1))   # an old upload with no type
+    f['/storage/v1/object/public/menu-photos/p2.avif'] = ('tipo', 'image/avif', AVIF)                  # a format the pages cannot be sure of
+    f['/storage/v1/object/public/menu-photos/p3.png'] = ('largo', 16 * 1024 * 1024 + 1)                # over 15 MB by its own word
+    Estado.fotos = f
+    foto19 = lambda i: PUB + ('p2.avif' if i == 2 else 'p%d.png' % i) if i < 6 else None
+    Estado.publicacion, Estado.pedidos = lectura(ahora='2026-12-10T15:00:00+00:00', foto_de=foto19), []
+    code, out = correr(s5)
+    fa = json.loads(leer(s5, man(s5)['archivos']['fotos']))['fallidas']
+    ok(code == 0 and len(fotos_pedidas_a_supabase()) == 7 and 'Fotos pedidas a Supabase en esta vuelta: 7' in out,
+       'P19 first run: each photo asked for once (the refused ones counted too)', out)
+    eq(sorted((u.rsplit('/', 1)[1], e['veces'], e['otra_vez']) for u, e in fa.items()),
+       [('p1.png', 1, '2026-12-11T15:00:00+00:00'), ('p2.avif', 1, '2026-12-11T15:00:00+00:00'), ('p3.png', 1, '2026-12-11T15:00:00+00:00')],
+       'P19 the three refused photos remembered, each tried again in a day')
+    ok('no es una foto (application/octet-stream)' in fa[PUB + 'p1.png']['motivo'] and 'formato' in fa[PUB + 'p2.avif']['motivo'],
+       'P19 … each with why', fa)
+    ok(fa[PUB + 'p3.png']['motivo'] == 'más de 15728640 bytes (16777217)',
+       'P19 a photo over 15 MB by its Content-Length is refused before its body is read (not cut short: never downloaded)', fa)
+    for n, hora in enumerate(['15:10', '15:20', '15:30']):
+        Estado.pedidos = []
+        Estado.publicacion = dict(Estado.publicacion, now='2026-12-10T%s:00+00:00' % hora)
+        code, out = correr(s5)
+        ok(code == 0 and fotos_pedidas_a_supabase() == [] and '**Sin cambios:**' in out and 'Fotos pedidas a Supabase en esta vuelta: 0' in out,
+           'P19 run %d (%s): not one photo asked of Supabase again, and said' % (n + 2, hora), out)
+    Estado.pedidos = []
+    Estado.publicacion = lectura(ahora='2026-12-10T15:40:00+00:00', foto_de=foto19, precio=2600)
+    code, out = correr(s5)
+    ok(code == 0 and fotos_pedidas_a_supabase() == [] and '**Publicado:**' in out and '3 fotos que fallaron antes no se pidieron' in out,
+       'P19 a price change publishes the data; the refused photos are still not asked for, and the summary says so', out)
+    f['/storage/v1/object/public/menu-photos/p1.png'] = png(1)                 # the owner uploads it again, as a photo
+    Estado.pedidos = []
+    Estado.publicacion = dict(Estado.publicacion, now='2026-12-11T15:01:00+00:00')
+    code, out = correr(s5)
+    fl, fa = foto_de_copia(s5, man(s5)), json.loads(leer(s5, man(s5)['archivos']['fotos']))['fallidas']
+    ok(code == 0 and len(fotos_pedidas_a_supabase()) == 3 and PUB + 'p1.png' in fl and sorted(fa) == [PUB + 'p2.avif', PUB + 'p3.png']
+       and fa[PUB + 'p2.avif']['veces'] == 2 and fa[PUB + 'p2.avif']['otra_vez'] == '2026-12-12T15:01:00+00:00',
+       'P19 a day later: the three asked for once more; the one fixed is copied and forgotten, the others wait another day', (out, fa))
+    shutil.rmtree(os.path.dirname(s5), ignore_errors=True)
+
+    # P20 a photo that fails on the way (5xx, no answer): 10 minutes, then twice as long each time, at most a day -----------
+    s6 = nuevo()
+    f = fotos_base()
+    f['/storage/v1/object/public/menu-photos/p4.png'] = 503
+    Estado.fotos = f
+    Estado.publicacion = lectura(ahora='2026-12-10T15:00:00+00:00')
+    veces = []
+    for hora in ['15:00', '15:11', '15:22', '15:43', '16:04', '16:30']:
+        Estado.pedidos = []
+        Estado.publicacion = dict(Estado.publicacion, now='2026-12-10T%s:00+00:00' % hora)
+        correr(s6)
+        e = json.loads(leer(s6, man(s6)['archivos']['fotos']))['fallidas'].get(PUB + 'p4.png') or {}
+        veces.append((hora, PUB + 'p4.png' in [BASE + p for p in fotos_pedidas_a_supabase()], e.get('veces'), (e.get('otra_vez') or '')[11:16]))
+    eq(veces, [('15:00', True, 1, '15:10'), ('15:11', True, 2, '15:31'), ('15:22', False, 2, '15:31'), ('15:43', True, 3, '16:23'),
+               ('16:04', False, 3, '16:23'), ('16:30', True, 4, '17:50')],
+       'P20 asked again after 10, 20, 40, 80 minutes (each failure doubles the wait), not in between')
+    shutil.rmtree(os.path.dirname(s6), ignore_errors=True)
+
+    # P21 the tiny question: a copy written by an older publisher (no «sello») is read whole once; a change is read whole --
+    s7 = nuevo()
+    Estado.fotos, Estado.publicacion = fotos_base(), lectura()
+    correr(s7)
+    mm = man(s7)
+    mm.pop('sello')
+    with open(os.path.join(s7, 'manifiesto.json'), 'w', encoding='utf-8') as fh:
+        json.dump(mm, fh)
+    Estado.pedidos = []
+    Estado.publicacion = lectura(ahora='2026-12-09T15:10:00.000000+00:00')
+    code, out = correr(s7)
+    ok(code == 0 and [p.split('?')[0] for p, _ in Estado.pedidos] == ['/rest/v1/rpc/sitio_publicacion'] and man(s7).get('sello') == Estado.publicacion['sello'],
+       'P21 a manifest without its stamp: no tiny question, the whole read, and the manifest gets its stamp', (out, Estado.pedidos))
+    Estado.pedidos = []
+    Estado.publicacion = lectura(ahora='2026-12-09T15:20:00.000000+00:00', agotados=[3])
+    code, out = correr(s7)
+    ok(code == 0 and [p.split('?')[0] for p, _ in Estado.pedidos] == ['/rest/v1/rpc/sitio_vivo', '/rest/v1/rpc/sitio_publicacion']
+       and man(s7)['sello'] == Estado.publicacion['sello'] and '**Publicado:**' in out,
+       'P21 a product sold out: the tiny question says so, the whole read follows and is published', (out, Estado.pedidos))
+    Estado.pedidos = []
+    Estado.publicacion = dict(Estado.publicacion, now='2026-12-09T15:30:00.000000+00:00')
+    Estado.vivo = {'v': 1, 'now': '2026-12-09T15:30:00.000000+00:00', 'sello': man(s7)['sello'], 'igual': True}
+    antes = todo(s7)
+    code, out = correr(s7)
+    Estado.vivo = None
+    ok(code == 0 and todo(s7) == antes and '**Sin cambios:**' in out, 'P21 unchanged: nothing written', out)
+    shutil.rmtree(os.path.dirname(s7), ignore_errors=True)
 
     # P18 an empty or near-empty menu is never published, not even the first time; a drop spread over several runs adds up
     s4 = nuevo()

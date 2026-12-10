@@ -15,8 +15,10 @@
     downloads (the same answer before and after), confirms the prices from the moment the question started. A stamp
     that fails or does not exist (404: not asked again for an hour) means behaving as before: download everything.
   * Version 7 (0047, sitio.js, docs/ACTIVACION-SITIO-PUBLICO.md): with the published place set in config.js, the
-    question is GET rpc/sitio_vivo and each part comes from the published copy only when its stamp is the live one (and
-    its text hashes to it), otherwise from the fixed-shape functions (sitio_menu, sitio_pantalla), never the tables.
+    question is GET rpc/sitio_vivo (with the «h» of its last answer: while nothing changes, only {v, now, igual}, about
+    70 bytes) and each part comes from the published copy only when its stamp is the live one (and its text hashes to
+    it), otherwise from the fixed-shape functions (sitio_menu in this page's own columns, sitio_pantalla), never the
+    tables.
     The rule below is the same: a stamp is held only when what was downloaded is what the live read describes (a
     function's answer carries its own stamp; a change undone during a download is never held as «al día»), and a copy
     the database did not confirm gives names only, never a price. Place empty (today): as before.
@@ -527,7 +529,7 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
     if (sitio()) {
       var w = s0 && s0.vivo, c = w ? await HG_SITIO.copia('menu', w.menu) : null;
       if (c) { info.sitio = 'copia'; if (hm) hm.sello = s0.menu; return HG_SITIO.agotar(c, w.agotados); }
-      var f = await HG_SITIO.funcion('sitio_menu');
+      var f = await HG_SITIO.funcion('sitio_menu', { p_forma: 'pantalla' });
       if (f.ok && f.body && Array.isArray(f.body.menu)) {
         info.sitio = 'funcion';
         if (hm && typeof f.body.sello === 'string') hm.sello = HG_SITIO.compuesto(f.body.sello, HG_SITIO.agotadosDe(f.body.menu));
@@ -541,7 +543,7 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
       var r = await pedir(CFG.url + '/rest/v1/menu_categories?select=' + encodeURIComponent(sel) + '&order=sort');
       if (r.ok) return r.body;
       if ((r.status === 401 || r.status === 403) && window.HG_SITIO) {   /* the tables closed to visitors (the contract) */
-        var g = await HG_SITIO.funcion('sitio_menu');
+        var g = await HG_SITIO.funcion('sitio_menu', { p_forma: 'pantalla' });
         if (g.ok && g.body && Array.isArray(g.body.menu)) return g.body.menu;
       }
       if (r.status === 400 && conEs && /name_es/.test(r.text)) { conEs = false; continue; }   /* menu-spanish.sql not applied */
@@ -569,7 +571,7 @@ window.HG_SAFE_TO_RELOAD = function () { return true; };
       /* version 7: the live read. Its menu stamp leaves out what is sold out, which comes as a list: both make the stamp */
       info.sello.preguntas++;
       var v;
-      try { v = await pedir(HG_SITIO.vivoUrl('menu', TV_OK ? TV : null)); }
+      try { v = await HG_SITIO.vivo('menu', TV_OK ? TV : null, pedir); }
       catch (e) { info.sello.ultimo = 'fallo'; return null; }
       if (v.status !== 404) {
         var w = v.ok ? v.body : null;

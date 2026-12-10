@@ -18,7 +18,10 @@ Son unas cuantas tablas, de día y de noche, en la misma cuota que usan las caja
 
 - un **publicador** deja cada 10 minutos una copia del menú, de los datos de cada TV y de sus fotos en un **lugar aparte**,
   gratuito;
-- las páginas leen esa copia y le preguntan a la base solo una cosa diminuta: la hora, los sellos y lo agotado.
+- las páginas leen esa copia y le hacen a la base **una sola pregunta** por visita (la portada, el menú QR y la página de
+  la habitación: «¿mi copia sigue siendo la de ustedes?»; si lo es, la respuesta es diminuta, unos 150 bytes, con lo
+  agotado; si no, la respuesta es el menú mismo, del tamaño de lo que la página lee hoy). Las TV preguntan cada poco si
+  algo cambió y, mientras nada cambie, reciben unos 70 bytes.
 
 Después, un **contrato** quita a los visitantes el permiso de leer las tablas.
 
@@ -34,8 +37,11 @@ Después, un **contrato** quita a los visitantes el permiso de leer las tablas.
   - además calcula ella misma la huella (SHA-256) del archivo que bajó y exige que sea ese sello: quien llegara a
     controlar el lugar aparte no puede hacer pasar otro menú u otros precios por los de la base. Un archivo así se
     descarta y la página lee la base;
-  - si no lo es (alguien cambió el menú y el publicador todavía no pasó), o si solo falla la lectura viva, lee la base
-    con funciones de forma fija;
+  - si no lo es (alguien cambió el menú y el publicador todavía no pasó), la misma pregunta trae el menú de la base, con
+    funciones de forma fija;
+  - si el lugar aparte tarda (o no contesta), la página no lo espera más de 2 segundos (el manifiesto), 3 (una parte) o
+    1,5 (la lista de fotos): lee la base;
+  - un navegador que no puede calcular esa huella (sin SHA-256) nunca usa la copia: lee la base;
   - nunca lee las tablas;
   - un producto que se agota desaparece al instante, porque lo agotado viene siempre de la base.
 
@@ -62,7 +68,7 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
 
 **Para la base:**
 
-- **Migración 0047:** nueve funciones nuevas de solo lectura (seis que leen las páginas y el publicador, y tres
+- **Migración 0047:** trece funciones nuevas de solo lectura (seis que leen las páginas y el publicador, y siete
   ayudantes internos). Ninguna tabla, regla ni permiso cambia.
 - **Contrato 0048 (después):** quita a los visitantes el permiso de leer las tablas, y la lista de las fotos (las fotos
   se siguen viendo por su dirección).
@@ -80,34 +86,40 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
    `ops/publicador/README.md`.
 3. **El vigía para la copia publicada** (recomendado): una propiedad más en el vigía de caída (`ops/vigia`).
 4. **Cerrar también la lectura pública de las fotos** (opcional, **no** recomendado ahora): ver «Opcional» abajo.
+5. **El texto nuevo de la página de la habitación** cuando no logra comunicarse con el café: «No logramos comunicarnos
+   con el café en este momento. Por eso no pudimos comprobar su tarjeta. Intente de nuevo en un minuto o pida en el
+   mostrador.» (arriba, «Si la base no contesta»). Sale con la versión 7 **aunque «publico» esté vacío**: si no lo
+   quiere así, dígalo antes de publicar (E-72).
 
 ---
 
 ## Orden
 
-**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
-contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
-5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera
-del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
-revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
-aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
-que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio
-público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde
-publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: nueve
-funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
-primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
-TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando cada TV
-diga «Copia publicada: en uso» (con las corridas en verde y cada TV recargada justo antes); 11) los 14 días de medición
-para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar
-un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una
-vez). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la rama de
-integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
-falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
-de nombrarlo (`tests/tools/release-contains-live.sh`).
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador;
+2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
+publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con la 0043
+aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera del horario;
+opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y revertirla
+después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045 aplicada, fuera
+del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que apagada
+no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio público aparte
+(E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde publicar; la
+0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: trece funciones de solo
+lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su primera corrida en
+verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada TV recargada; 10) el
+contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando el diagnóstico de la Pantalla
+A y de la Pantalla B diga «Copia publicada: en uso» (el tablero viejo no tiene esa línea y se recarga solo cuando se
+publica una versión nueva del sitio; una TV que diga «no puede comprobarla (SHA-256)» lee siempre de la base y no
+detiene este paso), con las corridas en verde y cada TV recargada justo antes; 11) los 14 días de medición para volver
+al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un ajuste de
+cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una vez; el
+contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de
+nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 9 (sus pasos 0 a 6) y el paso 10 (sus pasos 7 a 9). Primero, sus decisiones de arriba: sin la
-excepción a D-001 no se crea nada de esta versión. La 0047 sola es inofensiva (nueve funciones de solo lectura que
+excepción a D-001 no se crea nada de esta versión. La 0047 sola es inofensiva (trece funciones de solo lectura que
 ninguna página usa mientras «publico» esté vacío), pero exige la 0046: va después de la versión 6 (paso 8).
 
 ### Paso 0 · Respaldo
@@ -130,7 +142,8 @@ Supabase → SQL Editor → New query. Pegue **todo** `supabase/migrations/0047_
 select public.sitio_vivo();
 ```
 
-Debe devolver una línea con `"v": 1`, la hora, un sello del menú y la lista de agotados.
+Debe devolver una línea con `"v": 1`, la hora, un sello del menú y la lista de agotados (`"igual": false`: es la
+primera pregunta).
 
 Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar vacío.
 
@@ -138,7 +151,9 @@ Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar v
 
 1. En GitHub, con la cuenta del café, cree un repositorio **público** nuevo, por ejemplo `canopy-publico`. Sin plantilla,
    con un README.
-2. Copie en la **raíz** de ese repositorio:
+2. Copie en la **raíz** de ese repositorio estos archivos, **tal como están en el commit que el asistente le nombre para
+   este paso** (el asistente puede dejárselos listos en una carpeta; ese día también confirma que las dos acciones de
+   GitHub fijadas en `publicar.yml` por su SHA son las de sus versiones publicadas: usted no tiene que comprobarlo):
    - `ops/publicador/publicar.py`
    - `tools/fotos/copiar-fotos.py`: el mismo archivo, junto a `publicar.py`.
    - `ops/publicador/origen.json`, **llenado**: en «url» la dirección de producción de `website/config.js`, y en
@@ -156,10 +171,11 @@ Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar v
    - debe aparecer la rama `gh-pages`.
 
    La primera corrida copia las fotos: unas 40 por corrida y a lo sumo 2 minutos (el resumen dice cuántas quedan para
-   las siguientes). Con el menú de hoy serían unos 13 MB de Supabase **una sola vez**: es una **estimación, no una
-   medida** (37 fotos al tope de 350 KB que deja el botón de la versión 2, D-073; sin ese botón, las fotos de hoy
-   pesan más). La primera corrida real lo dice. Después solo pide las fotos nuevas: la línea «Fotos pedidas a Supabase
-   en esta vuelta» del resumen debe decir 0 casi siempre.
+   las siguientes). Las fotos grandes del menú de hoy serían unos 13 MB de Supabase **una sola vez**: es una
+   **estimación, no una medida** (37 fotos al tope de 350 KB que deja el botón de la versión 2, D-073; sin ese botón,
+   las fotos de hoy pesan más), y a eso se suman las miniaturas y las fotos de las TV. La primera corrida real lo dice.
+   Después solo pide las fotos nuevas: la línea «Fotos pedidas a Supabase en esta vuelta» del resumen debe decir 0 casi
+   siempre (una foto que no pudo copiar no se vuelve a pedir en cada corrida: ver «Si el publicador se detiene»).
 
    Si queda en rojo, el resumen dice por qué. Por ejemplo, «la dirección de Supabase no es válida» o «la llave no es la
    pública».
@@ -175,7 +191,7 @@ En uno o dos minutos, abra `https://<cuenta>.github.io/canopy-publico/manifiesto
 
 1. En Cloudflare, cree un proyecto de Pages conectado a ese repositorio: rama de producción `gh-pages`, sin comando de
    compilación, directorio `/`.
-2. En `publicar.yml`, cambie `--latido 6` por `--latido 12`.
+2. En `publicar.yml`, cambie `--latido 6` por `--latido 12` (es lo único que cambia).
 3. Use la dirección `….pages.dev` en el paso 5.
 
 ### Paso 4 · El vigía (recomendado)
@@ -201,14 +217,16 @@ Desde ahí, el vigía lee el manifiesto una vez por hora:
 
 ### Paso 5 · Poner la dirección en el sitio y publicarlo
 
-En `website/config.js`, en `production`, ponga la dirección del paso 3 en `publico`. Ejemplo:
+Dígale al asistente la dirección del paso 3. **El asistente** la pone en `website/config.js`, en `production`, en
+`publico`, y le nombra el commit que debe etiquetar (con todo lo ya publicado: `tests/tools/release-contains-live.sh`).
+Queda así:
 
 ```
 publico: 'https://<cuenta>.github.io/canopy-publico'
 ```
 
-Solo `https://…`, sin barra al final, sin `?`. Una dirección inválida cuenta como vacía. Publique el sitio como siempre
-(`docs/PUBLICAR.md`).
+Solo `https://…`, sin barra al final, sin `?`. Una dirección inválida cuenta como vacía. Usted publica ese commit como
+siempre (`docs/PUBLICAR.md`).
 
 Después, **recargue cada TV**, así usan las páginas nuevas:
 
@@ -222,10 +240,10 @@ de medición para volver al plan gratuito empiezan después de los dos (`docs/VO
 
 | Dónde | Qué debe verse |
 |---|---|
-| Diagnóstico de la Pantalla A y de la Pantalla B | «Copia publicada: en uso · leída de la base …» |
+| Diagnóstico de la Pantalla A y de la Pantalla B | «Copia publicada: en uso · leída de la base …». Si además dice «este aparato no puede comprobarla (SHA-256)», ese navegador no puede usar la copia y lee siempre de la base: funciona bien, sin el ahorro (no detiene el paso 10). El tablero viejo (`tv.html`) no tiene esta línea. |
 | Menú QR en un teléfono | Igual que siempre |
 | Gestor del menú | Cambie un precio. En el menú QR se ve **en seguida** (la página nota que la copia está atrasada y lee la base). En 10 a 20 minutos la copia se pone al día y el diagnóstico de la TV vuelve a «en uso». |
-| Supabase → Reports → API | En los días siguientes, las peticiones de las páginas públicas bajan mucho |
+| Supabase → Reports → API | En los días siguientes, lo que sale de Supabase por las páginas públicas baja mucho: con la copia al día, una visita recibe unos 150 bytes en vez de 7 a 12 KB (una pregunta por visita, como hoy) |
 
 ### Paso 7 · Esperar dos semanas
 
@@ -234,15 +252,18 @@ en uso (paso 5). En ese tiempo:
 
 - el vigía no debe haber avisado de una copia detenida, o se resolvió;
 - las corridas deben estar en verde casi siempre;
-- todas las TV dicen «Copia publicada: en uso».
+- el diagnóstico de la Pantalla A y de la Pantalla B dice «Copia publicada: en uso».
 
-**Una TV que no diga «en uso» todavía corre una página vieja:** recárguela. Después del contrato, una página vieja ya
-no puede leer el menú (ver «Riesgos»).
+**Una Pantalla A o B sin la línea «Copia publicada» todavía corre una página vieja:** recárguela. El tablero viejo
+(`tv.html`) no tiene esa línea: se recarga solo cuando se publica una versión nueva del sitio (y en el paso 8, a mano).
+Una TV que diga «no puede comprobarla (SHA-256)» usa la página nueva pero lee siempre de la base: no detiene el
+contrato. Después del contrato, una página vieja ya no puede leer el menú (ver «Riesgos»).
 
 ### Paso 8 · Recargar las TV, otra vez
 
-El mismo día del contrato, **justo antes**, recargue cada TV y confirme en su diagnóstico «Copia publicada: en uso» y
-la versión del sitio publicada en el paso 5.
+El mismo día del contrato, **justo antes**, recargue cada TV (también el tablero viejo) y confirme en el diagnóstico de
+la Pantalla A y de la Pantalla B «Copia publicada: en uso» (o «no puede comprobarla (SHA-256)», que lee de la base) y la
+versión del sitio publicada en el paso 5.
 
 ### Paso 9 · El contrato
 
@@ -270,6 +291,9 @@ archivo con el número que el asistente le nombre si entretanto se aplicó otra 
 - abra el menú QR, la portada, la página de una habitación y mire las TV: todo igual;
 - en un teléfono, pida algo desde la página de la habitación, como siempre.
 
+El contrato **no** vuelve a empezar los 14 días de medición para volver al plan gratuito: las páginas de la versión 7 leen
+lo mismo con él y sin él.
+
 ---
 
 ## Comprobaciones (resumen)
@@ -280,7 +304,7 @@ archivo con el número que el asistente le nombre si entretanto se aplicó otra 
 | 2 | Actions → la corrida | Verde, «Publicado» |
 | 3 | `…/manifiesto.json` | `leido_en` de hace minutos |
 | 4 | Correo del vigía | Ninguno de «DETENIDA» |
-| 5 y 6 | Diagnóstico de cada TV | «Copia publicada: en uso» |
+| 5 y 6 | Diagnóstico de la Pantalla A y de la Pantalla B | «Copia publicada: en uso» |
 | 9 | `release-check.sql` | `anon_reads_tables: []`, `anon_reads_new_tables: false`, `anon_lists_menu_photos: []` |
 
 ---
@@ -288,15 +312,16 @@ archivo con el número que el asistente le nombre si entretanto se aplicó otra 
 ## Riesgos
 
 - **Un cambio del menú tarda de 5 a 20 minutos en llegar a la copia.**
-  - Mientras tanto **no se ve nada viejo**: las páginas notan que la copia está atrasada y leen la base con las
-    funciones.
-  - Eso gasta la cuota como antes, solo esos minutos.
+  - Mientras tanto **no se ve nada viejo**: la misma pregunta de cada visita trae el menú de la base.
+  - Esos minutos cada visita gasta lo mismo que hoy, medido en la base de pruebas: la respuesta trae las mismas columnas
+    que la página lee hoy y la hora del servidor (portada 7 305 bytes frente a 7 215 hoy; menú QR 12 181 frente a
+    12 091; habitación 9 421 frente a 9 331; Pantalla A 7 573 frente a 7 388; tablero viejo 10 372 frente a 10 205;
+    sin compresión ni encabezados).
   - GitHub puede atrasar un horario en horas de mucha carga.
-- **El publicador se detiene** (corrida en rojo, horario apagado, repositorio borrado).
-  - Las páginas siguen correctas: leen la base.
-  - Pero vuelven a gastar la cuota de antes, y las fotos nuevas salen de Supabase.
-  - Avisan la corrida en rojo (correo de GitHub), el vigía y el diagnóstico de las TV.
-  - GitHub apaga un horario tras 60 días sin actividad. El flujo hace un commit semanal (`latido.txt`) para evitarlo.
+- **El publicador se detiene:** ver «Si el publicador se detiene», abajo.
+- **El lugar aparte se cuelga** (acepta la conexión y no contesta). Las páginas no lo esperan: el manifiesto a lo sumo
+  2 segundos, una parte 3 y la lista de fotos 1,5; después leen la base (prueba 483 R7). Mientras dure, una visita puede
+  tardar unos segundos más en mostrar el menú, y lo muestra correcto.
 - **Una baja brusca no se publica sola.** Si quita a propósito muchos productos (más del 30 % frente a la copia más
   grande de los últimos 14 días, aunque sea de a poco en varias corridas), la corrida queda en rojo y la copia anterior
   sigue publicada. Un menú con menos de 3 productos no se publica nunca, ni la primera vez. Las páginas no usan la copia
@@ -321,7 +346,7 @@ archivo con el número que el asistente le nombre si entretanto se aplicó otra 
   | Portada | Muestra su menú escrito |
   | Página de la habitación | Muestra la habitación sin el menú |
   | Tablero viejo ya abierto | **Sigue mostrando lo último que dibujó, con esos precios**, hasta que se recargue: nunca tuvo la regla de frescura |
-  | Pantalla A ya abierta | Pierde los precios por su regla de frescura en cuanto cambia el menú |
+  | Pantalla A ya abierta | Pierde los precios por su regla de frescura: la de la versión publicada hoy (v2026.11.09-1) en minutos aunque el menú no cambie; la de las versiones 4 a 6, cuando cambia el menú |
   | Pantalla B | No se afecta (solo usa funciones) |
 
   **Por eso el paso 8: recargar todas las TV antes del contrato.**
@@ -334,6 +359,22 @@ archivo con el número que el asistente le nombre si entretanto se aplicó otra 
 - **El repositorio aparte es público**, como lo que publica. Nunca ponga en él una llave secreta, una contraseña ni datos
   de clientes o del personal.
 
+## Si el publicador se detiene
+
+(Corrida en rojo, horario apagado, repositorio borrado.)
+
+- Las páginas siguen correctas: leen la base, con la misma pregunta de cada visita.
+- Cada visita vuelve a gastar lo que gasta hoy (las cifras de «Riesgos», arriba), y las fotos nuevas salen de Supabase.
+- Avisan la corrida en rojo (correo de GitHub), el vigía (`ops/vigia`, si le dio la dirección en el paso 4) y el
+  diagnóstico de la Pantalla A y de la Pantalla B («Copia publicada: atrasada»).
+- Qué revisar: en el repositorio aparte, Actions → «Publicar menú y fotos». En rojo, abra la última corrida y lea su
+  resumen: dice por qué no publicó. Apagado («disabled»): botón «Enable workflow».
+- GitHub apaga un horario tras 60 días sin actividad. El flujo hace un commit semanal (`latido.txt`) para evitarlo.
+- Una foto que el publicador no pudo copiar (no es una foto, un formato que las páginas no pueden asegurar, más de
+  15 MB, o un error) queda anotada y no se vuelve a pedir a Supabase antes de su turno: un día, o 10 minutos que se
+  duplican tras un error de red. El resumen de cada corrida dice cuántas fotos pidió («Fotos pedidas a Supabase en
+  esta vuelta»), también cuando no hubo cambios.
+
 ---
 
 ## Vuelta atrás, por paso
@@ -344,7 +385,7 @@ archivo con el número que el asistente le nombre si entretanto se aplicó otra 
 | 5 (dirección en el sitio) | Deje `publico: ''` en `website/config.js` y publique | Las páginas leen exactamente como antes de esta versión. Si el contrato está puesto, primero vuelva atrás el paso 9: con «publico» vacío las páginas nuevas siguen funcionando con el contrato (leen las funciones), pero las viejas no. |
 | 4 (vigía) | Borre la propiedad `PUBLICADO_URL` | El vigía deja de mirar la copia |
 | 2 y 3 (lugar aparte) | **Primero** el paso 5 (vacíe «publico» y publique el sitio). Después Settings → Pages → «None», y Actions → el flujo → «Disable workflow». O borre el repositorio. **Nunca borre el lugar (ni el proyecto de Cloudflare) mientras «publico» apunte a él**: otra persona podría tomar esa dirección y servir otras fotos. | Las páginas no encuentran el manifiesto y leen la base con las funciones. Nada se rompe. |
-| 1 (0047) | Pegue `supabase/tools/reversion-0047.sql` | Quita las nueve funciones. Las páginas nuevas notan que falta la lectura viva (404) y leen como antes durante una hora, luego preguntan otra vez. Se niega si el contrato está aplicado: vuelva atrás el paso 9 primero. |
+| 1 (0047) | Pegue `supabase/tools/reversion-0047.sql` | Quita las trece funciones. Las páginas nuevas notan que falta su función (404) y leen como antes durante una hora, luego preguntan otra vez. Se niega si el contrato está aplicado: vuelva atrás el paso 9 primero. |
 
 ---
 
@@ -384,8 +425,10 @@ se integra otra migración en `supabase/migrations/`, esa toma la 48 y el contra
    `tests/e2e/sitio-prueba.js` y la prueba 482, que lo aplican; `supabase/tools/release-check.sql` (la serie de
    `migrations_missing` llega a N) con su prueba 240, la instantánea (`tests/tools/snapshot-known.sh`) y las pruebas
    encadenadas, que revierten desde la más nueva.
-4. **Los documentos:** `docs/MIGRACIONES.md`, esta guía, E-74 y los comentarios que nombran el archivo
-   (`ops/backup/restore.sh`, `ops/backup/repositorio-respaldos/anonimizar.sql`, `tests/pantallas/no-tocar.sh`).
+4. **Los documentos:** `docs/MIGRACIONES.md`, esta guía, E-74 y los comentarios que nombran el archivo o su número
+   (`ops/backup/restore.sh`, `ops/backup/repositorio-respaldos/anonimizar.sql`, `tests/pantallas/no-tocar.sh`,
+   `tools/fotos/copiar-fotos.py` en `leer_productos`, el encabezado de `supabase/tools/release-check.sql` y el de
+   `supabase/tools/reversion-0047.sql`).
 
 La guardia del contrato pide la 0047 **por su número y su nombre** (`sitio_publico`), no «la anterior»: vale con
 cualquier número y con lo que se haya aplicado entre las dos (prueba 630, con el contrato renumerado a 49 y otra 48

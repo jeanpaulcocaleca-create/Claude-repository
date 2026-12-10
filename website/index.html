@@ -1168,7 +1168,7 @@ addEventListener('scroll',function(){
     .then(function(r){
       if (r.ok) return r.json();
       /* version 7: once the tables are closed to visitors (the contract), the same menu from its fixed-shape function */
-      if ((r.status === 401 || r.status === 403) && window.HG_SITIO) return HG_SITIO.funcion('sitio_menu').then(function(f){
+      if ((r.status === 401 || r.status === 403) && window.HG_SITIO) return HG_SITIO.funcion('sitio_menu', {p_forma: 'portada'}).then(function(f){
         if (f.ok && f.body && Array.isArray(f.body.menu)) return f.body.menu;
         throw new Error('menu http ' + f.status);
       });
@@ -1179,7 +1179,7 @@ addEventListener('scroll',function(){
      never the tables. A copy the database did not confirm is not shown here (this page has no line to say so): with
      the database silent the baked-in menu stays, as today. Without the place (empty, today, or 0047 not there): the
      read above, as before */
-  (window.HG_SITIO && HG_SITIO.activo ? HG_SITIO.menu().then(function(s){
+  (window.HG_SITIO && HG_SITIO.activo ? HG_SITIO.menu({forma: 'portada'}).then(function(s){
      if (!s) return deTablas();
      if (s.menu && s.confirmado) return s.menu;
      throw new Error('menu not confirmed');

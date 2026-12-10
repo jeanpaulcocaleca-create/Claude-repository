@@ -1,12 +1,15 @@
 /* Version 7 «Sitio público separado» (docs/ACTIVACION-SITIO-PUBLICO.md, migration 0047): the publisher
    (ops/publicador/publicar.py, run here against the stand-in exactly as its scheduled workflow runs it) puts the menu, the
    old board, each TV's data and the photos in a separate place; the six public pages, with that place set in config.js,
-   read the published files and only the tiny live read (rpc/sitio_vivo) from the database. Held to:
+   read the published files and ask the database one small question: the home page, the QR menu and the room page
+   rpc/sitio_menu (sitio_menu_habitacion) with the stamp of the copy they have (one request per visit: review
+   2026-12-10), the TVs the live read rpc/sitio_vivo. Held to:
    P1 static source: the home page, the QR menu, the room page, the old TV board and both TV pages make ZERO table reads;
-      the only database calls are the live read (and room_lookup on the room page); what they show is the published copy
+      the only database calls are that one question (and room_lookup on the room page); what they show is the published
+      copy
    P2 a stopped (stale) publisher: a price changed after the publish is shown at once, from the fixed-shape function
       (sitio_menu), never from the tables nor the old copy; the next publish is used again
-   P3 sold out after the publish: hidden at once, while the copy is still used (availability comes with the live read)
+   P3 sold out after the publish: hidden at once, while the copy is still used (availability comes with the answer)
    P4 the photos: version 3's own copies on the site come first, a photo newer than that publish comes from the
       publisher's copy, and nothing is asked of Supabase's Storage
    P5 with the place empty (today): every page reads exactly as before (the tables), nothing is asked of the place */
@@ -32,14 +35,16 @@ const precio = (pg, sel, nombre) => pg.evaluate(([sel, n]) => {
   return p ? Number(p.textContent.replace(/\D/g, '')) : 0;
 }, [sel, nombre]);
 const PAGINAS = [
-  { ruta: '/m.html', sel: '#menu .it', lang: 'en' },
-  { ruta: '/', sel: '.menu-grid .mi', lang: 'en', viewport: { width: 1280, height: 860 } },
-  { ruta: () => '/room.html?r=' + room(), sel: '#cats .it', lang: 'en', extra: ['room_lookup'] },
+  { ruta: '/m.html', sel: '#menu .it', lang: 'en', fn: 'sitio_menu' },
+  { ruta: '/', sel: '.menu-grid .mi', lang: 'en', viewport: { width: 1280, height: 860 }, fn: 'sitio_menu' },
+  { ruta: () => '/room.html?r=' + room(), sel: '#cats .it', lang: 'en', extra: ['room_lookup'], fn: 'sitio_menu_habitacion' },
   { ruta: '/tv.html', sel: '.it', viewport: TV, publico: () => window.TABLERO.publico() },
   { ruta: '/pantalla-menu.html?tv=menu-1', viewport: TV, test: T, publico: () => window.PANTALLA.info().publico },
   { ruta: '/pantalla-promos.html?tv=promos-1', viewport: TV, test: T, publico: () => window.PANTALLA_B.info().publico }
 ];
 const pub = (pg, p) => pg.evaluate(p.publico || (() => window.HG_SITIO.info()));
+/* the database questions a public page asked for its menu (one per visit, whatever the state) */
+const preguntas = (pg) => pg.pedidos.filter((x) => /^rpc:sitio_menu/.test(x.que)).length;
 /* until(), and when it times out, what the page did (its calls, the place's files, its errors) */
 async function esperar(pg, fn, ms, what) {
   try { return await until(fn, ms, what); }
@@ -74,7 +79,8 @@ module.exports.tests = [
           }
           await S.sleep(ruta.startsWith('/pantalla') ? 4000 : 1500);   /* the TVs: a few more cycles */
           assert.deepStrictEqual(S.tablas(pg), [], ruta + ': no table read');
-          assert.deepStrictEqual(S.funciones(pg), ['sitio_vivo'].concat(p.extra || []).sort(), ruta + ': only the live read');
+          assert.deepStrictEqual(S.funciones(pg), [p.fn || 'sitio_vivo'].concat(p.extra || []).sort(), ruta + ': only its one question');
+          if (p.fn) assert.strictEqual(preguntas(pg), 1, ruta + ': ONE question to the database for the menu');
           const vistos = S.delLugar(pg);
           assert.ok(vistos.includes('/manifiesto.json'), ruta + ': the manifest: ' + vistos.join(' '));
           assert.ok(vistos.some((v) => /^\/datos\/(menu|tablero|pantalla)/.test(v)), ruta + ': a published part: ' + vistos.join(' '));
@@ -101,7 +107,8 @@ module.exports.tests = [
           await S.sleep(800);
           assert.deepStrictEqual(S.tablas(pg), [], ruta + ': no table read');
           const f = S.funciones(pg);
-          assert.ok(f.includes(ruta.startsWith('/room') ? 'sitio_menu_habitacion' : 'sitio_menu'), ruta + ': the function: ' + f.join(' '));
+          assert.deepStrictEqual(f, [p.fn].concat(p.extra || []).sort(), ruta + ': the function: ' + f.join(' '));
+          assert.strictEqual(preguntas(pg), 1, ruta + ': the same one question brought the new menu (no second request)');
           const i = await pub(pg, p);
           assert.strictEqual(i.copias, 0, ruta + ': the old copy never used');
           assert.strictEqual(i.ultimo, 'funcion');
@@ -125,7 +132,8 @@ module.exports.tests = [
         assert.strictEqual(r2.code, 0, r2.out);
         const pg = await S.visita(browser, '/m.html', { lang: 'en' });
         await esperar(pg, async () => (await precio(pg, '#menu .it', 'Latte')) === 2456, 15000, 'the republished price');
-        assert.deepStrictEqual(S.funciones(pg), ['sitio_vivo']);
+        assert.deepStrictEqual(S.funciones(pg), ['sitio_menu']);
+        assert.strictEqual(preguntas(pg), 1);
         assert.ok((await pg.evaluate(() => HG_SITIO.info().copias)) >= 1);
         await pg.context().close();
       } finally { S.cerrarLugar(); }
@@ -145,7 +153,8 @@ module.exports.tests = [
           const pg = await S.visita(browser, ruta, { lang: p.lang, viewport: p.viewport });
           await esperar(pg, async () => (await pub(pg, p)).copias >= 1 && (await precio(pg, p.sel, 'Cappuccino')) > 0, 15000, ruta + ': the copy shown');
           assert.strictEqual(await precio(pg, p.sel, 'Latte'), null, ruta + ': sold out, not shown');
-          assert.deepStrictEqual(S.funciones(pg), ['sitio_vivo'].concat(p.extra || []).sort(), ruta + ': the copy, no function');
+          assert.deepStrictEqual(S.funciones(pg), [p.fn].concat(p.extra || []).sort(), ruta + ': one question, the copy used');
+          assert.strictEqual(preguntas(pg), 1, ruta + ': one question');
           await pg.context().close();
         }
         const a = await S.visita(browser, '/pantalla-menu.html?tv=menu-1', { viewport: TV, test: T });
@@ -160,7 +169,8 @@ module.exports.tests = [
         await a.context().close();
         const pg = await S.visita(browser, '/m.html', { lang: 'en' });
         await esperar(pg, async () => (await precio(pg, '#menu .it', 'Latte')) > 0, 15000, 'the QR menu: Latte back');
-        assert.deepStrictEqual(S.funciones(pg), ['sitio_vivo']);
+        assert.deepStrictEqual(S.funciones(pg), ['sitio_menu']);
+        assert.ok((await pg.evaluate(() => HG_SITIO.info().copias)) >= 1, 'the copy used');
         await pg.context().close();
       } finally { S.cerrarLugar(); }
     }

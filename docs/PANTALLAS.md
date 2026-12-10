@@ -194,8 +194,9 @@ El menú real puede ser distinto; por eso hace falta la revisión de 2.3.
   vuelve a pedir como antes (pasado su tiempo de reintento), aunque no se baje nada. El sello lleva la versión de cada
   fila que la TV lee, no solo su contenido: un cambio que vuelve atrás (1 800 → 2 000 → 1 800) también baja la lista
   otra vez (revisión del 2026-12-09). Pruebas 455 y 582.
-- **Con el sitio público separado (versión 7, `docs/ACTIVACION-SITIO-PUBLICO.md`):** la pregunta es `sitio_vivo` y sus
-  sellos son del contenido (SHA-256). Por eso la TV da por confirmado lo que bajó solo si lo que bajó **trae** ese
+- **Con el sitio público separado (versión 7, `docs/ACTIVACION-SITIO-PUBLICO.md`):** la pregunta es `sitio_vivo`, con
+  el «h» de su última respuesta (mientras nada cambie, contesta solo «igual», unos 70 bytes, menos que `pantalla_sello`;
+  revisión del 2026-12-10), y sus sellos son del contenido (SHA-256). Por eso la TV da por confirmado lo que bajó solo si lo que bajó **trae** ese
   sello: la copia publicada, comprobada por su huella, o la función de forma fija, que devuelve el sello de su propia
   lectura. Un cambio que vuelve atrás mientras bajaba (1 800 → 2 000 → 1 800) nunca queda como «al día»: la vuelta
   siguiente baja otra vez (revisión del 2026-12-09). Pruebas 483 R2 y 620.

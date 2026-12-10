@@ -12,7 +12,8 @@
 --   * quita la nota canopy.sitio_contrato_antes y la 0048 del registro de migraciones.
 -- Qué NO hace: no toca ningún registro ni las funciones de la 0047 (las páginas siguen leyendo la copia publicada).
 -- Se niega si la 0048 no está aplicada, si falta su nota, o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing sin el 48 y anon_reads_tables otra vez con las seis tablas.
+-- Después: release-check.sql dice migrations_missing vacía (el contrato no cuenta en la serie) y anon_reads_tables otra
+-- vez con las seis tablas.
 -- =====================================================================================================
 do $$
 begin

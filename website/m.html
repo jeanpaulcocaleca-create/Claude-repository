@@ -452,7 +452,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
   async function fetchMenu(){
     copia = null; srvAt = null;
     if (window.HG_SITIO && HG_SITIO.activo){
-      var s = await HG_SITIO.menu();
+      var s = await HG_SITIO.menu({forma: 'qr'});
       if (s && s.menu && s.confirmado){ srvAt = isFinite(s.ahora) ? s.ahora : null; return s.menu; }
       if (s && s.menu){ copia = s; throw new Error('not confirmed'); }
       if (s) throw new Error('no menu');
@@ -473,7 +473,7 @@ footer .pv{font-family:'Dancing Script',cursive;font-size:1.3rem;color:var(--gol
       if (res.ok) return res.json();
       /* version 7: once the tables are closed to visitors (the contract), the same menu from its fixed-shape function */
       if ((res.status === 401 || res.status === 403) && window.HG_SITIO){
-        var f = await HG_SITIO.funcion('sitio_menu');
+        var f = await HG_SITIO.funcion('sitio_menu', {p_forma: 'qr'});
         if (f.ok && f.body && Array.isArray(f.body.menu)) return f.body.menu;
       }
       var body = ''; try { body = await res.text(); } catch (e) {}

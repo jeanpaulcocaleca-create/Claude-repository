@@ -5,9 +5,13 @@ repository of its own, recommended, or Cloudflare Pages), never from the café's
 photos that are already public (what the public pages and the TVs show), never pages or code.
 
 What it does, each run:
+  0. A tiny question first (review 2026-12-10): GET rpc/sitio_vivo?p_pagina=publicador with the stamp of the whole
+     publication it published last («sello» in the manifest). While nothing changed the answer is {v, now, igual: true}
+     (about 70 bytes) and the run ends there, writing nothing, unless the heartbeat is due or a photo is waiting for
+     its turn (below). Otherwise:
   1. ONE read, with the public key only (the anon key of website/config.js, public by design; no secret):
-     GET rpc/sitio_publicacion (migration 0047): the menu, the old board, each active TV's data, their stamps and counts,
-     all from one consistent snapshot of the database.
+     GET rpc/sitio_publicacion (migration 0047): the menu, the old board, each active TV's data, their stamps, counts and
+     the stamp of the whole, all from one consistent snapshot of the database.
   2. Checks the read before anything is written (fail closed): its exact shape (no unknown key at any level), each
      part's stamp equal to the SHA-256 of its text (the same check every page makes before using a part), at least
      --minimo products (never an empty or near-empty menu, not even the first time), the counts it states equal to what
@@ -20,8 +24,12 @@ What it does, each run:
      3). A photo already in the previous copy (checked by its SHA-256) is NOT asked for again: a photo's address never
      changes its content (the Menu Manager and Pantallas upload with upsert off, a new name each time), so after the first
      run only new photos cost Supabase egress. New photos are fetched within a budget (--fotos-max per run, --fotos-segundos
-     in all, 15 s each); one not fetched in time, or that fails, is left out (the pages show it from Supabase) and is
-     tried again on the next run. The data part is always published.
+     in all, 15 s each); one not fetched in time is left out (the pages show it from Supabase) and tried on the next
+     run. One that FAILS is remembered in the photo list («fallidas»: why, how many times, when it is tried again) and
+     not asked for again before then: after a refusal of its content (not a photo, a format the pages cannot be sure
+     of, over 15 MB by its own Content-Length, which is refused before its body is read), a 4xx or a redirection to another
+     server, once a day; after a network error, a 5xx, 408 or 429, 10 minutes, then twice as long each time, at most a
+     day. The data part is always published.
   4. Writes, into --salida: datos/<part>-<hash>.json (the menu, the old board, each TV: the exact text the database
      stamped, unchanged; the photo list; the name changes when the content does, so a browser's or a CDN's cache never
      serves an old one), fotos/<sha256[:20]>.<ext>, and LAST manifiesto.json (what is published, its stamps, when the
@@ -29,11 +37,12 @@ What it does, each run:
      previous generation stay (a page that read the previous manifest still finds them).
   When nothing changed it writes nothing (no commit, no deploy), except a «heartbeat» every --latido hours: the manifest
   again with the new reading time, so an unchanged copy never looks stopped and the repository has activity (GitHub
-  disables a scheduled workflow after 60 days without any).
+  disables a scheduled workflow after 60 days without any). Every run says how many photos it asked Supabase for
+  («Fotos pedidas a Supabase en esta vuelta», failed attempts included).
   A failed or suspicious read publishes NOTHING: the last good files stay as they are, and the run says so (exit 3: the
   workflow turns red and GitHub e-mails the owner). The pages compare the published stamps with the live ones
-  (rpc/sitio_vivo) on every read, so a stopped publisher never shows an old price as current: they read the database
-  instead, as today.
+  (rpc/sitio_menu with the stamp they have, rpc/sitio_vivo on the TVs) on every read, so a stopped publisher never shows
+  an old price as current: they read the database instead, in the same single question.
 
 Usage: publicar.py (--origen origen.json | --supabase URL --clave KEY) --salida DIR [--resumen FILE] [--latido HORAS]
                    [--aceptar-baja] [--minimo N] [--fotos-max N] [--fotos-segundos S]
@@ -51,6 +60,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -60,7 +70,7 @@ UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 TV_OK = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 ARCHIVO_OK = re.compile(r'^(datos|fotos)/[A-Za-z0-9._-]+$')
 CLAVES = {
-    'raiz': {'v', 'now', 'menu', 'tablero', 'pantallas', 'cuentas'},
+    'raiz': {'v', 'now', 'sello', 'menu', 'tablero', 'pantallas', 'cuentas'},
     'menu': {'sello', 'texto', 'agotados'},
     'categoria': {'id', 'name', 'sort', 'menu_items'},
     'producto': {'id', 'name', 'name_es', 'description', 'description_es', 'price_crc', 'photo_url', 'featured', 'sort'},
@@ -73,6 +83,8 @@ CLAVES = {
 }
 HISTORIAL_DIAS = 14          # the copies whose counts a new read is compared with
 HISTORIAL_MAX = 30
+FALLA_DEFINITIVA = 86400     # a photo refused for its content (or a 4xx): tried again once a day
+FALLA_PRIMERA = 600          # a photo that failed on the way: 10 minutes, then twice as long each time (at most a day)
 
 
 class Rechazo(Exception):
@@ -81,6 +93,10 @@ class Rechazo(Exception):
 
 class MalUso(Exception):
     """bad arguments: nothing is read or written (exit 2)"""
+
+
+class FotoMala(ValueError):
+    """a photo whose content is refused (not a photo, an unknown format): asking again soon would give the same"""
 
 
 def cargar_copiar_fotos():
@@ -188,6 +204,8 @@ def validar(r, minimo=1):
         raise Rechazo('versión de respuesta desconocida (%r)' % r.get('v'))
     if not fecha(r.get('now')):
         raise Rechazo('la respuesta no trae la hora del servidor')
+    if not isinstance(r.get('sello'), str) or not HEX64.match(r['sello']):
+        raise Rechazo('el sello de la publicación no es válido')
     cats = parte(r['menu'], 'menu', 'el menú')
     if not isinstance(cats, list) or not cats:
         raise Rechazo('el menú llegó vacío')
@@ -320,6 +338,36 @@ def leer_previo(salida):
         return None
 
 
+def lista_previa(salida, previo):
+    """the previous photo list file, whole ({fotos, fallidas, pendientes}), or {}"""
+    ruta = ((previo or {}).get('archivos') or {}).get('fotos')
+    if not isinstance(ruta, str) or not ARCHIVO_OK.match(ruta):
+        return {}
+    try:
+        with open(os.path.join(salida, ruta), encoding='utf-8') as f:
+            o = json.load(f)
+        return o if isinstance(o, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def fallidas_previas(salida, previo):
+    """the photos that failed before: {url: {motivo, veces, desde, otra_vez}} (a bad entry is forgotten: asked again)"""
+    out = {}
+    for u, e in (lista_previa(salida, previo).get('fallidas') or {}).items():
+        if isinstance(u, str) and isinstance(e, dict) and fecha(e.get('otra_vez')) and isinstance(e.get('veces'), int) and e['veces'] >= 1:
+            out[u] = {'motivo': str(e.get('motivo') or '')[:200], 'veces': e['veces'], 'desde': e.get('desde'), 'otra_vez': e['otra_vez']}
+    return out
+
+
+def trabajo_de_fotos(salida, previo, ahora):
+    """whether the previous run left photos for later (over its budget) or a failed one whose time has come"""
+    lp = lista_previa(salida, previo)
+    if isinstance(lp.get('pendientes'), int) and lp['pendientes'] > 0:
+        return True
+    return any(fecha(e['otra_vez']) <= ahora for e in fallidas_previas(salida, previo).values())
+
+
 def fotos_previas(salida, previo):
     """the previous photo copies, each checked against its SHA-256"""
     buenas = {}
@@ -406,6 +454,20 @@ def main(argv=None):
         CF.ABRIR = urllib.request.build_opener(CF.SoloEstosServidores({p.netloc}))
         publico = base + '/storage/v1/object/public/'
 
+        # 0) the tiny question: has anything the publisher writes changed since the last publication?
+        sello_previo = (previo or {}).get('sello')
+        if isinstance(sello_previo, str) and HEX64.match(sello_previo):
+            try:
+                v = CF.leer_json(base + '/rest/v1/rpc/sitio_vivo?' + urllib.parse.urlencode({'p_pagina': 'publicador', 'p_h': sello_previo}), clave)
+            except CF.ERRORES as e:
+                raise Rechazo('no se pudo preguntar a la base si algo cambió (%s)' % CF.causa(e))
+            ahora_v, ant = fecha(v.get('now')) if isinstance(v, dict) else None, fecha(previo.get('leido_en'))
+            if isinstance(v, dict) and v.get('v') == 1 and v.get('igual') is True and ahora_v and ant and ahora_v >= ant \
+                    and (ahora_v - ant).total_seconds() < a.latido * 3600 and not trabajo_de_fotos(salida, previo, ahora_v):
+                resumen('**Sin cambios:** lo publicado (%s) sigue siendo lo que tiene la base (%s). No se escribió nada.' % (previo.get('leido_en'), v['now']))
+                resumen('Fotos pedidas a Supabase en esta vuelta: 0.')
+                return fin(0)
+
         # 1) one read; 2) checked whole before anything is written
         try:
             r = CF.leer_json(base + '/rest/v1/rpc/sitio_publicacion', clave)
@@ -418,17 +480,25 @@ def main(argv=None):
         #    ones within this run's budget, each whole
         pedidas, fuera = fotos_pedidas(leido, publico)
         previas = fotos_previas(salida, previo)
-        lista, archivos, notas = {}, {}, []
+        antes_fallidas = fallidas_previas(salida, previo)
+        ahora_r = fecha(r['now'])
+        lista, archivos, notas, fallidas = {}, {}, [], {}
         for u in fuera:
             notas.append('%s: no es del depósito público del proyecto; no se copia' % u)
         CF.ESPERA = min(CF.ESPERA, 15)
-        inicio, nuevas, pendientes = time.monotonic(), 0, 0
+        inicio, nuevas, pendientes, esperan = time.monotonic(), 0, 0, []
         for u in pedidas:
             if u in previas:
                 b = previas[u]
                 ext = CF.clase(b) or 'jpg'
+            elif u in antes_fallidas and fecha(antes_fallidas[u]['otra_vez']) > ahora_r:
+                fallidas[u] = antes_fallidas[u]                 # not its time yet: not asked, not counted in the budget
+                esperan.append(antes_fallidas[u]['otra_vez'])
+                continue
             elif nuevas >= a.fotos_max or time.monotonic() - inicio >= a.fotos_segundos:
                 pendientes += 1
+                if u in antes_fallidas:
+                    fallidas[u] = antes_fallidas[u]
                 continue
             else:
                 nuevas += 1
@@ -436,12 +506,21 @@ def main(argv=None):
                     _, tipo, b, con_largo = CF.pedir(u)
                     ext = CF.clase(b)
                     if not ext or not tipo.lower().startswith('image/'):
-                        raise ValueError('no es una foto (%s)' % (tipo or 'sin tipo'))
+                        raise FotoMala('no es una foto (%s)' % (tipo or 'sin tipo') if tipo and not tipo.lower().startswith('image/')
+                                       else 'un formato que las páginas no pueden asegurar (%s)' % (tipo or 'sin tipo'))
                     if not con_largo and not CF.entera(b, ext):
                         raise ValueError('llegó cortada')
                 except CF.ERRORES as e:
-                    notas.append('%s: no se pudo bajar (%s); las páginas la muestran desde Supabase y se intenta otra vez en la '
-                                 'próxima vuelta' % (u, CF.causa(e)))
+                    veces = antes_fallidas[u]['veces'] + 1 if u in antes_fallidas else 1
+                    definitiva = isinstance(e, FotoMala) or (isinstance(e, urllib.error.HTTPError) and 300 <= e.code < 500
+                                                             and e.code not in (408, 429)) \
+                        or (isinstance(e, ValueError) and str(e).startswith('más de'))
+                    espera = FALLA_DEFINITIVA if definitiva else min(FALLA_DEFINITIVA, FALLA_PRIMERA * 2 ** (veces - 1))
+                    otra = (ahora_r + datetime.timedelta(seconds=espera)).isoformat(timespec='seconds')
+                    fallidas[u] = {'motivo': str(CF.causa(e))[:200], 'veces': veces,
+                                   'desde': antes_fallidas[u]['desde'] if u in antes_fallidas else r['now'], 'otra_vez': otra}
+                    notas.append('%s: no se pudo bajar (%s; %s vez); las páginas la muestran desde Supabase y no se pide otra vez '
+                                 'antes de %s' % (u, CF.causa(e), '1.ª' if veces == 1 else '%d.ª' % veces, otra))
                     continue
             h = CF.sha(b)
             ruta = 'fotos/%s.%s' % (h[:20], ext)
@@ -450,11 +529,14 @@ def main(argv=None):
         if pendientes:
             notas.append('%d fotos nuevas quedan para las próximas vueltas (máximo %d por vuelta, %d s en total): mientras tanto '
                          'las páginas las muestran desde Supabase' % (pendientes, a.fotos_max, a.fotos_segundos))
+        if esperan:
+            notas.append('%d fotos que fallaron antes no se pidieron en esta vuelta (la próxima, a partir de %s): las páginas las '
+                         'muestran desde Supabase' % (len(esperan), min(esperan)))
 
         # 4) the files: each part's text exactly as the database stamped it, named by their content
         partes = {'menu': {'v': 1, 'sello': r['menu']['sello'], 'texto': r['menu']['texto'], 'agotados': r['menu']['agotados']},
                   'tablero': {'v': 1, 'sello': r['tablero']['sello'], 'texto': r['tablero']['texto']},
-                  'fotos': {'v': 1, 'fotos': lista}}
+                  'fotos': {'v': 1, 'fotos': lista, 'fallidas': fallidas, 'pendientes': pendientes}}
         rutas = {}
         for k, o in partes.items():
             b = json_bytes(o)
@@ -467,16 +549,17 @@ def main(argv=None):
             archivos[rutas['pantallas'][tv]] = b
         sellos = {'menu': r['menu']['sello'], 'tablero': r['tablero']['sello'],
                   'pantallas': {tv: pt['sello'] for tv, pt in sorted(r['pantallas'].items())}}
-        igual = bool(previo) and previo.get('archivos') == rutas and previo.get('sellos') == sellos
+        igual = bool(previo) and previo.get('archivos') == rutas and previo.get('sellos') == sellos and previo.get('sello') == r['sello']
         ant = fecha((previo or {}).get('leido_en'))
         latido = igual and ant and (fecha(r['now']) - ant).total_seconds() >= a.latido * 3600
         if igual and not latido:
             resumen('**Sin cambios:** lo publicado (%s) sigue siendo lo que tiene la base (%s). No se escribió nada.' % (previo.get('leido_en'), r['now']))
+            resumen('Fotos pedidas a Supabase en esta vuelta: %d.' % nuevas)
             for n in notas:
                 resumen('- ' + n)
             return fin(0)
         manifiesto = {'v': 1, 'publicador': VERSION, 'leido_en': r['now'], 'hecho_en': ahora_utc().isoformat(timespec='seconds'),
-                      'origen': p.netloc, 'sellos': sellos, 'archivos': rutas, 'cuentas': r['cuentas'],
+                      'origen': p.netloc, 'sello': r['sello'], 'sellos': sellos, 'archivos': rutas, 'cuentas': r['cuentas'],
                       'historial': hist if not latido else list((previo or {}).get('historial') or [])}
         for ruta, b in sorted(archivos.items()):
             destino = os.path.join(salida, ruta)
@@ -502,7 +585,7 @@ def main(argv=None):
             resumen('**Publicado:** la lectura de %s — %d categorías, %d productos (%d disponibles), %d diapositivas del tablero, %d TV, %d fotos.'
                     % (r['now'], r['cuentas']['categorias'], r['cuentas']['productos'], r['cuentas']['disponibles'],
                        r['cuentas']['grupos'], r['cuentas']['pantallas'], len(lista)))
-        resumen('Fotos pedidas a Supabase en esta vuelta: %d (las demás ya estaban copiadas).' % nuevas)
+        resumen('Fotos pedidas a Supabase en esta vuelta: %d (las demás ya estaban copiadas o esperan su turno).' % nuevas)
         if bajas:
             resumen('Baja aceptada a mano: ' + '; '.join(bajas) + '.')
         for n in notas:

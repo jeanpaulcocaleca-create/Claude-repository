@@ -5,8 +5,10 @@ Este archivo explica qué hay en esta carpeta y por qué se recomienda un lugar 
 
 ## Qué hace
 
-Cada 10 minutos lee de la base, **con la llave pública** (la misma de `website/config.js`, pública por diseño), el menú,
-el tablero viejo, los datos de cada TV y sus fotos, en **una sola lectura** (`rpc/sitio_publicacion`, migración 0047).
+Cada 10 minutos pregunta a la base, **con la llave pública** (la misma de `website/config.js`, pública por diseño), si
+algo cambió desde lo último publicado (`rpc/sitio_vivo` con el sello de esa publicación: unos 70 bytes cuando nada
+cambió, y la corrida termina ahí). Si cambió, lee el menú, el tablero viejo, los datos de cada TV y sus fotos, en **una
+sola lectura** (`rpc/sitio_publicacion`, migración 0047).
 Revisa esa lectura antes de escribir nada y, si algo cambió, deja en un **lugar aparte** (no en el repositorio del café):
 
 | Archivo | Qué es |
@@ -15,18 +17,25 @@ Revisa esa lectura antes de escribir nada y, si algo cambió, deja en un **lugar
 | `datos/menu-….json`, `datos/tablero-….json`, `datos/pantalla-<tv>-….json` | Las partes: el texto exacto que dio la base y su sello (el SHA-256 de ese texto). El nombre cambia cuando cambia el contenido. |
 | `datos/fotos-….json` y `fotos/….jpg` | La lista de fotos copiadas y las fotos (mismas reglas que la versión 3, `copiar-fotos.py`). |
 
-Las páginas públicas comparan el sello de cada parte con el de la base **en cada lectura** (`rpc/sitio_vivo`, unos
-cientos de bytes) y calculan ellas mismas el SHA-256 del texto que bajaron. Si los dos coinciden con el de la base,
-usan la copia: es exactamente lo que la base tiene, quienquiera que controle el lugar aparte. Si no (el publicador
-todavía no pasó, o se detuvo, o el archivo no es lo que dice su sello, o falló solo la lectura viva), leen la base con
-las funciones de forma fija, **nunca** una copia vieja como si fuera la de ahora. Las **fotos** no llevan sello: en
+Las páginas públicas comparan el sello de cada parte con el de la base **en cada lectura** y calculan ellas mismas el
+SHA-256 del texto que bajaron. La portada, el menú QR y la página de la habitación hacen **una sola pregunta** por
+visita (`rpc/sitio_menu` con el sello de su copia: si sigue siendo el de la base, la respuesta es diminuta; si no, es el
+menú con las columnas que esa página lee hoy); las TV preguntan `rpc/sitio_vivo` y, mientras nada cambie, reciben unos
+70 bytes. Si los dos sellos coinciden con el de la base, usan la copia: es exactamente lo que la base tiene, quienquiera
+que controle el lugar aparte. Si no (el publicador todavía no pasó, o se detuvo, o el archivo no es lo que dice su
+sello, o el lugar no contestó a tiempo), usan lo que trae la base por las funciones de forma fija, **nunca** una copia
+vieja como si fuera la de ahora. Las **fotos** no llevan sello: en
 ellas se confía en el lugar aparte (una foto no es un precio).
 
 **Fotos: solo las nuevas.** Una foto ya copiada no se vuelve a pedir a Supabase (cada dirección de una foto subida es
 para siempre la misma foto). La primera corrida copia todas, unas 40 por corrida y en 2 minutos a lo sumo
-(`--fotos-max`, `--fotos-segundos`); las que quedan van en las corridas siguientes, y una que falla se intenta otra
-vez. Con el menú de hoy son unos 13 MB una sola vez; después, casi siempre 0 (el resumen lo dice: «Fotos pedidas a
-Supabase en esta vuelta»).
+(`--fotos-max`, `--fotos-segundos`); las que quedan van en las corridas siguientes. Una que falla queda anotada en la
+lista de fotos y no se vuelve a pedir antes de su turno: un día si su contenido no sirve (no es una foto, un formato que
+las páginas no pueden asegurar, más de 15 MB según su propio `Content-Length`, que se rechaza sin bajarla), un 4xx o
+una redirección a otro servidor; 10 minutos, que se duplican cada vez hasta un día, tras un error de red, un 5xx, 408 o
+429. Cuánto se baja la primera vez **no está medido**: unos 13 MB es una estimación de las fotos grandes solamente (37
+al tope de 350 KB de la versión 2); las miniaturas y las fotos de las TV se suman. Después, casi siempre 0 (cada
+corrida lo dice, también sin cambios: «Fotos pedidas a Supabase en esta vuelta»).
 
 **Falla cerrado.** No publica nada (y la corrida queda en rojo) si la lectura:
 
@@ -111,8 +120,9 @@ El publicador ya escribe `_headers` y `.nojekyll`, que sirven en los dos lugares
 
 ## Cuando el publicador se detiene
 
-Las páginas siguen mostrando lo correcto: leen la base, como antes de esta versión. Pero cada visita vuelve a gastar la
-cuota de la base, y las fotos nuevas salen de Supabase. Hay tres avisos:
+Las páginas siguen mostrando lo correcto: leen la base, con la misma pregunta de cada visita. Cada visita vuelve a
+gastar lo que gasta hoy (la respuesta trae las mismas columnas que la página lee hoy, unos 90 a 190 bytes más), y las
+fotos nuevas salen de Supabase. Hay tres avisos:
 
 1. **La corrida en rojo.** GitHub manda un correo a quien configuró el horario cuando una corrida falla.
 2. **El vigía de caída** (`ops/vigia`, opcional). Con la propiedad `PUBLICADO_URL`, lee el manifiesto una vez por hora.

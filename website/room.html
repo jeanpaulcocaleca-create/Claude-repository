@@ -247,14 +247,14 @@ function renderClosed(){
    closed to visitors (the contract), the same menu from the room's function */
 async function readMenu(){
   if (window.HG_SITIO && HG_SITIO.activo){
-    var s = await HG_SITIO.menu({codigo: CODE});
+    var s = await HG_SITIO.menu({codigo: CODE, forma: 'habitacion'});
     if (s) return s.confirmado && s.menu ? s.menu : null;   /* with the place set: never the tables */
   }
   var r = await db.from('menu_categories')
     .select('name,sort,menu_items(id,name,description,price_crc,photo_url,available,sort)').order('sort');
   if (!r.error) return r.data;
   if ((r.status === 401 || r.status === 403) && window.HG_SITIO){
-    var f = await HG_SITIO.funcion('sitio_menu_habitacion', {p_code: CODE}, {post: true});
+    var f = await HG_SITIO.funcion('sitio_menu_habitacion', {p_code: CODE, p_forma: 'habitacion'}, {post: true});
     if (f.ok && f.body && Array.isArray(f.body.menu)) return f.body.menu;
   }
   return null;

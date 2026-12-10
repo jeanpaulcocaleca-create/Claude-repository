@@ -15,7 +15,8 @@
     pantalla_datos only when its stamp changed, and at least once an hour; an unchanged stamp (after a good read)
     confirms the prices. A stamp that fails or does not exist (404: not asked again for an hour) means behaving as before.
   * Version 7 (0047, sitio.js, docs/ACTIVACION-SITIO-PUBLICO.md): with the published place set in config.js, the
-    question is GET rpc/sitio_vivo and this TV's pantalla_datos comes from the published copy only when its stamp is
+    question is GET rpc/sitio_vivo (with the «h» of its last answer: while nothing changes, only {v, now, igual}, about
+    70 bytes) and this TV's pantalla_datos comes from the published copy only when its stamp is
     the live one and its text hashes to it (then it is what the database has now), otherwise from sitio_pantalla
     (pantalla_datos with the stamp of that very answer). The stamp is held only when what was downloaded is what it
     describes (a change undone during the download is never held as «al día»). A copy the database did not confirm is
@@ -502,7 +503,7 @@ window.HG_SAFE_TO_RELOAD = function () { return !/(^|[?&])preview=1(&|$)/.test(l
       /* version 7: the live read (its stamp of this TV's pantalla_datos is the published copy's when it is current) */
       selloInfo.preguntas++;
       var v = null;
-      try { v = await pedir(HG_SITIO.vivoUrl('promos', TV)); } catch (e) { v = null; }
+      try { v = await HG_SITIO.vivo('promos', TV, pedir); } catch (e) { v = null; }
       if (!v || v.status !== 404) {
         var w = v && v.ok ? v.body : null;
         if (!w || typeof w !== 'object' || w.v !== 1 || typeof w.datos !== 'string') { selloInfo.ultimo = 'fallo'; return null; }

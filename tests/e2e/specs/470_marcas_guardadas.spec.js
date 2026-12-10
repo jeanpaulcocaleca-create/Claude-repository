@@ -437,7 +437,8 @@ module.exports.tests = [
       await settle(pg);
       await openHours(pg);
       await until(async () => await pg.isVisible('#kpBlock'), 10000, 'the kept punches in the log');
-      assert.strictEqual(await text(pg, '#kpMode'), ES.modeOff);
+      // read until lang.js has put the Spanish text (a single read can come before it: review 2026-12-10)
+      await until(async () => (await text(pg, '#kpMode')) === ES.modeOff, 5000, 'mode: ' + await text(pg, '#kpMode'));
       const effect = (id) => pg.locator(`#kpList .kprow[data-id="${id}"] .dtl > .dts`).nth(1);
       await until(async () => ((await effect(K(51)).textContent()) || '').trim() === ES.effectOff, 5000, 'off: ' + await effect(K(51)).textContent());
       assert.strictEqual(await pg.locator('#kpList button', { hasText: /^Aprobar$/ }).count(), 0, 'no «Aprobar»');
@@ -473,7 +474,7 @@ module.exports.tests = [
       await openHours(pg);
       if (monday) await pg.click('#hoursView .tabs [data-range=lastweek]');
       await until(async () => await pg.isVisible('#kpBlock'), 10000, 'the kept punches in the log');
-      assert.strictEqual(await text(pg, '#kpMode'), ES.modeHours);
+      await until(async () => (await text(pg, '#kpMode')) === ES.modeHours, 5000, 'mode: ' + await text(pg, '#kpMode'));
       assert.strictEqual(await pg.locator('#kpList .kprow').count(), 4);
       await until(async () => (await text(pg, `#kpList .kprow[data-id="${K(13)}"] .dts.bad`)) === ES.waitConfirm, 5000, 'Luis waits for his word: ' + await text(pg, `#kpList .kprow[data-id="${K(13)}"] .dts.bad`));
       assert.strictEqual(await pg.locator(`#kpList .kprow[data-id="${K(13)}"] button`, { hasText: /^Aprobar$/ }).count(), 0, 'nothing to approve there');
@@ -538,11 +539,17 @@ module.exports.tests = [
       await goto(tc, '/time');
       await until(async () => (await tc.locator('#staffGrid .scard').count()) >= 4, 15000, 'the team');
       await until(async () => await tc.isVisible('#keptLeft'), 10000, 'the punch the system did not take');
-      assert.match(await text(tc, '#keptLeftList'), /^Luis · Entrada a las \d\d:\d\d · el interruptor está apagado$/);
+      // the list is written in the English source and lang.js translates it right after: read until it has (a single early
+      // read caught 'Luis · Clock-in at 20:47 · the switch is off' in the full run of 2026-12-10)
+      await until(async () => {
+        const s = await text(tc, '#keptLeftList');
+        if (!/^Luis · Entrada a las \d\d:\d\d · el interruptor está apagado$/.test(s)) throw new Error(s);
+        return true;
+      }, 5000, 'the punch for the paper sheet, in Spanish');
       assert.ok(await tc.isVisible('#keptLeftWho') && await tc.isHidden('#keptLeftDone'), 'a manager removes it');
       assert.deepStrictEqual(await keys(tc), ['hg-time-kept'], 'the switch is not remembered any more; the punch stays until it is on paper');
       assert.strictEqual((await journal(tc))[0].state, 'apagado');
-      assert.strictEqual(await text(card(tc, 'Luis'), '.st'), 'Fuera', 'the clock as in version 1');
+      await until(async () => (await text(card(tc, 'Luis'), '.st')) === 'Fuera', 5000, 'the clock as in version 1: ' + await text(card(tc, 'Luis'), '.st'));
       assert.ok(await tc.isHidden('#keptConfirm'));
       await card(tc, 'Marta').click();
       await tc.waitForSelector('#pinModal:not([hidden])');

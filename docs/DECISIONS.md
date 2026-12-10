@@ -5617,7 +5617,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
 
 - **Status:** built under the owner's authorisation of 2026-12-08 on `wip/v7-sitio-publico` (from b2165f8), reviewed by
   three adversarial reviewers and fixed the same day (f20de44 … 3b64f58), then merged into `wip/integracion` after
-  versions 5 and 6 (D-078, D-079, D-080). Built and tested locally only: nothing published, pushed or tagged; no
+  versions 5 and 6 (D-078, D-079, D-080). **Amended by D-082** (the integration's review, 2026-12-10): one question per
+  public page instead of the live read, thirteen functions instead of nine, the publisher's question first and its
+  photo memory; where this entry and D-082 differ, D-082 holds. Built and tested locally only: nothing published, pushed or tagged; no
   migration applied outside local test databases; no repository, Pages site, Cloudflare project, account or schedule
   created; no production request. The branch's provisional decision and dependency numbers were already taken by
   the integration of versions 5 and 6: version 7's are D-081, E-72, E-73 and E-74, in every text the merge brought.
@@ -5684,8 +5686,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - `ops/backup/repositorio-respaldos/anonimizar.sql` classifies the contract's table (`cosa`, `valor`: no person);
     0047 adds functions only. It must be uploaded to `canopy-respaldos` before the contract (E-74).
 - **Integration (this entry's merge):**
-  - The chained reversal tests (340, 360, 370, 400, 420, 450, 470, 480, 485, 500, 520, 525, 545, 560, 565, 575, 583,
-    585) and specs 300 and 450 revert 0047, 0046 and 0045 before their own; 595 and 605 revert 0047 first; 625 reverts
+  - The chained reversal tests (340, 360, 370, 400, 420, 450, 470, 480, 500, 520, 525, 545, 560, 565, 575, 583, 585)
+    and specs 300 and 450 revert 0047, 0046 and 0045 before their own; 480 and 485 also expect 0047's six public
+    functions in what a visitor can run (`anon_can_run`), and 485 changed only there; 595 and 605 revert 0047 first; 625 reverts
     only 0047 (the base is then at 46); spec 460's `revert0045()` and spec 470 revert 0047 first;
     `concurrency-marcas.sh` too. Their `migrations_missing` values gain 47.
   - release-check's function lists are the union of 0044–0047 (0044's, 0045's and 0047's functions stay out of
@@ -5700,8 +5703,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     by its SHA in a shallow checkout, as spec 460's test 11 does; if it cannot be read the test fails and says why.
   - Test 625 compared the list of 0047's functions in the database's collation; on an ICU `en-US` database (and so
     possibly on GitHub's `en_US.utf8`) `sitio_menu_habitacion(text)` came before `sitio_menu()`. It now orders by
-    byte (`collate "C"`), as a210cb2 did for 595 and 605 (on `claude/proveedores`, not yet in this branch: until it is
-    merged, 595 fails on such a database, as it did on GitHub for 3a33d92). 620, 630, 635 and 240 pass there unchanged.
+    byte (`collate "C"`), as a210cb2 did for 595 and 605. a210cb2 (from `claude/proveedores`, where it went green on
+    GitHub) was merged into this branch after the documents, in 054aa94; with it, 595 passes on such a database too
+    (before it, 595 failed there, as it did on GitHub for 3a33d92). 620, 630, 635 and 240 pass there unchanged.
   - Website overlaps checked: version 4's TV stamp and hold rule, version 3's photo copies, version 5's `login.js`,
     version 1's `sw.js`; `lang.js` (lang-check passes); the test gateway serves both stand-ins (`OVERLAY` for spec 460's
     `/antes/` and spec 482's old pages, `PUBLICADO` on the site's port + 2000); «no tocar» keeps one block per version.
@@ -5734,10 +5738,121 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   0000–0047 (live pages 14 + 14, empty café 2); browser 513 of 515 (only `320_home_reviews` R2/R3: the review sites
   are unreachable from this machine, as on the base; alone, the same) with 480 (5), 481 (4), 482 (3), 483 (5), 450
   (7), 455 (9), 460 (13), 470 (12), 300 (7); «no tocar». Then 625 on C.UTF-8 and on an ICU `en-US` database (above);
-  lint, «no tocar» and `lang-check.js` alone; @@HSV@@
+  lint, «no tocar» and `lang-check.js` alone. The headless shell runs were not recorded at the integration (the
+  placeholder left here was found by its review); they are in D-082, on the corrected tree.
 - **Not verified:** real GitHub or Cloudflare Pages, or a scheduled run; the current free-tier limits; the pinned action
   SHAs; `alter policy` on the real project; the real TVs and phones; the 13 MB photo figure.
-- **Commits:** COMMITS_PLACEHOLDER
+- **Commits:** cb94a1a (the merge of `wip/v7-sitio-publico`), 6f65159 (what the integration exposed), 1d1e6cf (the
+  documents), 054aa94 (the merge of a210cb2, the collation fix of 595 and 605); the review's fixes, D-082.
 - **Not done, on purpose:** nothing published, tagged, pushed or run on GitHub; no repository, account or schedule
   created; no migration applied outside local test databases; no production request; no business record touched;
   tills, kitchen, time clock and staff pages untouched by version 7.
+
+## D-082 · 2026-12-10 · The review of version 7's integration: one question per public page, the publisher asks before it reads and remembers the photos it could not copy, the sold-out list only of products on the menu, a time limit for the separate place (nothing created, applied or published)
+
+- **Status:** three reviewers read 054aa94 (D-081); one said not ready (three blockers). Every blocker and major finding
+  was reproduced first, then fixed on `wip/integracion` with a test for each guarantee. 0047 is applied nowhere but
+  local test databases, so its functions changed in place (no new migration); the contract stays in
+  `supabase/contrato/` with its provisional number, and `publico` stays empty in production's `config.js`.
+- **B1, the publisher downloaded a refused photo again on every run** (reproduced with the reviewer's script: a photo
+  served as `application/octet-stream` and an AVIF, two Storage downloads on each of runs 2 to 4, each run saying «Sin
+  cambios» and no count). Now the photo list part keeps `fallidas` (why, how many times, since when, when it is tried
+  again): a refused content (not a photo, a format the pages cannot be sure of, over 15 MB), a 4xx or a redirection to
+  another server waits a day; a network error, a 5xx, 408 or 429 waits 10 minutes, doubling each time up to a day. A
+  photo waiting its turn is not asked for and does not count against `--fotos-max`. `copiar-fotos.py` refuses a photo
+  whose own `Content-Length` is over 15 MB before reading its body. The same script on the fixed publisher: runs 2 to
+  4 ask Storage for nothing. Tests: publisher P13, P19 and P20.
+- **M2, «Sin cambios» hid the Storage cost:** every run now says «Fotos pedidas a Supabase en esta vuelta: N», failed
+  attempts included (P1, P2, P19).
+- **B2, the fallback cost more than today and the guide's «la cuota de antes» was false.** Measured on the local
+  PostgREST (bytes of the body, uncompressed, without headers), today's table read against the new answer when the copy
+  is behind: home page 7 215 → 7 305, QR menu 12 091 → 12 181, room page 9 331 → 9 421, Screen A 7 388 → 7 573, old
+  board 10 205 → 10 372 (the whole menu, 12 672, before). The design now:
+  - the home page, the QR menu and the room page ask ONE question per visit, in every state: `sitio_menu(p_forma,
+    p_tengo)` (`sitio_menu_habitacion(p_code, p_forma, p_tengo)` in a POST body). `p_forma` gives each page only the
+    columns it reads today; `p_tengo` is the stamp of the copy the page has at hand: when it is the stamp of now the
+    answer is 143 bytes (the stamp and the sold-out list) and the page uses its copy, checked by SHA-256; otherwise
+    the answer is the menu. They no longer call `sitio_vivo`;
+  - the TVs send back the «h» of their last live read (`sitio_vivo(p_pagina, p_tv, p_h)`): while nothing changes the
+    answer is `{v, now, igual}`, 66 bytes, against 109 to 140 for version 4's `pantalla_sello` (it no longer carries
+    the whole sold-out list on every poll: the review's minor finding);
+  - the publisher asks `sitio_vivo('publicador', null, p_h)` with the stamp of its last publication (187 bytes; the
+    whole read is 14 896) and reads everything only when something changed, a heartbeat is due or a photo's turn has
+    come. `sitio_publicacion` carries that stamp (`sello`) and the manifest keeps it; a manifest without it (an older
+    publisher) is read whole once.
+  The guide's quota sentences now give these figures. Tests: 620 sections 8 to 11, publisher P2 and P21, spec 480 P1
+  to P3 (one question per visit), 483 R4 (rewritten) and R9 (the cost, in the browser).
+- **B3, a sold-out product without a category blocked the publisher forever and made Screen A and the old board
+  download the menu on every poll** (reproduced in SQL: 47 products counted against 46 on the menu, the orphan in the
+  live sold-out list). `canopy._sitio_agotados()` and the counts take only products whose category exists. Tests: 620
+  section 12, 483 R8.
+- **M1, no test of a browser without SHA-256:** 483 R6 (no `crypto.subtle`: the QR menu, the home page, the room page
+  and Screen A read the functions, fetch no published part, never the tables).
+- **M3, a hanging place left the pages blank for about 12 s:** the place is waited for at most 2 s (the manifest), 3 s
+  (a part) and 1.5 s (the photo list), then the database's answer is used; the manifest read no longer waits for the
+  photo list, and a page never waits twice for the same pending manifest read. Test: 483 R7 (the whole place hanging,
+  or only its parts); the guide's «Riesgos» says so.
+- **Migration 0047 now** has thirteen functions: the six public ones (`sitio_menu(text, text)`,
+  `sitio_menu_habitacion(text, text, text)`, `sitio_vivo(text, text, text)`, `sitio_pantalla(text)`,
+  `sitio_tablero()`, `sitio_publicacion()`) and seven `canopy._sitio_*` helpers (`_sitio_menu`, `_sitio_carta`,
+  `_sitio_agotados`, `_sitio_tablero`, `_sitio_sello`, `_sitio_pantallas`, `_sitio_resumen`), none of them runnable
+  by the public key. `reversion-0047.sql` removes the thirteen. The snapshot was regenerated
+  (`tests/tools/snapshot-known.sh`: 622 function versions, 0047 = 13).
+- **Reviewer 1's other findings:** the four placeholders left in D-081, the checklist and `PRUEBAS.md` are filled,
+  and lint 21 now refuses a placeholder marker (a capitalized name between two pairs of at-signs, or one ending in
+  `_PLACEHOLDER`) in `docs/` and `ops/`; the a210cb2 sentences say it is merged (054aa94), which D-081's commits and
+  the checklist row now list; spec 470 reads `#kpMode` (and the «Fuera» status) until lang.js has translated it, as
+  the reviewer's own run showed a single early read failing; the «Pantalla A ya abierta» row now separates the
+  published version's rule (its prices go in minutes, menu changed or not: c5e9590 confirms them only by re-reading
+  the tables) from versions 4 to 6 (only when the menu changes); test 625 proves that 0047 refuses without 0046 and
+  changes nothing. **Left:** `tests/rehearsal/LIVE_PAGES` stays pinned to v2026.11.04-1 (the gh-pages commit of
+  v2026.11.09-1 is not in this checkout, and nothing may be fetched from the café's sites); the optional K4 in spec
+  482 with c5e9590's Screen A was not added (the row's wording rests on that file's code, read here).
+- **Reviewer 3's findings:** D-081 no longer lists 485 among the chained reversal tests (480 and 485 changed only
+  their `anon_can_run` expectation); the guide has a section named exactly «Si el publicador se detiene», which the
+  vigía's e-mails cite; `ACTIVACION-CONSULTAS.md` gives `migrations_missing` = `[47]` with 0046 applied until step 9;
+  the plan marks its version-7 risk as the original design's and its cost row says «dos cambios» and the real risk
+  (pages cached from before version 7 stop at the contract); `PRUEBAS.md` describes 482 K1 as it runs (with the place
+  empty the table read is refused and each page uses its function; with it set, no table read); the contract's gate is
+  Screens A and B (the old board has no «Copia publicada» line and reloads itself when a new site version is
+  published; a TV whose browser cannot check SHA-256 reads the database and does not hold step 10 up), in the guide,
+  E-72, E-74, MIGRACIONES, the plan and the owner's order of every guide; the guide's steps 2 and 5 are the
+  assistant's where the owner could not do them alone (the commit to copy the files from, the `config.js` change and
+  the commit to tag, the check of the pinned action SHAs); room.html's new text is decision 5; the contract does not
+  restart the 14 days; `publicar.yml` says only `--latido` changes (6 → 12); 0047's header says every 10 minutes; the
+  README and the guide call 13 MB an estimate of the large photos only (thumbnails and TV photos add to it);
+  `reversion-0048.sql` says `migrations_missing` stays empty; «Renumerar el contrato» lists the comments in
+  `copiar-fotos.py`, `release-check.sql` and `reversion-0047.sql`.
+- **Found by this review's first full run:** spec 470's rollback test read `#keptLeftList` once, as soon as the list
+  was visible, and caught it before lang.js had translated it («Luis · Clock-in at 20:47 · the switch is off»): the
+  same kind of read as the `#kpMode` one above. With `requestAnimationFrame` delayed by 400 ms (lang.js translates in
+  one), the test as it was fails every time with that text, and the corrected one (it reads until the list is in
+  Spanish, and says what it read if it never is) passes. The other reads of translated text in 470 wait for it, or
+  read a row already found by its Spanish text.
+- **Collation:** the main session's SQL logs on ICU and on C (`sql-icu.log`, `sql-c.log`) both end «SQL tests: 91
+  passed, 0 failed»: no collation failure was left to fix. So that none appears on GitHub's database (glibc `en_US`,
+  which orders `_` and punctuation differently), every list 620 and 625 compare or fingerprint is now ordered with
+  `collate "C"` (620: the key lists, the `distinct` lists, the function list and the «wrote nothing» fingerprint;
+  625: the table fingerprints and the difference lists); both pass on a `C.UTF-8` database and on an ICU `en-US`
+  one.
+- **CI time:** version 7's browser tests (480 to 483) took 220 s locally in this review's run, against 176 s at the
+  integration (483 R6 to R9 add about 53 s); the publisher's new tests add seconds. The estimate is about 79 of the 90
+  minutes (a210cb2, versions 0 to 6, took 75 on GitHub), measured on no GitHub run; `ci.yml`'s comment says so.
+- **Verified:** first, alone: 620 (131) and 625 (17) on a `C.UTF-8` database and on an ICU `en-US` one; the
+  publisher (137); 480 (5), 481 (4), 482 (3) and 483 (9) with full Chromium. The full `tests/run.sh` (2026-12-10,
+  full Chromium, 77 min 15 s): lint; SQL 91 of 91; the backup pipeline; vigía 106, consumo 230, publisher 137; the
+  rehearsal 0000–0047 (live pages 14 + 14, empty café 2); browser 516 of 519: `320_home_reviews` R2/R3 (the review
+  sites are unreachable from this machine, as on the base) and 470's rollback test (above, fixed); «no tocar». The
+  headless shell GitHub uses (Chrome for Testing 158.0.8127.88, `CI` set), one spec file at a time, after the fix:
+  480 (5), 481 (4), 482 (3), 483 (9), 470 (12), 450 (7), 455 (9), 460 (13), 300 (7), 010 (3), 110 (5), 330 (1), 440
+  (8), 445 (9) and 446 (3), all passing (34 min). Then the full `tests/run.sh` again with the fix (78 min 30 s):
+  lint; SQL 91 of 91; the backup pipeline; vigía 106, consumo 230, publisher 137; the rehearsal (14 + 14, 2);
+  browser 517 of 519, only `320_home_reviews` R2/R3 (470 12 of 12); «no tocar». After the documents, lint, «no
+  tocar» and `lang-check.js` alone.
+- **Not verified:** real GitHub or Cloudflare Pages, or a scheduled run; the real numbers of a day (the bytes above are
+  the local PostgREST's, without headers or compression); the real TVs and phones; the 13 MB photo estimate.
+- **Commits:** one commit on `wip/integracion` after 054aa94, with the code, the tests and these documents.
+- **Not done, on purpose:** nothing published, tagged, pushed or run on GitHub; no repository, account or schedule
+  created; no migration applied outside local test databases (0047 changed in place because it is applied nowhere
+  else); `publico` stays empty in production's `config.js`; the contract stays in `supabase/contrato/`; no production
+  request; no business record touched (R8's orphan product is a row of the local test database, removed at its end).

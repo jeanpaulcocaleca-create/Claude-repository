@@ -1074,8 +1074,8 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
 
 **Pruebas de la base**
 
-- **`tests/sql/620_sitio_publico.test.sql` (84):** las funciones `sitio_menu`, `sitio_tablero`, `sitio_pantalla`,
-  `sitio_menu_habitacion`, `sitio_vivo` y `sitio_publicacion`.
+- **`tests/sql/620_sitio_publico.test.sql` (84; 131 desde la revisión del 10 de diciembre, D-082):** las funciones
+  `sitio_menu`, `sitio_tablero`, `sitio_pantalla`, `sitio_menu_habitacion`, `sitio_vivo` y `sitio_publicacion`.
   - Su forma es fija y no traen ninguna columna interna ni nombres del personal.
   - Cada sello es el SHA-256 del texto exacto que guarda el publicador. Cambia exactamente cuando cambia lo que muestra
     cada página; lo agotado va aparte.
@@ -1084,10 +1084,19 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
   - El menú de la habitación sale solo con un código válido.
   - Las lecturas tienen límites (EXPLAIN).
   - La llave pública puede ejecutar las funciones, y ningún permiso de tabla cambia.
-- **`tests/sql/625_reversion_0047.test.sql` (16):** la reversión de las nueve funciones y la vuelta a aplicar. En el
-  árbol integrado revierte solo la 0047: la base queda en la 46. La lista de las nueve se ordena byte a byte
-  (`collate "C"`), como ya hacen la 595 y la 605 en `a210cb2`: en una base con otro orden (en GitHub, `en_US.utf8`;
-  aquí se probó con ICU `en-US`) salía en otro orden y fallaba.
+  - Agregado en la revisión (D-082): cada página recibe solo sus columnas (`p_forma`: portada, habitación, QR,
+    pantalla, tablero) con los mismos precios; con `p_tengo` igual al sello de ahora la respuesta es diminuta (el
+    sello y lo agotado), y con otro sello trae el menú; `sitio_vivo` con el «h» de la respuesta anterior contesta solo
+    «igual», y esa respuesta pesa menos que `pantalla_sello` para el menú, las promociones y el tablero; la pregunta
+    del publicador (`p_pagina` = `publicador`) da el mismo sello que `sitio_publicacion` y cambia con lo agotado, con
+    los datos de una TV y con los ajustes del tablero; un producto sin categoría (que no está en ningún menú) no entra
+    en lo agotado ni en los conteos, y agotarlo no cambia ni la lectura viva, ni el sello del publicador, ni la
+    Pantalla A.
+- **`tests/sql/625_reversion_0047.test.sql` (17):** la reversión de las trece funciones y la vuelta a aplicar. En el
+  árbol integrado revierte solo la 0047: la base queda en la 46. La lista de las trece se ordena byte a byte
+  (`collate "C"`), como hacen la 595 y la 605 desde `a210cb2`: en una base con otro orden (en GitHub, `en_US.utf8`;
+  aquí se probó con ICU `en-US`) salía en otro orden y fallaba. Agregado en la revisión: sin la 0046, la 0047 se
+  niega con su mensaje y no cambia nada (la base queda en la 45, sin ninguna función `sitio_`).
 - **`tests/sql/630_sitio_contrato.test.sql` (44):** el contrato.
   - Anota lo que cierra.
   - Quita a `anon` la lectura de cada tabla, también de las tablas nuevas.
@@ -1109,8 +1118,8 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
 
 **Pruebas del publicador, del vigía y del respaldo**
 
-- **`tests/ops/test-publicador.py` (113):** el publicador, con una base de Supabase de prueba dentro del mismo
-  programa (solo la biblioteca estándar de Python).
+- **`tests/ops/test-publicador.py` (113; 137 desde la revisión, D-082):** el publicador, con una base de Supabase de
+  prueba dentro del mismo programa (solo la biblioteca estándar de Python).
   - Rechaza la llave secreta.
   - Rechaza una lectura con forma o conteos equivocados, o más vieja.
   - Rechaza un menú con menos de 3 productos, también la primera vez.
@@ -1122,6 +1131,11 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
   - Si nada cambió, no escribe nada, salvo el latido. Sale con 3 si rechaza.
   - En el flujo de GitHub, la rama `gh-pages` que no se puede leer deja la corrida en rojo, sin escribir nada, y el
     latido semanal corre aunque se rechace la lectura.
+  - Agregado en la revisión: primero la pregunta diminuta (`sitio_vivo` con el sello de lo publicado); sin cambios, no
+    lee nada más. Una foto que no pudo copiar (que no es una foto, un AVIF, más de 15 MB según su `Content-Length`, que
+    se rechaza sin bajarla, una redirección a otro servidor) queda anotada y no se vuelve a pedir en las corridas
+    siguientes, sino al día siguiente; tras un error 5xx, a los 10, 20, 40 y 80 minutos. Cada corrida dice cuántas fotos
+    pidió, también sin cambios. Un manifiesto sin su sello (de un publicador anterior) se lee entero una vez.
 - **`tests/ops/test-vigia.js` (106):** además de lo de la versión 4, la copia publicada.
   - Avisa una vez si la copia está quieta 8 horas o no se puede leer dos veces, y una vez a la vuelta.
   - Una dirección mal escrita nunca detiene la vigilancia de la base.
@@ -1148,13 +1162,15 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
   - Con la 0047 revertida, todo lee como antes y el publicador se niega.
   - La página de la habitación funciona con su código.
 - **`tests/e2e/specs/482_sitio_contrato.spec.js` (3):**
-  - con el contrato, tanto con el lugar vacío como puesto, cero lecturas de tablas;
+  - con el contrato y el lugar vacío, la lectura de tablas es rechazada y cada página usa su función; con el lugar
+    puesto, cero lecturas de tablas;
   - el chat de la habitación, la copia de fotos de la versión 3 y el publicador siguen funcionando;
   - las páginas viejas en caché se rompen como dice la guía, y se arreglan al recargar. Desde la integración, esas
     páginas viejas son las de `b2165f8` (las seis páginas públicas, idénticas byte por byte a las de antes de
     `sitio.js`), que la prueba trae por su SHA cuando la copia del repositorio es de un solo commit, como en GitHub; si
     no puede leerlas, falla y dice por qué.
-- **`tests/e2e/specs/483_sitio_revision.spec.js` (5):** lo que agregó la revisión.
+- **`tests/e2e/specs/483_sitio_revision.spec.js` (5; 9 desde la revisión de la integración, D-082):** lo que agregaron
+  las revisiones.
   - R1: una parte cambiada en el lugar bajo su propio sello se rechaza. El menú QR y la Pantalla A leen la función y
     muestran el nombre y el precio de la base. Durante una caída, esa parte tampoco se muestra.
   - R2: un precio cambiado y devuelto mientras una TV baja de una función (A→B→A) nunca queda «al día» en la Pantalla A,
@@ -1163,15 +1179,23 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     - La página de la habitación muestra su aviso de caída («no pudimos comprobar su tarjeta»), con el lugar vacío y
       puesto. Un código desconocido sigue diciendo «no válida».
     - Con 402, el menú QR muestra la copia con fecha y la Pantalla A solo nombres.
-  - R4: si solo falla la lectura viva:
-    - el menú QR muestra el precio de la base desde la función, sin copia vieja;
-    - la portada y la habitación no leen tablas;
-    - el código de la habitación va solo en el cuerpo de un POST.
+  - R4 (reescrita en la revisión de la integración): con la copia atrasada, la portada, el menú QR y la habitación hacen
+    **una** pregunta (con el sello de su copia y sus columnas) cuya respuesta es el menú de la base: ninguna segunda
+    petición, nada de la copia vieja, ninguna tabla; el código de la habitación va solo en el cuerpo de un POST.
   - R5: la copia sin confirmar:
     - nunca se muestra si tiene más de 3 días;
     - un menú abierto hace rato usa el manifiesto más nuevo;
     - cuál copia es más nueva se decide con la hora del servidor, aunque el reloj del teléfono vaya 10 horas
       adelantado.
+  - R6: un navegador sin SHA-256 (`crypto.subtle`) nunca usa la copia: el menú QR, la portada, la habitación y la
+    Pantalla A leen la función, no bajan ninguna parte publicada y no leen tablas.
+  - R7: un lugar aparte que se cuelga (acepta y nunca contesta), entero o solo sus partes, no deja ninguna página en
+    blanco: el menú de la base en pocos segundos (a lo sumo 6 y 8 en la prueba; antes, 12 o más), y la Pantalla A al día.
+  - R8: un producto agotado sin categoría: el publicador publica, y la Pantalla A y el tablero viejo bajan el menú una
+    vez y lo sostienen (antes lo bajaban en cada vuelta).
+  - R9: el costo: la respuesta de cada página pública pesa a lo sumo unos 300 bytes más que su lectura de tablas de
+    hoy, y a lo sumo 400 cuando su copia está al día; la lectura viva de una TV sin cambios pesa menos que
+    `pantalla_sello`.
 - **Las pruebas del navegador que revierten migraciones:** la 300 y la 450 revierten la 0047, la 0046 y la 0045 antes
   de la suya; la 460 (`revert0045()`) y la 470 revierten primero la 0047.
 
@@ -1190,9 +1214,27 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     ejecutar no tenía las seis `sitio_*` (arriba). Con ellas, el ensayo pasó solo y en la corrida completa.
   - Después de la corrida, la 625 se probó también en una base ICU `en-US` (arriba): falló por el orden y, con
     `collate "C"`, pasa allí y aquí. En esa base, la 620, la 630, la 635 y la 240 pasan sin cambios; la 595 falla
-    como en GitHub hasta que llegue `a210cb2`.
+    como en GitHub sin `a210cb2`, que se unió después a esta rama (054aa94): con él, la 595 pasa también allí.
   - Después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
-@@HS@@
+  - Las pruebas con el navegador sin cabeza de GitHub no se anotaron en la integración (quedó una marca sin llenar, que
+    encontró su revisión): se hicieron en la revisión, con el árbol corregido (abajo, D-082).
+
+- **Revisión de la integración** (10 de diciembre, D-082, con el árbol corregido):
+  - solas, antes: la 620 (131) y la 625 (17) en una base `C.UTF-8` y en una ICU `en-US`; el publicador (137); 480 (5),
+    481 (4), 482 (3) y 483 (9) con Chromium completo;
+  - corrida completa (`tests/run.sh`, Chromium completo, 77 min 15 s): lint; SQL 91 de 91; respaldo; vigía 106,
+    consumo 230 y publicador 137; ensayo 0000–0047 (páginas en vivo 14 y 14, café vacío 2); navegador 516 pasan y 3
+    fallan: `320_home_reviews` R2 y R3 (las de siempre) y la prueba de reversión de la 470, que leyó `#keptLeftList`
+    una sola vez, antes de que lang.js lo tradujera («Luis · Clock-in at 20:47 · the switch is off»). Con
+    `requestAnimationFrame` retrasado 400 ms, la prueba como estaba falla siempre así y la corregida (lee hasta que la
+    lista esté en español) pasa; «no tocar», pasa;
+  - el navegador sin cabeza que usa GitHub (Chrome for Testing 158.0.8127.88, con `CI`), un archivo a la vez, ya con
+    la 470 corregida: 480 (5), 481 (4), 482 (3), 483 (9), 470 (12), 450 (7), 455 (9), 460 (13), 300 (7), 010 (3), 110
+    (5), 330 (1), 440 (8), 445 (9) y 446 (3), todas pasan (34 min);
+  - corrida completa otra vez, con la 470 corregida (78 min 30 s): lint; SQL 91 de 91; respaldo; vigía 106, consumo
+    230 y publicador 137; ensayo (14 y 14, 2); navegador 517 pasan y 2 fallan, solo `320_home_reviews` R2 y R3 (la
+    470, 12 de 12); «no tocar», pasa;
+  - después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

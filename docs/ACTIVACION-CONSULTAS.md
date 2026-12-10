@@ -176,26 +176,28 @@ mirar más lento también con el café abierto (más demora para la cocina), o q
 
 ## 4. El orden
 
-**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el
-contador; 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída;
-5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con
-la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera
-del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y
-revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045
-aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6,
-que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio
-público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde
-publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: nueve
-funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
-primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
-TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando cada TV
-diga «Copia publicada: en uso» (con las corridas en verde y cada TV recargada justo antes); 11) los 14 días de medición
-para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar
-un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una
-vez). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un commit de la rama de
-integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
-falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes
-de nombrarlo (`tests/tools/release-contains-live.sh`).
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador;
+2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
+publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con la 0043
+aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera del horario;
+opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y revertirla
+después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045 aplicada, fuera
+del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que apagada
+no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio público aparte
+(E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde publicar; la
+0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: trece funciones de solo
+lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su primera corrida en
+verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada TV recargada; 10) el
+contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando el diagnóstico de la Pantalla
+A y de la Pantalla B diga «Copia publicada: en uso» (el tablero viejo no tiene esa línea y se recarga solo cuando se
+publica una versión nueva del sitio; una TV que diga «no puede comprobarla (SHA-256)» lee siempre de la base y no
+detiene este paso), con las corridas en verde y cada TV recargada justo antes; 11) los 14 días de medición para volver
+al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un ajuste de
+cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una vez; el
+contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
+commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
+falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de
+nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 7: la 0045 después de la 0044, y después la publicación.
 
@@ -209,7 +211,8 @@ Esta guía es el paso 7: la 0045 después de la 0044, y después la publicación
    y se vuelve a intentar.
 3. **Comprobar** (solo lectura):
    - `supabase/tools/release-check.sql`: `migrations_missing` = `[46, 47]` (la 0046, versión 6, y la 0047, versión 7, van
-     después: pasos 8 y 9 del orden) y `functions_missing` = las siete de la 0046 (`reloj_…`); con la 0046 ya aplicada, las dos vacías.
+     después: pasos 8 y 9 del orden) y `functions_missing` = las siete de la 0046 (`reloj_…`); con la 0046 ya aplicada,
+     `functions_missing` vacía y `migrations_missing` = `[47]` hasta el paso 9 (versión 7); después, las dos vacías.
    - `supabase/tools/production-snapshot.sql`, comparado con el que guardó antes: `0045` = 4 en
      `functions_by_version` (`caja_en_vivo`, `cocina_en_vivo`, `consultas_horario`, `consultas_horario_cafe`),
      `functions_total` cuatro más, `functions_changed` y

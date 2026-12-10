@@ -2,24 +2,32 @@
    The publisher (ops/publicador) puts, every 10 minutes, the menu, the old board's data, each TV's data and the photos
    in a SEPARATE place (its own address, website/config.js «publico»): manifiesto.json (never cached) names the files
    (datos/<part>-<hash>.json, fotos/...) and the stamp of each part as the database had it when it was read.
-   A page asks the database only the tiny live read (rpc/sitio_vivo, migration 0047: the server's time, the stamps of
-   now and the products sold out) and takes the published part ONLY when its stamp equals the live one AND the SHA-256
-   of the part's text, computed here, is that stamp: then the copy IS what the database has now, whoever runs the place
-   (nobody can pass another content off as the database's), and the live read confirms it (its prices count from when
-   that read started, as any good read). When they differ (the publisher has not caught up, or has stopped, or the file
-   is not what its stamp says), or the live read itself fails, the page reads the fixed-shape functions (sitio_menu,
-   sitio_menu_habitacion, sitio_tablero, sitio_pantalla), never the tables. Only when the database does not answer at
-   all may a page show the published copy as what it is: unconfirmed, with the time it was read, at most 3 days old (no
-   price on the TVs past their rule).
+   A page takes a published part ONLY when its stamp is the live one AND the SHA-256 of the part's text, computed here,
+   is that stamp: then the copy IS what the database has now, whoever runs the place (nobody can pass another content off
+   as the database's). The home page, the QR menu and the room page ask the database ONE question per visit, in every
+   state: rpc/sitio_menu (or sitio_menu_habitacion) with the stamp of the copy they have at hand («tengo»); when it is the
+   stamp of now the answer is tiny (that stamp and what is sold out) and the page uses its copy, otherwise the answer is
+   the menu itself, in that page's own columns («forma»: the same size as its table read before this version). The TVs
+   poll the live read (rpc/sitio_vivo) and send back the «h» of the last one: while nothing changes the answer is
+   {v, now, igual} (smaller than version 4's question). When the copy differs (the publisher has not caught up, or has
+   stopped, or the file is not what its stamp says), a page reads the fixed-shape functions (sitio_menu,
+   sitio_menu_habitacion, sitio_tablero, sitio_pantalla), never the tables. Only when the database does not answer at all
+   may a page show the published copy as what it is: unconfirmed, with the time it was read, at most 3 days old (no
+   price on the TVs past their rule). The place is never waited for long: its manifest within 2 s, a part within 3 s,
+   the photo list within 1.5 s, else the database's answer (review 2026-12-10).
    With «publico» empty (today) nothing of this runs: every page reads exactly as before this version.
-   HG_SITIO.activo                  the place is set and the live read exists (a 404 pauses this for an hour: before 0047
+   HG_SITIO.activo                  the place is set and the functions exist (a 404 pauses this for an hour: before 0047
                                     or after its reversal, the pages read as before)
-   HG_SITIO.vivoUrl(pagina, tv)     the address of the live read for that page ('sitio', 'menu', 'promos', 'tablero')
-   HG_SITIO.sinFuncion()            the live read answered 404: pause for an hour
+   HG_SITIO.vivo(pagina, tv, pedir) the TVs' live read for that page ('menu', 'promos', 'tablero'): pedir(url) gives
+                                    {status, ok, body} (the page's own request, with its time limit); the answer's body
+                                    is always the whole one ({v, now, h, menu, datos, agotados}): an «igual» is completed
+                                    from the last whole answer of that page, the one whose «h» was sent
+   HG_SITIO.sinFuncion()            a function answered 404: pause for an hour
    HG_SITIO.copia(parte, sello, tv) the published part whose stamp is `sello` and whose text hashes to it ('menu' → the
                                     menu without «available», 'tablero' → {ajustes, grupos}, 'pantalla' → that TV's
                                     pantalla_datos without its clock), or null: not published, another stamp, a text that
                                     is not what its stamp says, no SHA-256 in this browser, or the place did not answer
+                                    in time
    HG_SITIO.ultima(parte, tv)       the published part whatever its stamp, {datos, leido_en}, or null (only for when the
                                     database does not answer: never shown as confirmed; the manifest read again; none
                                     older than 3 days)
@@ -28,10 +36,11 @@
    HG_SITIO.agotadosDe(menu)        the ids of the products a menu shows as not available
    HG_SITIO.funcion(nombre, params, {post}) rpc/<nombre> with the public key (GET; POST with a JSON body for a room's
                                     code, which then stays out of addresses and logs): {status, ok, body} (status 0: no answer)
-   HG_SITIO.menu({codigo})          for the home page, the QR menu and the room page: null when the page should read as
-                                    before (place empty, or 0047 not there); else {menu, confirmado, de ('copia' |
-                                    'funcion'), leido_en, ahora (the server's time, ms), error}: menu null when there is
-                                    nothing to show (the page shows its own failure, never reading the tables)
+   HG_SITIO.menu({codigo, forma})   for the home page ('portada'), the QR menu ('qr') and the room page ('habitacion',
+                                    with its code): null when the page should read as before (place empty, or 0047 not
+                                    there); else {menu, confirmado, de ('copia' | 'funcion'), leido_en, ahora (the
+                                    server's time, ms), error}: menu null when there is nothing to show (the page shows its
+                                    own failure, never reading the tables)
    HG_SITIO.ahora()                 {ms, servidor}: the server's time when one is known (the last answer, moved on by
                                     this device's monotonic clock), else this device's
    HG_SITIO.info()                  for the diagnosis: the place, the manifest's time, what was used last
@@ -42,12 +51,20 @@
   var CFG = window.HG_CONFIG || {};
   var BASE = typeof CFG.publico === 'string' ? CFG.publico : '';
   var LIMITE = 12000, PAUSA = 3600000, MAN_CADA = 20000, EDAD_MAX = 3 * 86400000;
+  /* how long a page waits for the place before it asks the database for everything (review 2026-12-10: a hanging place
+     left every public page blank for 12 s); only the tests shorten or lengthen them (window.HG_SITIO_PRUEBA) */
+  var PLAZO = (function () {
+    var o = { manifiesto: 2000, parte: 3000, fotos: 1500 };
+    try { var t = window.HG_SITIO_PRUEBA || {}; Object.keys(o).forEach(function (k) { if (Number(t[k]) > 0) o[k] = Number(t[k]); }); } catch (e) {}
+    return o;
+  })();
   var RUTA = /^(datos|fotos)\/[A-Za-z0-9._-]+$/;
   var HEX = /^[0-9a-f]{64}$/;
-  var pausa = -1e12, man = null, manAt = -1e12, manPend = null, partes = {}, fotosDe = null;
+  var pausa = -1e12, man = null, manAt = -1e12, manPend = null, partes = {}, fotosDe = null, fotosPend = null;
   var conocidos = null;          /* the newest live sold-out list: {lista, ms (server time)} */
   var reloj = null;              /* the server's time of the newest answer: {ms, perf} */
-  var estado = { ultimo: 'nada', copias: 0, funciones: 0, fallos: 0, falsas: 0 };
+  var vivos = {};                /* the last whole live read of each TV page ('pagina|tv'): its «h» is sent back */
+  var estado = { ultimo: 'nada', copias: 0, funciones: 0, fallos: 0, falsas: 0, iguales: 0 };
   var SUTIL = window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function' && window.TextEncoder ? window.crypto.subtle : null;
 
   function activo() { return !!BASE && !!CFG.url && performance.now() - pausa >= PAUSA; }
@@ -56,12 +73,19 @@
     return Object.keys(o || {}).filter(function (k) { return o[k] !== null && o[k] !== undefined && o[k] !== ''; })
       .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(o[k]); }).join('&');
   }
-  function vivoUrl(pagina, tv) { return CFG.url + '/rest/v1/rpc/sitio_vivo?' + q({ p_pagina: pagina, p_tv: tv }); }
   function hora(t) {
     var ms = Date.parse(t);
     if (isFinite(ms) && (!reloj || ms >= reloj.ms)) reloj = { ms: ms, perf: performance.now() };
   }
   function ahora() { return reloj ? { ms: reloj.ms + (performance.now() - reloj.perf), servidor: true } : { ms: Date.now(), servidor: false }; }
+  /* a promise, or null when it has not settled within ms (the work goes on; its result is kept for the next time) */
+  function plazo(p, ms) {
+    if (!p) return Promise.resolve(null);
+    return new Promise(function (ok) {
+      var t = setTimeout(function () { ok(null); }, ms);
+      Promise.resolve(p).then(function (v) { clearTimeout(t); ok(v); }, function () { clearTimeout(t); ok(null); });
+    });
+  }
 
   /* one request with its time limit (the answer's body included); never throws */
   async function traer(url, opts) {
@@ -78,11 +102,28 @@
   }
   function funcion(nombre, params, op) {
     var h = { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key };
-    var post = !!(op && op.post);
+    var post = !!(op && op.post), p = {};
+    Object.keys(params || {}).forEach(function (k) { if (params[k] !== null && params[k] !== undefined) p[k] = params[k]; });
     if (post) h['Content-Type'] = 'application/json';
-    return traer(CFG.url + '/rest/v1/rpc/' + nombre + (!post && params ? '?' + q(params) : ''),
-                 post ? { method: 'POST', headers: h, body: JSON.stringify(params || {}), cache: 'no-store' } : { headers: h, cache: 'no-store' })
+    var qs = q(p);
+    return traer(CFG.url + '/rest/v1/rpc/' + nombre + (!post && qs ? '?' + qs : ''),
+                 post ? { method: 'POST', headers: h, body: JSON.stringify(p), cache: 'no-store' } : { headers: h, cache: 'no-store' })
       .then(function (r) { if (r.ok) { estado.funciones++; if (r.body && typeof r.body === 'object') hora(r.body.now); } return r; });
+  }
+
+  /* the TVs' live read, with the «h» of the last whole answer of that page: an «igual» is that answer, still true now */
+  async function vivo(pagina, tv, pedir) {
+    var k = pagina + '|' + (tv || ''), w = vivos[k];
+    var r = await pedir(CFG.url + '/rest/v1/rpc/sitio_vivo?' + q({ p_pagina: pagina, p_tv: tv, p_h: w ? w.h : null }));
+    var b = r && r.ok ? r.body : null;
+    if (b && typeof b === 'object' && b.v === 1) {
+      if (b.igual === true) {
+        if (w) { estado.iguales++; r.body = Object.assign({}, w, { now: b.now, igual: true }); }
+        else r.body = null;                                            /* never asked with an «h»: not an answer */
+      } else if (typeof b.h === 'string' && HEX.test(b.h)) vivos[k] = b;
+      else delete vivos[k];
+    }
+    return r;
   }
 
   /* the SHA-256 of a text (as UTF-8), in hexadecimal; null when this browser cannot compute it (then no copy is used) */
@@ -96,7 +137,8 @@
     } catch (e) { return null; }
   }
 
-  /* the manifest, read again when asked for a stamp it does not have (at most every 20 s); a bad one is ignored */
+  /* the manifest, read again when asked for a stamp it does not have (at most every 20 s); a bad one is ignored. The
+     photo list it names is read alongside, never waited for here (listas() waits for it, briefly) */
   function valido(m) {
     return m && m.v === 1 && typeof m.leido_en === 'string' && m.sellos && m.archivos && typeof m.archivos.menu === 'string';
   }
@@ -106,16 +148,20 @@
     if (manPend) return manPend;                       /* one read at a time: the menu and a TV's data ask together */
     if (performance.now() - manAt < MAN_CADA) return man;
     manAt = performance.now();
-    manPend = traer(BASE + '/manifiesto.json', { cache: 'no-store', credentials: 'omit' }).then(async function (r) {
+    manPend = traer(BASE + '/manifiesto.json', { cache: 'no-store', credentials: 'omit' }).then(function (r) {
       if (r.ok && valido(r.body)) {
         man = r.body;
-        await fotos(man);
+        var f = fotos(man);
+        if (f) fotosPend = f;
       } else estado.fallos++;
       manPend = null;
       return man;
     });
     return manPend;
   }
+  /* the photo list of the newest manifest, waited for at most PLAZO.fotos before a page draws (a photo the publisher copied
+     is then drawn from its copy, not asked of Supabase); later, it still takes effect for the photos drawn after */
+  function listas() { return plazo(fotosPend, PLAZO.fotos); }
   /* a part's file, its text checked against its own stamp and parsed: {sello, datos, agotados}, or null */
   async function archivo(ruta) {
     if (typeof ruta !== 'string' || !RUTA.test(ruta)) return null;
@@ -131,11 +177,12 @@
     partes[ruta] = { sello: f.sello, datos: d, agotados: Array.isArray(f.agotados) ? f.agotados : [] };
     return partes[ruta];
   }
-  async function fotos(m) {
+  function fotos(m) {
     var ruta = m && m.archivos && m.archivos.fotos;
-    if (!ruta || ruta === fotosDe || !window.HG_FOTOS || !HG_FOTOS.publicadas) return;
-    var r = await traer(BASE + '/' + ruta, { credentials: 'omit' });
-    if (r.ok && r.body && r.body.fotos && typeof r.body.fotos === 'object') { HG_FOTOS.publicadas(BASE + '/', r.body.fotos); fotosDe = ruta; }
+    if (!ruta || ruta === fotosDe || !window.HG_FOTOS || !HG_FOTOS.publicadas || typeof ruta !== 'string' || !RUTA.test(ruta)) return null;
+    return traer(BASE + '/' + ruta, { credentials: 'omit' }).then(function (r) {
+      if (r.ok && r.body && r.body.fotos && typeof r.body.fotos === 'object') { HG_FOTOS.publicadas(BASE + '/', r.body.fotos); fotosDe = ruta; }
+    });
   }
   function rutaDe(m, parte, tv) {
     if (!m) return null;
@@ -153,22 +200,24 @@
   }
   async function copia(parte, sello, tv) {
     if (!BASE || typeof sello !== 'string' || !HEX.test(sello) || !SUTIL) return null;
-    var m = await manifiesto(false);
-    if (selloDe(m, parte, tv) !== sello) m = await manifiesto(true);   /* maybe published since */
+    var m = await plazo(manifiesto(false), PLAZO.manifiesto);
+    /* maybe published since (not when the place has not answered the first read yet: never waited for twice) */
+    if (selloDe(m, parte, tv) !== sello && !manPend) m = await plazo(manifiesto(true), PLAZO.manifiesto);
     if (selloDe(m, parte, tv) !== sello) return null;
-    var f = await archivo(rutaDe(m, parte, tv));
+    var f = await plazo(archivo(rutaDe(m, parte, tv)), PLAZO.parte);
     if (!f || f.sello !== sello) return null;                         /* its text hashed to its stamp in archivo() */
     var d = extraer(parte, f.datos);
-    if (d) { estado.copias++; estado.ultimo = 'copia'; }
+    if (d) { estado.copias++; estado.ultimo = 'copia'; await listas(); }
     return d;
   }
   async function ultima(parte, tv) {
     if (!BASE) return null;
-    var m = await manifiesto(true);                                     /* the newest the place has (at most every 20 s) */
+    var m = await plazo(manifiesto(true), PLAZO.manifiesto);           /* the newest the place has (at most every 20 s) */
     var lm = m ? Date.parse(m.leido_en) : NaN;
     if (!isFinite(lm) || ahora().ms - lm > EDAD_MAX) return null;     /* older than 3 days: not shown, as a TV's own copy */
-    var f = await archivo(rutaDe(m, parte, tv)), d = f ? extraer(parte, f.datos) : null;
+    var f = await plazo(archivo(rutaDe(m, parte, tv)), PLAZO.parte), d = f ? extraer(parte, f.datos) : null;
     if (d && parte === 'menu') d = agotar(d, f.agotados);
+    if (d) await listas();
     return d ? { datos: d, leido_en: m.leido_en } : null;
   }
   function agotar(menu, agotados) {
@@ -194,25 +243,40 @@
     if (v && Array.isArray(v.agotados) && isFinite(ms) && (!conocidos || ms >= conocidos.ms)) conocidos = { lista: v.agotados, ms: ms };
   }
 
-  /* the home page, the QR menu and the room page (codigo: the room's code, for its own function) */
+  /* the home page ('portada'), the QR menu ('qr') and the room page ('habitacion', with its code): ONE question to the
+     database, with the stamp of the copy at hand when this browser can check it */
   async function menu(o) {
     o = o || {};
     if (!activo()) return null;
-    var v = await traer(vivoUrl('sitio'), { headers: { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key }, cache: 'no-store' });
-    if (v.status === 404) { sinFuncion(); return null; }
-    var b = v.ok ? v.body : null;
-    if (b && b.v === 1 && typeof b.menu === 'string' && Array.isArray(b.agotados)) {
+    var m = SUTIL ? await plazo(manifiesto(false), PLAZO.manifiesto) : null;
+    var tengo = m && HEX.test(String(selloDe(m, 'menu'))) ? selloDe(m, 'menu') : null;
+    var parte = tengo ? archivo(rutaDe(m, 'menu')) : null;            /* fetched from the place alongside the question */
+    var pedir = function (t) {
+      var p = { p_forma: o.forma || null, p_tengo: t };
+      return o.codigo ? funcion('sitio_menu_habitacion', Object.assign({ p_code: o.codigo }, p), { post: true }) : funcion('sitio_menu', p);
+    };
+    var f = await pedir(tengo);
+    if (f.status === 404) { sinFuncion(); return null; }               /* 0047 not there (or reverted): as before */
+    var b = f.ok && f.body && typeof f.body === 'object' ? f.body : null;
+    if (b && b.ok === false) return { menu: null, confirmado: true, de: 'funcion', error: b.error || 'unknown_room' };
+    if (b && tengo && !b.menu && b.sello === tengo && Array.isArray(b.agotados)) {
+      /* the copy at hand is what the database has now: used once its text hashes to that stamp */
       recordar(b);
-      var c = await copia('menu', b.menu);
-      if (c) return { menu: agotar(c, b.agotados), confirmado: true, de: 'copia', ahora: Date.parse(b.now) };
+      var c = await plazo(parte, PLAZO.parte), d = c && c.sello === tengo ? extraer('menu', c.datos) : null;
+      if (d) {
+        estado.copias++; estado.ultimo = 'copia';
+        await listas();
+        return { menu: agotar(d, b.agotados), confirmado: true, de: 'copia', ahora: Date.parse(b.now) };
+      }
+      /* the place did not give the part its stamp names, in time or at all: the menu itself, from the database */
+      f = await pedir(null);
+      b = f.ok && f.body && typeof f.body === 'object' ? f.body : null;
     }
-    /* the copy is behind (or not what its stamp says), or the live read failed: the fixed-shape function, never the tables */
-    var f = o.codigo ? await funcion('sitio_menu_habitacion', { p_code: o.codigo }, { post: true }) : await funcion('sitio_menu');
-    if (f.ok && f.body && Array.isArray(f.body.menu)) {
+    if (b && Array.isArray(b.menu)) {
       estado.ultimo = 'funcion';
-      return { menu: f.body.menu, confirmado: true, de: 'funcion', ahora: Date.parse(f.body.now) };
+      if (m) await listas();
+      return { menu: b.menu, confirmado: true, de: 'funcion', ahora: Date.parse(b.now) };
     }
-    if (f.ok && f.body && f.body.ok === false) return { menu: null, confirmado: true, de: 'funcion', error: f.body.error || 'unknown_room' };
     if (f.status === 404) { sinFuncion(); return null; }              /* 0047 reverted between the two questions */
     /* the database did not answer: the published copy as what it is (unconfirmed), with the newest sold-out list known */
     estado.fallos++;
@@ -227,9 +291,10 @@
   window.HG_SITIO = Object.freeze({
     get activo() { return activo(); },
     base: BASE,
-    vivoUrl: vivoUrl, sinFuncion: sinFuncion, copia: copia, ultima: ultima, agotar: agotar, funcion: funcion, menu: menu,
+    vivo: vivo, sinFuncion: sinFuncion, copia: copia, ultima: ultima, agotar: agotar, funcion: funcion, menu: menu,
     recordar: recordar, compuesto: compuesto, agotadosDe: agotadosDe, ahora: ahora,
     info: function () { return { base: BASE, activo: activo(), leido_en: man ? man.leido_en : null, ultimo: estado.ultimo, verificable: !!SUTIL,
-                                 copias: estado.copias, funciones: estado.funciones, fallos: estado.fallos, falsas: estado.falsas }; }
+                                 copias: estado.copias, funciones: estado.funciones, fallos: estado.fallos, falsas: estado.falsas,
+                                 iguales: estado.iguales }; }
   });
 })();

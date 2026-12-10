@@ -313,7 +313,7 @@ async function tablero(){   /* {ajustes, grupos}, or null */
 function tableroUna(){ return tabP || (tabP = tablero()); }   /* once per refresh for the settings and the slides */
 async function menuSitio(){
   if (vivoT){ var c = await HG_SITIO.copia('menu', vivoT.menu); if (c){ bajM = HG_SITIO.compuesto(vivoT.menu, vivoT.agotados); return HG_SITIO.agotar(c, vivoT.agotados); } }
-  var f = await HG_SITIO.funcion('sitio_menu');
+  var f = await HG_SITIO.funcion('sitio_menu', {p_forma: 'tablero'});
   if (f.ok && f.body && Array.isArray(f.body.menu)){
     bajM = typeof f.body.sello === 'string' ? HG_SITIO.compuesto(f.body.sello, HG_SITIO.agotadosDe(f.body.menu)) : null;
     return f.body.menu;
@@ -666,10 +666,13 @@ async function leerSello(){
     /* version 7: the live read; its menu stamp leaves out what is sold out, which comes as a list: all three make the stamp */
     selloInfo.preguntas++;
     try{
-      var rv = await fetch(HG_SITIO.vivoUrl('tablero'), {headers: hdrs(), cache: 'no-store'});
+      var rv = await HG_SITIO.vivo('tablero', null, async function(u){
+        var x = await fetch(u, {headers: hdrs(), cache: 'no-store'});
+        return {status: x.status, ok: x.ok, body: x.ok ? await x.json() : null};
+      });
       if (rv.status !== 404){
         if (!rv.ok){ selloInfo.ultimo = 'fallo'; return null; }
-        var w = await rv.json();
+        var w = rv.body;
         if (!w || w.v !== 1 || typeof w.menu !== 'string' || typeof w.datos !== 'string' || !Array.isArray(w.agotados)){ selloInfo.ultimo = 'fallo'; return null; }
         HG_SITIO.recordar(w); vivoUlt = w;
         return HG_SITIO.compuesto(w.menu, w.agotados) + '|' + w.datos;

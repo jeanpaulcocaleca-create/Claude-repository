@@ -168,5 +168,11 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
     esac
   done < <(git ls-files -s | awk '$1 == "120000"')
 fi
+# 21) no placeholder left in what the owner and the next reader read: a filled-in-later marker (@@NAME@@ or
+#     SOMETHING_PLACEHOLDER) in docs/ or ops/ means a result or a commit was never written (review 2026-12-10: four
+#     were left in D-081, the checklist and PRUEBAS.md)
+if grep -rnE '@@[A-Z_]+@@|[A-Z]+_PLACEHOLDER' docs ops 2>/dev/null; then
+  bad "a placeholder (@@NAME@@ or …_PLACEHOLDER) is left in docs/ or ops/ (tests/lint.sh 21)"
+fi
 [ "$fail" -eq 0 ] && echo "  ok    lint"
 exit "$fail"

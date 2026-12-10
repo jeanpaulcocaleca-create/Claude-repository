@@ -271,7 +271,8 @@ function staticHandler(root, opts) {
 /* version 7 (docs/ACTIVACION-SITIO-PUBLICO.md): the publisher's SEPARATE place, on the site's port + 2000, served as GitHub
    Pages serves it (any origin may read it; «max-age=600» on every file, the manifest too: the pages ask for it without
    cache). PUBLICADO.dir: the folder the publisher (ops/publicador/publicar.py) wrote, null = everything 404;
-   PUBLICADO.falla: {status} or {hang: true} for every request; PUBLICADO.SEEN: what was asked for. Tests set and reset it. */
+   PUBLICADO.falla: {status} or {hang: true} for every request (or, with {solo: /regex/}, only for the paths it matches);
+   PUBLICADO.SEEN: what was asked for. Tests set and reset it. */
 const PUBLICADO = { dir: null, falla: null, SEEN: [] };
 function publicadoHandler() {
   return (req, res) => {
@@ -279,7 +280,7 @@ function publicadoHandler() {
     const base = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=600' };
     if (req.method === 'OPTIONS') { res.writeHead(204, Object.assign({ 'Access-Control-Allow-Headers': '*' }, base)); return res.end(); }
     PUBLICADO.SEEN.push({ method: req.method, path: p, at: Date.now() });
-    const fa = PUBLICADO.falla;
+    const fa = PUBLICADO.falla && (!PUBLICADO.falla.solo || PUBLICADO.falla.solo.test(p)) ? PUBLICADO.falla : null;
     if (fa && fa.hang) { HUNG.add(res); res.on('close', () => HUNG.delete(res)); return; }
     if (fa && fa.status) { res.writeHead(fa.status, base); return res.end('falla de prueba'); }
     const f = PUBLICADO.dir ? path.join(PUBLICADO.dir, p) : null;

@@ -124,10 +124,13 @@ def pedir(url, clave=None, limite=LIMITE):
         req.add_header('apikey', clave)
         req.add_header('Authorization', 'Bearer ' + clave)
     with ABRIR.open(req, timeout=ESPERA) as r:
+        largo = r.headers.get('Content-Length')
+        if largo is not None and largo.strip().isdigit() and int(largo) > limite:
+            # too big by its own word: refused before its body is read (a photo over the limit costs no download)
+            raise ValueError('más de %d bytes (%s)' % (limite, largo.strip()))
         cuerpo = r.read(limite + 1)          # cut short with chunked encoding: http.client raises IncompleteRead
         if len(cuerpo) > limite:
             raise ValueError('más de %d bytes' % limite)
-        largo = r.headers.get('Content-Length')
         if largo is not None:
             # cut short with a Content-Length: read() gives back what came, silently; compared here
             if not largo.strip().isdigit() or int(largo) != len(cuerpo):

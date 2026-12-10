@@ -9,9 +9,10 @@
 # something changed, publishes the files on the gh-pages branch of that separate repository:
 #   * GitHub Pages (recommended): Settings → Pages → Deploy from a branch → gh-pages, / (root).
 #   * Cloudflare Pages (the alternative): connect the repository, production branch gh-pages, no build command,
-#     output directory /. Nothing in this file changes (raise --latido to 12 hours: 500 builds a month).
+#     output directory /. In this file only --latido changes (6 → 12 hours: 500 builds a month).
 # A refused or failed read publishes nothing and turns the run red (GitHub e-mails whoever set up the schedule); the
-# pages never show a stale price meanwhile: they compare every published part with the live database (sitio_vivo). The
+# pages never show a stale price meanwhile: they compare every published part with the live database (sitio_menu on the
+# public pages, sitio_vivo on the TVs). The
 # copy published now (gh-pages) is read first to compare with: if it exists but cannot be read, the run stops red too
 # (never «no copy yet», which would skip the sudden-drop check).
 # GitHub switches a schedule off after 60 days without activity in the repository: a weekly commit of latido.txt keeps

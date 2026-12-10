@@ -7,38 +7,47 @@
 --   las TV (la portada, el menú QR, la página de la habitación, el tablero viejo y las pantallas A y B), con una forma
 --   fija: ninguna tabla queda expuesta por ellas y ninguna columna interna sale (ni impuestos, ni CABYS, ni colores de
 --   la caja, ni cocina, ni costos, ni quién cambió algo).
---     * public.sitio_menu()                 el menú como lo leen las páginas hoy (todas las categorías y productos,
---                                           disponibles o no) y su sello.
+--     * public.sitio_menu(forma, tengo)     el menú con su sello. «forma» da a cada página SOLO las columnas que lee hoy
+--                                           (portada, habitacion, qr, pantalla, tablero; sin forma: todas), así que su
+--                                           respuesta pesa lo mismo que su lectura de tablas de hoy. «tengo»: el sello
+--                                           de la copia publicada que la página ya tiene a mano; si es el de ahora, la
+--                                           respuesta es diminuta (el sello y los productos agotados) y la página usa la
+--                                           copia; si no, trae el menú. Una sola pregunta a la base por visita, siempre.
 --     * public.sitio_tablero()              los ajustes del tablero viejo (tv.html) y sus diapositivas combinadas activas.
 --     * public.sitio_pantalla(tv)           lo mismo que pantalla_datos(tv) (versión 4) y, además, el sello de eso mismo.
---     * public.sitio_menu_habitacion(code)  el mismo menú, solo con un código de habitación válido (room_lookup y sus
---                                           reglas no cambian).
---     * public.sitio_vivo(pagina, tv)       la lectura VIVA y diminuta: la hora del servidor, los sellos de lo que lee
---                                           esa página y la lista de productos agotados (de 150 a 600 bytes). Con ella
---                                           una página confirma la copia publicada (el mismo sello = el mismo contenido).
+--     * public.sitio_menu_habitacion(code, forma, tengo)  lo mismo que sitio_menu, solo con un código de habitación
+--                                           válido (room_lookup y sus reglas no cambian).
+--     * public.sitio_vivo(pagina, tv, h)    la lectura VIVA de las TV: la hora del servidor, los sellos de lo que lee esa
+--                                           página, la lista de productos agotados y «h», el sello de todo eso. La TV
+--                                           devuelve su «h» en la pregunta siguiente: si nada cambió, la respuesta es solo
+--                                           {v, now, igual: true} (unos 70 bytes, menos que pantalla_sello de la
+--                                           versión 4). Con página «publicador», «h» es el sello de toda la publicación:
+--                                           el publicador pregunta eso antes de leer todo.
 --     * public.sitio_publicacion()          una sola foto coherente de todo lo anterior y de pantalla_datos de cada TV
---                                           activa, con sus sellos y sus conteos: lo que lee el publicador
---                                           (ops/publicador) cada 5 a 10 minutos, también con la llave pública.
+--                                           activa, con sus sellos, sus conteos y el sello de todo («sello»): lo que lee
+--                                           el publicador (ops/publicador) cada 10 minutos, solo cuando la lectura viva
+--                                           dice que algo cambió, también con la llave pública.
 --   Los sellos son del CONTENIDO: SHA-256 del texto exacto de cada parte, calculado por el mismo ayudante en las seis
 --   funciones. El publicador guarda ese mismo texto, y la página calcula el SHA-256 de lo que bajó del lugar publicado
 --   antes de usarlo: el sello vivo es igual si y solo si lo publicado es lo de ahora, y nadie que controle el lugar
 --   publicado puede hacer pasar otro contenido por el de la base. El del menú no cuenta la disponibilidad (va aparte, en
---   «agotados», en cada lectura viva). Lo que una página baja de una función trae su propio sello, de la misma lectura:
---   una TV solo da por confirmado lo que bajó cuando ese sello es el de la lectura viva (versión 4: un cambio que
---   vuelve atrás mientras bajaba nunca queda como «al día»).
+--   «agotados»). Lo que una página baja de una función trae su propio sello, de la misma lectura: una TV solo da por
+--   confirmado lo que bajó cuando ese sello es el de la lectura viva (versión 4: un cambio que vuelve atrás mientras
+--   bajaba nunca queda como «al día»). Un producto sin categoría no sale en ninguna página pública: tampoco cuenta en
+--   «agotados» ni en los conteos (las mismas filas que el menú).
 -- Qué cambia para el personal: nada. Las cajas, la cocina, el reloj y el Gestor del menú no la usan.
--- Qué cambia en la base: nueve funciones nuevas (las seis de arriba y tres ayudantes internos en canopy). Ninguna tabla,
+-- Qué cambia en la base: trece funciones nuevas (las seis de arriba y siete ayudantes internos en canopy). Ninguna tabla,
 --   regla, permiso ni función existente cambia; ningún registro se toca. Las páginas de hoy siguen leyendo como antes.
 -- Antes de aplicarla: «Respaldo inmediato» en verde. No hace falta publicar antes: las páginas de hoy no la usan, y las
 --   nuevas funcionan también sin ella (leen como hoy mientras la dirección del sitio publicado esté vacía).
--- Reversión: supabase/tools/reversion-0047.sql (quita las nueve funciones; nada más).
+-- Reversión: supabase/tools/reversion-0047.sql (quita las trece funciones; nada más).
 -- =====================================================================================================
 select canopy.migration_begin(47, 'sitio_publico');
 set local lock_timeout = '8s';
 
--- 1) the menu as the public pages read it: every category, every product (available or not), only the columns a public
---    page reads today. p_disponible = false leaves «available» out: the menu's stamp (availability goes apart, live).
---    name_es, description_es and featured through to_jsonb: null where an older project lacks the column.
+-- 1) the menu as the public pages read it: every category, every product of a category (available or not), only the
+--    columns a public page reads today. p_disponible = false leaves «available» out: the menu's stamp (availability goes
+--    apart). name_es, description_es and featured through to_jsonb: null where an older project lacks the column.
 create or replace function canopy._sitio_menu(p_disponible boolean)
 returns jsonb language sql stable set search_path = pg_catalog, public, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'sort', c.sort, 'menu_items', (
@@ -51,6 +60,31 @@ returns jsonb language sql stable set search_path = pg_catalog, public, pg_temp 
                      from public.menu_items i where i.category_id = c.id) x))
          order by c.sort, c.id), '[]'::jsonb)
     from public.menu_categories c
+$$;
+-- 1b) the same menu (with «available») in the shape ONE page reads today, its own columns and no more, so that its answer
+--     weighs what its table read weighs today: 'portada' (the home page), 'habitacion' (the room page), 'qr' (the QR
+--     menu), 'pantalla' (Screen A), 'tablero' (tv.html); anything else: every column (as published)
+create or replace function canopy._sitio_carta(p_forma text)
+returns jsonb language sql stable set search_path = pg_catalog, public, pg_temp as $$
+  select coalesce(jsonb_agg((case when f.ci then c else c - 'id' end) - 'menu_items'
+                            || jsonb_build_object('menu_items', (select coalesce(jsonb_agg(i - f.fuera order by n), '[]'::jsonb)
+                                                                   from jsonb_array_elements(c -> 'menu_items') with ordinality x(i, n)))
+                            order by k), '[]'::jsonb)
+    from jsonb_array_elements(canopy._sitio_menu(true)) with ordinality y(c, k),
+         (select coalesce(p_forma, '') not in ('portada', 'habitacion', 'qr', 'tablero') as ci,
+                 case p_forma when 'portada' then array['id', 'name_es', 'description_es', 'featured']
+                              when 'habitacion' then array['name_es', 'description_es', 'featured']
+                              when 'pantalla' then array['description', 'description_es', 'photo_url', 'featured']
+                              when 'tablero' then array['name_es', 'description_es']
+                              else array[]::text[] end as fuera) f
+$$;
+-- 1c) the ids of the products sold out: only products of a category, the very rows the menu shows (a product without a
+--     category is on no public page; listed here, a TV would never find it in the menu it downloaded)
+create or replace function canopy._sitio_agotados()
+returns jsonb language sql stable set search_path = pg_catalog, public, pg_temp as $$
+  select coalesce(jsonb_agg(i.id order by i.id), '[]'::jsonb)
+    from public.menu_items i join public.menu_categories c on c.id = i.category_id
+   where i.available is not true
 $$;
 
 -- 2) the old board (tv.html): its settings (null without the row) and its active combined slides, the columns it reads
@@ -71,15 +105,47 @@ create or replace function canopy._sitio_sello(p_texto text)
 returns text language sql immutable strict set search_path = pg_catalog, pg_temp as $$
   select encode(sha256(convert_to(p_texto, 'UTF8')), 'hex')
 $$;
+-- 2c) every active TV's data as the TVs read it, without its clock: {tv: {sello, texto}}
+create or replace function canopy._sitio_pantallas()
+returns jsonb language plpgsql stable set search_path = pg_catalog, public, pg_temp as $$
+declare pt jsonb := '{}'::jsonb; d text; t record;
+begin
+  for t in select s.id from public.screens s where s.active order by s.id loop
+    d := (public.pantalla_datos(t.id) - 'now')::text;
+    pt := pt || jsonb_build_object(t.id, jsonb_build_object('sello', canopy._sitio_sello(d), 'texto', d));
+  end loop;
+  return pt;
+end $$;
+-- 2d) the stamp of a whole publication (the menu, the board, what is sold out, every active TV): it changes exactly when
+--     something the publisher writes changes
+create or replace function canopy._sitio_resumen(p_menu text, p_tablero text, p_agotados jsonb, p_pantallas jsonb)
+returns text language sql immutable set search_path = pg_catalog, pg_temp as $$
+  select canopy._sitio_sello(jsonb_build_object('menu', canopy._sitio_sello(p_menu), 'tablero', canopy._sitio_sello(p_tablero),
+           'agotados', p_agotados,
+           'pantallas', (select coalesce(jsonb_object_agg(e.key, e.value -> 'sello'), '{}'::jsonb) from jsonb_each(p_pantallas) e))::text)
+$$;
 revoke all on function canopy._sitio_menu(boolean) from public;
+revoke all on function canopy._sitio_carta(text) from public;
+revoke all on function canopy._sitio_agotados() from public;
 revoke all on function canopy._sitio_tablero() from public;
 revoke all on function canopy._sitio_sello(text) from public;
+revoke all on function canopy._sitio_pantallas() from public;
+revoke all on function canopy._sitio_resumen(text, text, jsonb, jsonb) from public;
 
--- 3) the menu, as a page reads it, with its stamp
-create or replace function public.sitio_menu()
-returns jsonb language sql stable security definer set search_path = pg_catalog, public, pg_temp as $$
-  select jsonb_build_object('v', 1, 'now', now(), 'sello', canopy._sitio_sello(canopy._sitio_menu(false)::text), 'menu', canopy._sitio_menu(true))
-$$;
+-- 3) the menu, as a page reads it. p_forma: that page's columns (1b). p_tengo: the stamp of the published copy the page
+--    has at hand; when it is the stamp of now, only {v, now, sello, agotados} (the page uses its copy, checked by its
+--    SHA-256, with this list of what is sold out); otherwise {v, now, menu} and, for a TV's shape or the whole menu,
+--    «sello»: the stamp of exactly the menu returned (the same read), which a TV holds
+create or replace function public.sitio_menu(p_forma text default null, p_tengo text default null)
+returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public, pg_temp as $$
+declare s text := canopy._sitio_sello(canopy._sitio_menu(false)::text);
+begin
+  if p_tengo is not null and p_tengo = s then
+    return jsonb_build_object('v', 1, 'now', now(), 'sello', s, 'agotados', canopy._sitio_agotados());
+  end if;
+  return jsonb_build_object('v', 1, 'now', now(), 'menu', canopy._sitio_carta(p_forma))
+         || case when p_forma in ('portada', 'habitacion', 'qr') then '{}'::jsonb else jsonb_build_object('sello', s) end;
+end $$;
 
 -- 4) the old board's settings and combined slides, with their stamp (tv.html reads the menu with sitio_menu)
 create or replace function public.sitio_tablero()
@@ -89,7 +155,7 @@ returns jsonb language sql stable security definer set search_path = pg_catalog,
 $$;
 
 -- 5) the room page's menu: only with a valid room code (room_lookup decides, with its own rules); otherwise its error
-create or replace function public.sitio_menu_habitacion(p_code text)
+create or replace function public.sitio_menu_habitacion(p_code text, p_forma text default null, p_tengo text default null)
 returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public, pg_temp as $$
 declare r jsonb;
 begin
@@ -98,7 +164,7 @@ begin
   if r is null or coalesce(r ->> 'ok', '') <> 'true' then
     return jsonb_build_object('v', 1, 'ok', false, 'error', coalesce(r ->> 'error', 'unknown_room'));
   end if;
-  return public.sitio_menu() || jsonb_build_object('ok', true);
+  return public.sitio_menu(p_forma, p_tengo) || jsonb_build_object('ok', true);
 end $$;
 
 -- 5b) a TV's data as the TVs read it with the place set: exactly pantalla_datos(tv) (version 4, unchanged) plus «sello»,
@@ -112,65 +178,76 @@ begin
   return d || jsonb_build_object('sello', canopy._sitio_sello((d - 'now')::text));
 end $$;
 
--- 6) the tiny live read. p_pagina: 'sitio' (the home page, the QR menu, the room page), 'menu' (Screen A, with its TV),
---    'promos' (Screen B, with its TV), 'tablero' (tv.html). Always the same keys; null where the page does not read it:
---      menu      the menu's stamp (sitio, menu, tablero)       agotados  ids of the products not available (same pages)
---      datos     the stamp of pantalla_datos(tv) without its clock (menu, promos) or of the old board (tablero)
-create or replace function public.sitio_vivo(p_pagina text default 'sitio', p_tv text default null)
+-- 6) the TVs' live read. p_pagina: 'menu' (Screen A, with its TV), 'promos' (Screen B, with its TV), 'tablero' (tv.html),
+--    'sitio' (the menu alone), 'publicador' (the publisher: «h» is the stamp of the whole publication, 2d). The answer:
+--      {v, now, igual: false, h, menu, datos, agotados}   menu: the menu's stamp (sitio, menu, tablero); agotados: the ids
+--                                                         of the products sold out (same pages); datos: the stamp of
+--                                                         pantalla_datos(tv) without its clock (menu, promos) or of the
+--                                                         old board (tablero); null where the page does not read it;
+--                                                         h: the stamp of those three (or of the publication)
+--      {v, now, igual: true}                              when p_h is the «h» of now: nothing changed since the answer
+--                                                         that gave it (the TV keeps that answer; about 70 bytes)
+create or replace function public.sitio_vivo(p_pagina text default 'sitio', p_tv text default null, p_h text default null)
 returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public, pg_temp as $$
-declare pg text := coalesce(p_pagina, ''); m text; d text; ag jsonb;
+declare pg text := coalesce(p_pagina, ''); m text; d text; ag jsonb; h text;
 begin
-  if pg in ('sitio', 'menu', 'tablero') then
-    m := canopy._sitio_sello(canopy._sitio_menu(false)::text);
-    select coalesce(jsonb_agg(i.id order by i.id), '[]'::jsonb) into ag from public.menu_items i where i.available is not true;
+  if pg = 'publicador' then
+    h := canopy._sitio_resumen(canopy._sitio_menu(false)::text, canopy._sitio_tablero()::text, canopy._sitio_agotados(), canopy._sitio_pantallas());
+  else
+    if pg in ('sitio', 'menu', 'tablero') then
+      m := canopy._sitio_sello(canopy._sitio_menu(false)::text);
+      ag := canopy._sitio_agotados();
+    end if;
+    if pg = 'tablero' then
+      d := canopy._sitio_sello(canopy._sitio_tablero()::text);
+    elsif pg in ('menu', 'promos') and coalesce(p_tv, '') <> '' and length(p_tv) <= 64 then
+      d := canopy._sitio_sello((public.pantalla_datos(p_tv) - 'now')::text);
+    end if;
+    h := canopy._sitio_sello(jsonb_build_object('menu', m, 'datos', d, 'agotados', ag)::text);
   end if;
-  if pg = 'tablero' then
-    d := canopy._sitio_sello(canopy._sitio_tablero()::text);
-  elsif pg in ('menu', 'promos') and coalesce(p_tv, '') <> '' and length(p_tv) <= 64 then
-    d := canopy._sitio_sello((public.pantalla_datos(p_tv) - 'now')::text);
+  if p_h is not null and p_h = h then
+    return jsonb_build_object('v', 1, 'now', now(), 'igual', true);
   end if;
-  return jsonb_build_object('v', 1, 'now', now(), 'menu', m, 'datos', d, 'agotados', ag);
+  return jsonb_build_object('v', 1, 'now', now(), 'igual', false, 'h', h, 'menu', m, 'datos', d, 'agotados', ag);
 end $$;
 
 -- 7) what the publisher reads: ONE consistent snapshot (a stable function: one snapshot for all of it) of everything
 --    above: each part as the exact TEXT its stamp is computed from (the publisher stores that text unchanged, and the
 --    pages hash it before using it), the menu's products sold out when it was read (for a page that cannot reach the
---    database: never shown as confirmed), every active TV's pantalla_datos without its clock, and the counts the
---    publisher checks against the copies it published before
+--    database: never shown as confirmed), every active TV's pantalla_datos without its clock, the counts the publisher
+--    checks against the copies it published before (over the products of a category: the rows the menu has), and
+--    «sello», the stamp of the whole (the «h» sitio_vivo('publicador') gives while nothing changes)
 create or replace function public.sitio_publicacion()
 returns jsonb language plpgsql stable security definer set search_path = pg_catalog, public, pg_temp as $$
 declare mn jsonb := canopy._sitio_menu(false); mt text := mn::text; tt text := canopy._sitio_tablero()::text;
-        pt jsonb := '{}'::jsonb; d text; t record; ag jsonb;
+        pt jsonb := canopy._sitio_pantallas(); ag jsonb := canopy._sitio_agotados(); np int; nf int;
 begin
-  for t in select s.id from public.screens s where s.active order by s.id loop
-    d := (public.pantalla_datos(t.id) - 'now')::text;
-    pt := pt || jsonb_build_object(t.id, jsonb_build_object('sello', canopy._sitio_sello(d), 'texto', d));
-  end loop;
-  select coalesce(jsonb_agg(i.id order by i.id), '[]'::jsonb) into ag from public.menu_items i where i.available is not true;
-  return jsonb_build_object('v', 1, 'now', now(),
+  select count(*)::int, (count(*) filter (where coalesce(i.photo_url, '') <> ''))::int into np, nf
+    from public.menu_items i join public.menu_categories c on c.id = i.category_id;
+  return jsonb_build_object('v', 1, 'now', now(), 'sello', canopy._sitio_resumen(mt, tt, ag, pt),
     'menu', jsonb_build_object('sello', canopy._sitio_sello(mt), 'texto', mt, 'agotados', ag),
     'tablero', jsonb_build_object('sello', canopy._sitio_sello(tt), 'texto', tt),
     'pantallas', pt,
     'cuentas', jsonb_build_object(
       'categorias', jsonb_array_length(mn),
-      'productos', (select count(*) from public.menu_items),
-      'disponibles', (select count(*) from public.menu_items where available),
-      'con_foto', (select count(*) from public.menu_items where coalesce(photo_url, '') <> ''),
+      'productos', np,
+      'disponibles', np - jsonb_array_length(ag),
+      'con_foto', nf,
       'grupos', jsonb_array_length(tt::jsonb -> 'grupos'),
       'pantallas', (select count(*) from jsonb_object_keys(pt))));
 end $$;
 
-revoke all on function public.sitio_menu() from public;
+revoke all on function public.sitio_menu(text, text) from public;
 revoke all on function public.sitio_tablero() from public;
-revoke all on function public.sitio_menu_habitacion(text) from public;
+revoke all on function public.sitio_menu_habitacion(text, text, text) from public;
 revoke all on function public.sitio_pantalla(text) from public;
-revoke all on function public.sitio_vivo(text, text) from public;
+revoke all on function public.sitio_vivo(text, text, text) from public;
 revoke all on function public.sitio_publicacion() from public;
-grant execute on function public.sitio_menu() to anon, authenticated;
+grant execute on function public.sitio_menu(text, text) to anon, authenticated;
 grant execute on function public.sitio_tablero() to anon, authenticated;
-grant execute on function public.sitio_menu_habitacion(text) to anon, authenticated;
+grant execute on function public.sitio_menu_habitacion(text, text, text) to anon, authenticated;
 grant execute on function public.sitio_pantalla(text) to anon, authenticated;
-grant execute on function public.sitio_vivo(text, text) to anon, authenticated;
+grant execute on function public.sitio_vivo(text, text, text) to anon, authenticated;
 grant execute on function public.sitio_publicacion() to anon, authenticated;
 
 select canopy.migration_end(47, 'sitio_publico');
