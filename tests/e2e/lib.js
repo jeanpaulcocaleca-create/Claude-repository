@@ -7,6 +7,7 @@ const gw = require('./gateway');
 
 const ROOT = path.resolve(__dirname, '../..');
 const SITE = 'http://127.0.0.1:' + (process.env.E2E_SITE_PORT || 8090);
+const API = 'http://127.0.0.1:' + (Number(process.env.E2E_SITE_PORT || 8090) + 1000);   // the local stand-in's API (gateway.js)
 const SBJS = fs.readFileSync(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'), 'utf8');
 const STORAGE_KEY = 'sb-127-auth-token';   // supabase-js storage key for the local API (host 127.0.0.1)
 const STAFF = {
@@ -33,6 +34,12 @@ async function page(browser, opts) {
   pg.supabaseHits = 0;
   pg.on('pageerror', (e) => pg.errors.push(e.message));
   pg.on('dialog', async (d) => { if (pg.onDialog) await pg.onDialog(d); else await d.accept(); });
+  // the page's requests to the API still on their way (holdReads waits until there are none)
+  pg.apiInflight = 0;
+  const api = (r) => r.url().startsWith(API + '/rest/v1/');
+  pg.on('request', (r) => { if (api(r)) pg.apiInflight++; });
+  pg.on('requestfinished', (r) => { if (api(r)) pg.apiInflight--; });
+  pg.on('requestfailed', (r) => { if (api(r)) pg.apiInflight--; });
   // page.css scrolls smoothly; a button inside a wide table never settles for Playwright's stability check while the
   // table scrolls it into view (a known Playwright gotcha), so the tests scroll instantly
   await pg.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.scrollBehavior = 'auto'; }); });
@@ -116,6 +123,46 @@ async function until(fn, ms, what) {
   throw new Error('timed out waiting for ' + (what || 'condition') + (last instanceof Error ? ': ' + last.message : ''));
 }
 
+/* holdReads(pg): a page made by page() reads nothing new for a while. The till looks every 5 s and the kitchen every 4 s
+   on HG_CONSULTAS's rhythm (login.js, version 5), which clearing the pages' own timers (liveTimer, pollTimer: an older
+   login.js's) does not stop, and a page also looks after some of its own steps (a bill discount, as its window closes).
+   A look that lands between «another device changes the server» and «this page taps» shows the page that change, and the
+   page rightly takes another path than the one the test is about. Once none of the page's requests to the API has been in
+   flight for a moment, its look (rpc/caja_en_vivo on a till, rpc/cocina_en_vivo in the kitchen) and EVERY read it makes
+   of orders (GET or HEAD: the look's own fallback, a bill's reads, the open orders, the day's totals or any other) wait
+   until the function returned is called; its writes go through. What another device does meanwhile reaches the page
+   only then. Whatever the page awaits on a held read waits as well: the function's .held lists the reads still held,
+   .sent the database functions the page called since the hold (sentWhileHeld) */
+async function holdReads(pg) {
+  let open, on = false;
+  const gate = new Promise((r) => { open = r; });
+  const held = [], sent = [];
+  const re = new RegExp('^' + API.replace(/\./g, '\\.') + '/rest/v1/(orders\\?|rpc/(caja|cocina)_en_vivo(\\?|$))');
+  const h = async (r) => {
+    const q = r.request();
+    if (!on || !(/_en_vivo/.test(q.url()) ? q.method() === 'POST' : ['GET', 'HEAD'].includes(q.method()))) return r.fallback();
+    const u = q.url().slice(API.length + 9); held.push(u);
+    await gate;
+    held.splice(held.indexOf(u), 1);
+    return r.fallback();
+  };
+  const rec = (q) => { const m = q.url().match(/\/rest\/v1\/rpc\/([a-z_0-9]+)/); if (m) sent.push(m[1]); };
+  await pg.route(re, h);
+  let calm = 0;
+  await until(() => { calm = pg.apiInflight === 0 ? calm + 1 : 0; return calm >= 3; }, 10000, 'no request of the page in flight');
+  on = true; pg.on('request', rec);
+  const release = async () => { open(); pg.off('request', rec); await pg.unroute(re, h); };
+  release.held = held; release.sent = sent;
+  return release;
+}
+/* the page calls the database function fn within 10 s of holdReads; if not, the failure names the reads still held, one
+   of which the page may be waiting for, rather than a bare timeout further on */
+const sentWhileHeld = (letReads, fn) => until(() => {
+  if (letReads.sent.includes(fn)) return true;
+  const show = (u) => { try { return decodeURIComponent(u).slice(0, 100); } catch (e) { return u.slice(0, 100); } };
+  throw new Error('nothing sent; reads held: ' + (letReads.held.map(show).join(' · ') || 'none'));
+}, 10000, 'the page to send ' + fn);
+
 /* before a test goes offline: the page's own requests answered. The POS checks the sign-in, its settings, the register
    and the people two or three times as it opens (once at load, once per sign-in event). A check the test cuts off by
    going offline first is a check without internet to the page, which does what it does offline: the Today window opens
@@ -185,4 +232,4 @@ async function cashExact(pg) {
   await pg.click('#cashExact');
 }
 
-module.exports = { page, barePage, bareBrowser, bareProfile, goto, until, settle, sql, sqlJson, openRegister, pos, cashExact, registerTill, guiaOn, SITE, STAFF, PINS, LOGINS, ROOT };
+module.exports = { page, barePage, bareBrowser, bareProfile, goto, until, holdReads, sentWhileHeld, settle, sql, sqlJson, openRegister, pos, cashExact, registerTill, guiaOn, SITE, STAFF, PINS, LOGINS, ROOT };

@@ -2,7 +2,7 @@
    the message says why a login failed. Ported from the e2e3 suite kitchen-login-e2e.js. */
 'use strict';
 const assert = require('assert');
-const { page, goto, until, sql } = require('../lib');
+const { page, goto, until, holdReads, sql } = require('../lib');
 const gw = require('../gateway');
 
 const API = 'http://127.0.0.1:' + (Number(process.env.E2E_SITE_PORT || 8090) + 1000);
@@ -35,9 +35,11 @@ async function kitchen(browser) {
   await goto(k, '/kitchen');
   return k;
 }
-/* the cook's screen one look behind: it stops looking for a moment (its 4 s poll), as if the next look had not come yet */
-const freeze = (k) => k.evaluate(() => { clearInterval(pollTimer); });
-const unfreeze = (k) => k.evaluate(() => { clearInterval(pollTimer); pollTimer = setInterval(poll, 4000); return poll(); });
+/* the cook's screen one look behind: it reads no tickets until unfreeze(), as if its next look had not come yet. Its looks
+   every 4 s come from HG_CONSULTAS's rhythm (login.js) since version 5, which clearInterval(pollTimer) does not stop (that
+   timer is an older login.js's): its reads are held instead (lib.holdReads), and unfreeze() lets them go and looks */
+const freeze = async (k) => { k.letReads = await holdReads(k); };
+const unfreeze = async (k) => { await k.letReads(); return k.evaluate(() => poll()); };
 const ticket = (k, oid) => k.locator('.tk[data-id="' + oid + '"]');
 
 /* the sign-in box of a page, no session; the sign-in server's answer is chosen by the test */
