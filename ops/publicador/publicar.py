@@ -49,16 +49,19 @@ What it does, each run:
   (rpc/sitio_menu with the stamp they have, rpc/sitio_vivo on the TVs) on every read, so a stopped publisher never shows
   an old price as current: they read the database instead, in the same single question.
   Supabase NOT ANSWERING (no connection, a name that does not resolve for now, timed out, an answer cut short, 402, 408,
-  429, 502–504 and 520–530, a 5xx of Supabase's front door with no PostgREST code, or PostgREST's own «cannot reach the
-  database» answers: PGRST000–PGRST003, SQLSTATE classes 08 and 53 and 57P0x) is not the publisher's own failure, and a
-  red run every 10 minutes would flood the owner's mail (D-083). A 5xx that carries another PostgREST code (an error
-  raised inside the café's own rpc/sitio_publicacion, e.g. XX000, P0002, 54000, 57014) is the café's own failure, as is
-  a host name that does not exist (a mistyped origen.json) or a bad certificate: red on every run (amendment to D-083).
+  429, 502–504 and 520–530, a 5xx of Supabase's front door with no PostgREST code, PostgREST's own «cannot reach the
+  database» answers: PGRST000–PGRST003, SQLSTATE classes 08 and 53 and 57P0x, or an overloaded Supabase: 57014, a
+  statement cancelled by its timeout, and the SQLSTATE class 58, system errors such as input/output) is not the
+  publisher's own failure, and a red run every 10 minutes would flood the owner's mail (D-083). A 5xx that carries
+  another PostgREST code (an error raised inside the café's own rpc/sitio_publicacion, e.g. XX000, P0002, 54000,
+  PGRST300) is the café's own failure, as is a host name that does not exist (a mistyped origen.json) or a bad
+  certificate: red on every run (amendment to D-083; 57014 and class 58 moved to the outage in the review of it).
   With a copy published, the last good copy stays and the run is red (exit 4) only when the outage starts, when the
   copy passes --aviso-horas (by default --latido + 2: 8 hours, or 14 with Cloudflare, the outage watch's rule for a
   copy that stopped moving) and once a day after the last red one; in between it is green (exit 0) and its summary says «Supabase no responde: se mantiene la copia publicada de <hora>».
   An outage that ends and comes back within a day of the last red run is no new e-mail (its start is then only known to
-  be after Supabase answered again: «tras»); one that comes back later starts afresh. The memory of the outage
+  be after the last time Supabase is known to have answered: «tras», the later of when it answered again and the copy's
+  reading time); one that comes back later starts afresh, from its first run, with no «tras». The memory of the outage
   («corte»: since when, the last red run, why) is kept where the publisher keeps the rest of its memory: in
   manifiesto.json, written only on a red run, with the same reading time and files (the pages and the outage watch see
   the same copy, as old as it is). The first read that works again rewrites the manifest and closes it. Every OWN failure
@@ -120,14 +123,18 @@ class Rechazo(Exception):
 
 class Caida(Rechazo):
     """Supabase does not answer (no connection, timed out, cut short, 402, 408, 429, its front door's 5xx, PostgREST's
-    «cannot reach the database»): not the publisher's own failure. With a copy published, the run is red (exit 4) only
+    «cannot reach the database», a statement timeout or a system error of an overloaded Supabase): not the publisher's own
+    failure. With a copy published, the run is red (exit 4) only
     when the outage starts, when the copy passes --aviso-horas and once a day; green (exit 0) in between (D-083)"""
 
 
 # PostgREST's answers that say the database cannot be reached (https://postgrest.org/en/stable/references/errors.html):
 # its own PGRST000–PGRST003 and the SQLSTATE classes 08 (connection), 53 (insufficient resources) and 57P0x (shutting
-# down, cannot connect now). Any other code in a 5xx is an error inside the café's own function: its own failure.
-CAIDA_CODIGO = re.compile(r'^(PGRST00[0-3]|08[0-9A-Z]{3}|53[0-9A-Z]{3}|57P0[0-9A-Z])$')
+# down, cannot connect now); and those of an overloaded Supabase (review of the amendment to D-083): 57014, a statement
+# cancelled (the anon role's short statement timeout, e.g. with the disk-IO budget used up), and the class 58 (system
+# errors: input/output, a file missing). Any other code in a 5xx (XX000, P0002, 54000, PGRST300…) is an error inside
+# the café's own function or PostgREST's configuration: its own failure, red on every run.
+CAIDA_CODIGO = re.compile(r'^(PGRST00[0-3]|08[0-9A-Z]{3}|53[0-9A-Z]{3}|57P0[0-9A-Z]|57014|58[0-9A-Z]{3})$')
 SIN_NOMBRE = {x for x in (getattr(socket, 'EAI_NONAME', None), getattr(socket, 'EAI_NODATA', None)) if x is not None}
 
 
@@ -801,9 +808,9 @@ def main(argv=None):
 
 def sin_respuesta(desde, tras, defecto):
     """since when Supabase is silent, as the owner reads it: its start, or, for an outage that began while the previous
-    one was still remembered (no red run then, nothing written), «after Supabase answered again» (tras)"""
+    one was still remembered (no red run then, nothing written), «some moment after <tras>, when it still answered»"""
     if tras:
-        return 'algún momento después de que volvió a responder, el %s' % hora_cr(tras)
+        return 'algún momento después del %s, cuando todavía respondía' % hora_cr(tras)
     return hora_cr(desde) if desde else defecto
 
 
@@ -816,10 +823,18 @@ def corte(a, salida, previo, e, resumen):
     ant = fecha(previo.get('leido_en'))
     copia = hora_cr(ant) if ant else str(previo.get('leido_en'))
     # an outage that began while the previous one (closed) was still remembered started at some moment after Supabase
-    # answered again («hasta»): no run wrote when (amendment to D-083). Kept as «tras» while this outage lasts.
+    # last answered: no run wrote when (amendment to D-083). That is the later of when it answered again («hasta») and the
+    # copy's reading time (it answered then too: a heartbeat or a change may have rewritten the copy after it came back).
+    # Kept as «tras» while this outage lasts. A closed outage that decidir_corte forgot (its last red run a day old or
+    # more: avisado reset) leaves no «tras»: the new outage starts afresh, from this run (review of the amendment)
     cp = previo.get('corte') if isinstance(previo.get('corte'), dict) else {}
+    limite = ahora + datetime.timedelta(minutes=5)
     tras = fecha(cp.get('hasta') if cp.get('hasta') else cp.get('tras'))
-    if tras and tras > ahora + datetime.timedelta(minutes=5):
+    if tras and tras > limite:
+        tras = None
+    if tras and ant and tras < ant <= limite:
+        tras = ant
+    if cp.get('hasta') and avisado is None:
         tras = None
     if not rojo:
         proximo = [avisado + datetime.timedelta(seconds=AVISO_CADA)]

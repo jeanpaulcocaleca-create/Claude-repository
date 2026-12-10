@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Canopy OS rehearsal · the pages on the copy that went through the one-time reset and then every migration
 # (database ${REHEARSAL_DB:-canopy_rehearsal}_reset, left by tests/rehearsal/run.sh step 10): first the pages LIVE on the
-# café's site today (tests/rehearsal/live-pages.sh, the same checks as on the main copy), then the NEW pages in website/
-# on the empty café and its first real day (tests/rehearsal/reset-pages/*.spec.js). Drops the copy when everything passed.
+# café's site today (tests/rehearsal/live-pages.sh, the same checks as on the main copy, the same build and the same guard:
+# LIVE_PAGES's «live-build» line unless LIVE_PAGES_SHA or LIVE_PAGES_BUILD asks for another), then the NEW pages in
+# website/ on the empty café and its first real day (tests/rehearsal/reset-pages/*.spec.js). Drops the copy when everything
+# passed.
 # Usage: tests/rehearsal/reset-pages.sh      (after run.sh; local/CI test server only)
 #        E2E_SITE_PORT / E2E_PGRST_PORT / E2E_SUFFIX pick other ports and database names (another run on the same machine)
 set -euo pipefail

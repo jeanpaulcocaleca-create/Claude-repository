@@ -1,5 +1,5 @@
 -- =====================================================================================================
--- Canopy OS · VENTAS EN PAPEL: QUÉ SE REGISTRÓ, QUIÉN, Y QUÉ FALTA EN LOS LIBROS (SOLO LECTURA: no cambia nada) · v3
+-- Canopy OS · VENTAS EN PAPEL: QUÉ SE REGISTRÓ, QUIÉN, Y QUÉ FALTA EN LOS LIBROS (SOLO LECTURA: no cambia nada) · v4
 -- Supabase → SQL Editor → New query → pegar TODO → Run. Resultado: UNA celda ("ventas_papel").
 -- Pegue en una ventana nueva y vacía, sin dejar texto seleccionado y sin cambiar el rol del editor (postgres).
 -- Clic derecho en la celda → Copy cell, y péguela en un archivo o en el chat. Se puede correr las veces que haga falta:
@@ -28,11 +28,15 @@
 --               registró desde el papel («posible_doble»: la misma venta contaría dos veces; la decide el contador)
 --   caja_subida_despues  cada venta de Caja (vigente) de un día con notas que llegó al servidor DESPUÉS de que se registró
 --               la primera nota de ese día (una caja que la tenía guardada sin internet y la subió tarde): cuándo se marcó,
---               cuándo subió, y al lado las notas vigentes de ese día, registradas ANTES de que subiera, que se le parecen
---               (mismo total y forma de pago a menos de una hora, o los mismos productos con el mismo total y forma de
---               pago). Al registrar esas notas la página no podía ver esta venta todavía: si una nota es la misma venta,
---               contaría dos veces («posible_doble»; la decide el contador con el papel). Una nota registrada después ya
---               la tuvo a la vista: si se le parecía, el encargado confirmó que era otra venta, y no se repite aquí
+--               cuándo subió, y al lado las notas vigentes de ese día que se le parecen (mismo total y forma de pago a menos
+--               de una hora, o los mismos productos con el mismo total y forma de pago, a cualquier hora del día). Si una
+--               nota es la misma venta, contaría dos veces («posible_doble»; la decide el contador con el papel). Una nota
+--               sale de esa lista solo si la página le mostró al encargado ESTA venta como parecida a ESA nota y él confirmó
+--               que era otra venta: la bitácora guarda las dos cosas (la nota negada «parecida a otra venta» con esta venta
+--               en su lista, y la nota registrada con esta venta entre sus «parecidas_confirmadas»). Que la nota se haya
+--               registrado después de que la venta subiera no basta: la página busca parecidas con reglas más estrechas que
+--               este informe (a menos de una hora; con los mismos productos, solo una venta marcada más de una hora después
+--               de la nota) y muestra 12 como mucho
 --   rechazadas  cada nota que la página no registró, con el PIN correcto, y por qué (ya estaba, ya digitada en Caja,
 --               parecida a una venta del sistema sin confirmar, día fuera de lo permitido…)
 --   bitacora    los cambios del interruptor y cuántas veces se abrió la página
@@ -90,7 +94,7 @@ libros as (
 ),
 s_info as (
   select json_build_object(
-    'informe', 'Canopy OS · ventas en papel · solo lectura · v3',
+    'informe', 'Canopy OS · ventas en papel · solo lectura · v4',
     'generado', to_char(now() at time zone 'America/Costa_Rica', 'YYYY-MM-DD HH24:MI'),
     'solo_lectura', current_setting('transaction_read_only'),
     'migracion', (select max(version) from canopy.migrations),
@@ -185,9 +189,13 @@ s_caja as (
      and o.created_at >= coalesce((select public.cr_day_start(min(x.dia)) from dias x), now())
 ),
 -- sales of the tills on a day with notes that reached the server after that day's first note was registered (kept on a
--- device and uploaded late): the page could not show them as look-alikes when those notes went in. Next to each, the
--- standing notes of that day registered BEFORE it reached the server, with the same total and method, within an hour or
--- with the same products (a note registered after it was checked against it by the page, and confirmed by a manager)
+-- device and uploaded late): the page could not show them as look-alikes when the earlier notes went in. Next to each, the
+-- standing notes of that day with the same total and method, within an hour or with the same products at any hour. A note
+-- is left out only when the page showed THIS sale for THAT note and the manager confirmed another sale: the sale is in the
+-- look-alikes papel_registrar answered for that number (audit papel_rechazada, error «similar») AND in those it recorded
+-- with the note (audit papel_venta, details.similar). Not by time: a note registered after the sale arrived may never have
+-- shown it (the page's rules are narrower: «system» within an hour, «typed_later» only for a sale rung more than an hour
+-- after the note; and it shows at most 12)
 s_subida as (
   select coalesce(json_agg(json_build_object(
     'dia', o.business_date, 'marcada', to_char(coalesce(o.rung_at, o.created_at) at time zone 'America/Costa_Rica', 'HH24:MI'),
@@ -218,7 +226,12 @@ s_subida as (
                         from (select lower(y ->> 'name') as k, sum((y ->> 'qty')::int) as n from jsonb_array_elements(pn.lines) y group by 1) t) = ll.llave as mismos
                 from public.paper_notes pn join public.orders po on po.id = pn.order_id
                where pn.business_date = o.business_date and po.voided_at is null and pn.total_crc = o.total_crc and pn.payment_method = o.payment_method
-                 and pn.entered_at < o.received_at) z
+                 and not (exists (select 1 from public.audit_log a
+                                   where a.action = 'papel_venta' and a.target_id = pn.order_id::text
+                                     and a.details -> 'similar' @> jsonb_build_array(jsonb_build_object('order_id', o.id)))
+                          and exists (select 1 from public.audit_log a
+                                       where a.action = 'papel_rechazada' and a.target_id = pn.number and a.details ->> 'error' = 'similar'
+                                         and a.details -> 'similar' @> jsonb_build_array(jsonb_build_object('order_id', o.id))))) z
                where z.cerca or z.mismos order by z.sold_at, z.number limit 10) x) pa
    where o.received_at > pr.primera
      and o.voided_at is null and coalesce(o.paid, true) and o.part_of is null and o.refund_of is null and o.refunded_at is null
