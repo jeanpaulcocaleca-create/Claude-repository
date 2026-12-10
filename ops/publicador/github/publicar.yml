@@ -12,10 +12,15 @@
 #     output directory /. In this file only --latido changes (6 → 12 hours: 500 builds a month).
 # A refused or failed read publishes nothing and turns the run red (GitHub e-mails whoever set up the schedule); the
 # pages never show a stale price meanwhile: they compare every published part with the live database (sitio_menu on the
-# public pages, sitio_vivo on the TVs). Supabase not answering (no connection, timed out, 402, 429, 5xx) is not a fault
-# of the publisher: the copy stays, and only three kinds of run turn red, one e-mail each (D-083): the first of the
-# outage, the one when the copy passes --latido + 2 hours (8; 14 with Cloudflare), and one a day after that; the runs between are green and their summary
-# says «Supabase no responde: se mantiene la copia publicada de <hora>». publicar.py exits 4 on those red runs, after
+# public pages, sitio_vivo on the TVs). Supabase not answering (no connection, timed out, an answer cut short, 402, 408,
+# 429, 502–504, Cloudflare's 520–530, or a 5xx with no PostgREST code or with one that says the database cannot be
+# reached or is overloaded: PGRST000–PGRST003, SQLSTATE classes 08, 53 and 58, 57P0x and 57014, a statement timeout) is
+# not a fault of the publisher: the copy stays, and only three kinds of run turn red, one e-mail each (D-083): the first
+# of the outage, the one when the copy passes --latido + 2 hours (8; 14 with Cloudflare), and one a day after that; the
+# runs between are green and their summary says «Supabase no responde: se mantiene la copia publicada de <hora>». A 5xx
+# with another PostgREST code (an error inside the café's own function, e.g. XX000, P0002 or 54000, or PGRST300), a
+# Supabase address that does not exist or a bad certificate is the publisher's own failure: red on every run (see
+# ops/publicador/README.md, «Supabase no responde»). publicar.py exits 4 on those red runs, after
 # writing the outage's memory into manifiesto.json: this file publishes it first and turns the run red at the end. The
 # copy published now (gh-pages) is read first to compare with: if it exists but cannot be read, the run stops red too
 # (never «no copy yet», which would skip the sudden-drop check).

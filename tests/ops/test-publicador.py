@@ -802,6 +802,9 @@ try:
     casos = [('402 (the incident\'s restriction)', 402, None), ('429', 429, None), ('500 with no PostgREST code (Supabase\'s front door)', 500, None),
              ('504', 504, None), ('500 with PostgREST\'s code of a lost connection (08006)', ('estado', 500, b'{"code":"08006","message":"x"}'), None),
              ('503 PGRST002 (no schema cache: the database unreachable)', ('estado', 503, b'{"code":"PGRST002","message":"x"}'), None),
+             ('500 57014 (a statement timeout: Supabase overloaded)',
+              ('estado', 500, b'{"code":"57014","message":"canceling statement due to statement timeout"}'), None),
+             ('500 58030 (an input/output error of the database)', ('estado', 500, b'{"code":"58030","message":"could not read block"}'), None),
              ('no answer in time', 'cuelga', None), ('503 only to the whole read', 503, {'v': 1, 'now': '2026-12-11T22:00:00+00:00', 'sello': '0' * 64})]
     antes = todo(s9)
     for i, (label, pub, vivo) in enumerate(casos):
@@ -819,7 +822,8 @@ try:
             ('a 404 (its function missing)', 404, None, r'\(404'),
             ('a 401 (the key refused)', 401, None, r'\(401'),
             ('a 500 from the café\'s own function (XX000)', ('estado', 500, b'{"code":"XX000","message":"x"}'), None, r'\(500'),
-            ('a 500 from the café\'s own function (57014, its statement timed out)', ('estado', 500, b'{"code":"57014","message":"x"}'), None, r'\(500'),
+            ('a 500 from the café\'s own function (P0002)', ('estado', 500, b'{"code":"P0002","message":"x"}'), None, r'\(500'),
+            ('a 500 of PostgREST misconfigured (PGRST300)', ('estado', 500, b'{"code":"PGRST300","message":"x"}'), None, r'\(500'),
             ('an answer that is not JSON', 'basura', {'v': 1, 'now': '2026-12-11T23:30:00+00:00', 'sello': '0' * 64}, r'no se pudo leer la publicación'),
             ('a forged answer (a text that is not what its stamp says)', 'forjada', None, r'no corresponde a su contenido')]:
         if pub == 'forjada':
@@ -864,8 +868,8 @@ try:
     eq(sorted(set(c for _, c, _ in corrida)), [0], 'P24 Supabase silent again within a day of the last red run: green')
     code, out = vuelta(s9, '2026-12-12T07:50:00+00:00')
     ok(code == 4 and 'ya pasó de 8 horas' in out, 'P24 … red once the copy (read 23:50) passes 8 hours', out)
-    ok('Sin respuesta desde algún momento después de que volvió a responder, el viernes 11 de diciembre de 2026, 17:50' in out
-       and 'hace poco' not in out, 'P24 … saying it began some time after Supabase answered again (never «hace poco»)', out)
+    ok('Sin respuesta desde algún momento después del viernes 11 de diciembre de 2026, 17:50 (hora de Costa Rica), cuando todavía respondía' in out
+       and 'hace poco' not in out, 'P24 … saying it began some time after Supabase last answered (never «hace poco»)', out)
     eq((man(s9).get('corte') or {}).get('desde'), '2026-12-12T07:50:00+00:00', 'P24 … a new outage, from this run on')
     eq((man(s9).get('corte') or {}).get('tras'), '2026-12-11T23:50:00+00:00', 'P24 … begun after the previous one ended')
 
@@ -914,12 +918,45 @@ try:
     code, out = vuelta(s10, '2026-12-15T14:20:00+00:00')
     ok(code == 4 and '**Supabase no responde:**' in out and 'Esta vuelta queda en rojo para avisar' in out and 'hace más de un día' not in out
        and 'Aviso de cada día' not in out, 'P24 a new outage a day after the last red run of a closed one: «no responde», never «more than a day»', out)
-    ok('Sin respuesta desde algún momento después de que volvió a responder, el lunes 14 de diciembre de 2026, 08:30' in out,
-       'P24 … and its start is only known to be after Supabase answered again', out)
+    ok('algún momento' not in out, 'P24 … and the closed outage, forgotten, says nothing of its start (review: no «tras»)', out)
     eq({k: (man(s10).get('corte') or {}).get(k) for k in ('desde', 'tras', 'avisado')},
-       {'desde': '2026-12-15T14:20:00+00:00', 'tras': '2026-12-14T14:30:00+00:00', 'avisado': '2026-12-15T14:20:00+00:00'},
-       'P24 … the new outage remembered from this run, after the closed one\'s end')
+       {'desde': '2026-12-15T14:20:00+00:00', 'tras': None, 'avisado': '2026-12-15T14:20:00+00:00'},
+       'P24 … the new outage remembered from this run, afresh (no «tras»)')
+    code, out = vuelta(s10, '2026-12-15T14:30:00+00:00')
+    ok(code == 0 and 'Sin respuesta desde martes 15 de diciembre de 2026, 08:20 (hora de Costa Rica).' in out and 'algún momento' not in out,
+       'P24 … the next green run gives its exact start', out)
     shutil.rmtree(os.path.dirname(s10), ignore_errors=True)
+
+    # P24 (review of the amendment) an outage that comes back within the day, after the copy was rewritten since Supabase
+    # answered again: its start is after the copy's reading time (Supabase answered then too), not after the closed
+    # outage's end
+    s11 = nuevo()
+    Estado.publicacion, Estado.vivo, Estado.fotos = lectura(ahora='2026-12-16T14:00:00+00:00'), None, fotos_base()
+    code, out = correr(s11)
+    Estado.publicacion = 503
+    code, out = vuelta(s11, '2026-12-16T14:10:00+00:00')
+    eq(code, 4, 'P24 back soon, copy rewritten: the first run is red')
+    Estado.publicacion = lectura(ahora='2026-12-16T14:30:00+00:00')
+    code, out = vuelta(s11, '2026-12-16T14:30:00+00:00')
+    ok(code == 0 and '**Supabase volvió a responder**' in out and (man(s11).get('corte') or {}).get('hasta') == '2026-12-16T14:30:00+00:00',
+       'P24 back soon, copy rewritten: Supabase answers again at 14:30 (08:30 in Costa Rica), the outage closed', out)
+    Estado.publicacion = lectura(ahora='2026-12-16T15:00:00+00:00', precio=2700)
+    code, out = vuelta(s11, '2026-12-16T15:00:00+00:00')
+    ok(code == 0 and '**Publicado:**' in out and man(s11).get('leido_en') == '2026-12-16T15:00:00+00:00'
+       and (man(s11).get('corte') or {}).get('hasta') == '2026-12-16T14:30:00+00:00',
+       'P24 … a change published at 15:00 (09:00 in Costa Rica), the closed outage still remembered', out)
+    Estado.publicacion = 503
+    code, out = vuelta(s11, '2026-12-16T15:10:00+00:00')
+    ok(code == 0 and 'Sin respuesta desde algún momento después del miércoles 16 de diciembre de 2026, 09:00 (hora de Costa Rica), cuando todavía respondía' in out,
+       'P24 … silent again at 15:10: green, and its start is after the copy\'s reading time (09:00), not after 08:30', out)
+    code, out = vuelta(s11, '2026-12-16T23:00:00+00:00')
+    ok(code == 4 and 'ya pasó de 8 horas' in out
+       and 'Sin respuesta desde algún momento después del miércoles 16 de diciembre de 2026, 09:00 (hora de Costa Rica), cuando todavía respondía' in out,
+       'P24 … red when the copy passes 8 hours, with the same start', out)
+    eq({k: (man(s11).get('corte') or {}).get(k) for k in ('desde', 'tras', 'avisado')},
+       {'desde': '2026-12-16T23:00:00+00:00', 'tras': '2026-12-16T15:00:00+00:00', 'avisado': '2026-12-16T23:00:00+00:00'},
+       'P24 … remembered as begun after the copy\'s reading time')
+    shutil.rmtree(os.path.dirname(s11), ignore_errors=True)
 
     # P24 what counts as Supabase not answering (es_caida), on the errors themselves
     def http_err(code, body):
@@ -928,7 +965,10 @@ try:
             ('500 XX000 (an error inside the café\'s function)', http_err(500, b'{"code":"XX000","message":"x"}'), False),
             ('500 P0002', http_err(500, b'{"code":"P0002","message":"x"}'), False),
             ('500 54000', http_err(500, b'{"code":"54000","message":"x"}'), False),
-            ('500 57014 (its statement timed out)', http_err(500, b'{"code":"57014","message":"x"}'), False),
+            ('500 57014 (a statement timeout: Supabase overloaded)', http_err(500, b'{"code":"57014","message":"x"}'), True),
+            ('500 58030 (an input/output error)', http_err(500, b'{"code":"58030","message":"x"}'), True),
+            ('500 58000 (a system error)', http_err(500, b'{"code":"58000","message":"x"}'), True),
+            ('500 58P01 (a file of the database missing)', http_err(500, b'{"code":"58P01","message":"x"}'), True),
             ('500 PGRST300 (PostgREST misconfigured)', http_err(500, b'{"code":"PGRST300","message":"x"}'), False),
             ('500 08006 (connection lost)', http_err(500, b'{"code":"08006","message":"x"}'), True),
             ('500 53300 (too many connections)', http_err(500, b'{"code":"53300","message":"x"}'), True),
