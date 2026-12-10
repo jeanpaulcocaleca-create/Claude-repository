@@ -118,9 +118,9 @@ de la base y no detiene este paso), con las corridas en verde y cada TV recargad
 medición para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender
 o apagar un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las
 fotos una vez; el contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre
-para ese paso: un commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya
-publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el
-asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
+para ese paso: el último commit de la rama `claude/proveedores` en GitHub (PR #8) trae juntas las versiones 0 a 7. Y
+el commit de cada paso trae todo lo ya publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del
+paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 9 (sus pasos 0 a 6) y el paso 10 (sus pasos 7 a 9). Primero, sus decisiones de arriba: sin la
 excepción a D-001 no se crea nada de esta versión. La 0047 sola es inofensiva (quince funciones de solo lectura que
@@ -389,15 +389,17 @@ lo mismo con él y sin él.
   diagnóstico de la Pantalla A y de la Pantalla B («Copia publicada: atrasada», sin la frase «este aparato no puede
   comprobarla (SHA-256)», que en ese aparato es lo normal: ver el paso 6).
 - **Si es Supabase el que no responde** (sin conexión, sin respuesta a tiempo, 402, 408, 429, 502 a 504, los 520 a 530
-  de Cloudflare, o un 5xx sin código de PostgREST o con uno de «base no disponible»), la copia publicada se mantiene y
-  no llega un correo cada 10 minutos (D-083). Quedan en rojo solo tres corridas: la primera del corte, la que corre
-  cuando la copia pasa de 8 horas (14 con Cloudflare y `--latido 12`) y, después, una por día. Las demás quedan en
-  verde: su resumen dice «Supabase no responde: se mantiene la copia publicada de <hora>» y cuándo toca el próximo
-  aviso. Cuando Supabase vuelve, el resumen dice «Supabase volvió a responder». Las fallas propias del publicador (una
-  lectura rara o falsificada, un 401, 403 o 404, un 5xx con otro código de PostgREST, una dirección que no existe, un
-  certificado inválido, un error inesperado, una publicación que falla; *precisado en la enmienda a D-083*) siguen en
-  rojo en cada corrida (`ops/publicador/README.md`, «Supabase no responde»). Se probó solo con un reloj simulado, contra
-  una imitación local de Supabase.
+  de Cloudflare, un 5xx sin código de PostgREST o con uno de «base no disponible», o, *desde la segunda enmienda a
+  D-083*, una consulta que la base cortó por tardar demasiado, el código 57014, y un error de sistema o de disco de la
+  base, los códigos 58: así responde una base lenta o sobrecargada), la copia publicada se mantiene y no llega un correo
+  cada 10 minutos (D-083). Quedan en rojo solo tres corridas: la primera del corte, la que corre cuando la copia pasa de
+  8 horas (14 con Cloudflare y `--latido 12`) y, después, una por día. Las demás quedan en verde: su resumen dice
+  «Supabase no responde: se mantiene la copia publicada de <hora>» y cuándo toca el próximo aviso. Cuando Supabase
+  vuelve, el resumen dice «Supabase volvió a responder». Las fallas propias del publicador (una lectura rara o
+  falsificada, un 401, 403 o 404, un 5xx con otro código de PostgREST, una dirección que no existe, un certificado
+  inválido, un error inesperado, una publicación que falla; *precisado en la enmienda a D-083*) siguen en rojo en cada
+  corrida (`ops/publicador/README.md`, «Supabase no responde»). Se probó solo con un reloj simulado, contra una
+  imitación local de Supabase.
 - Qué revisar: en el repositorio aparte, Actions → «Publicar menú y fotos». En rojo, abra la última corrida y lea su
   resumen: dice por qué no publicó. Apagado («disabled»): botón «Enable workflow».
 - GitHub apaga un horario tras 60 días sin actividad. El flujo hace un commit semanal (`latido.txt`) para evitarlo.

@@ -56,8 +56,9 @@ El diseño y sus razones: `docs/VENTAS-PAPEL-FECHA-REAL.md`. El contexto del cor
   está cerrado.
 - **Reloj de marcas › Horas y equipo › «Otra semana»:** un encargado abre cualquier semana anterior (desde el 7 de
   diciembre los días 24–29 de noviembre no salían en ninguna vista), con el mismo PIN y motivo de siempre.
-- **Informe del dueño, de solo lectura:** `supabase/tools/ventas-papel.sql`, versión v3, la de la rama de integración
-  (`64b7a52` trae la v2: sección 6) (una celda, en este orden: `info`; `dias`, con lo que falta en los libros; `notas`,
+- **Informe del dueño, de solo lectura:** `supabase/tools/ventas-papel.sql`, versión v4 (su línea 2 termina en «· v4»),
+  la de la rama `claude/proveedores` en GitHub (PR #8); `64b7a52` trae la v2, y la v3 también es vieja: sección 6 (una
+  celda, en este orden: `info`; `dias`, con lo que falta en los libros; `notas`,
   con las parecidas que se confirmaron; `caja_con_numero`, las ventas de Caja con un número de nota en «Nombre o mesa»;
   `caja_subida_despues`, las ventas de Caja que subieron después de registrar notas del mismo día, nueva el jueves 10 de
   diciembre; `rechazadas`, las negadas; y `bitacora`).
@@ -158,9 +159,12 @@ Después de registrar:
    venta («parecidas_confirmadas»); las ventas de Caja con un número de nota («caja_con_numero»): cada «posible_doble»
    true es la misma venta dos veces hasta que usted decida; y las «ventas de caja subidas después de registrar notas del
    mismo día» (`caja_subida_despues`; sección 8, paso 7), que el encargado ya cotejó: cada una que sea la misma venta
-   que una nota la decide usted. Ahí «posible_doble» mira solo las notas parecidas registradas antes de que la venta
-   subiera; una nota registrada después ya tenía esa venta a la vista en la página, y el encargado la confirmó como otra
-   venta (sale en «parecidas_confirmadas»).
+   que una nota la decide usted. Ahí «posible_doble» mira todas las notas vigentes de ese día que se le parecen,
+   registradas antes o después de que la venta subiera. Deja fuera una nota solo si, al registrarla, la página le
+   mostró al encargado **esa misma venta** y él confirmó que era otra (esa venta sale en las «parecidas_confirmadas» de
+   esa nota). Que la nota se registrara después no basta: la página busca parecidas con reglas más estrechas que el
+   informe y muestra 12 como mucho, así que pudo no mostrarla. *Cambiado en la segunda enmienda a D-083
+   (`ventas-papel.sql` v4); la v3 dejaba fuera toda nota registrada después de que la venta subió.*
 8. Asienta con «Asentar desde (primer día) hasta (último día)» y confirma que cada día dice «al_dia»: true en el informe.
 9. Revisa «ajustes_por_conteo_crc» (lo que un conteo ya había encontrado): queda en «conteos y ajustes».
 10. Apaga el interruptor.
@@ -188,9 +192,9 @@ de la base y no detiene este paso), con las corridas en verde y cada TV recargad
 medición para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender
 o apagar un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las
 fotos una vez; el contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre
-para ese paso: un commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya
-publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el
-asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
+para ese paso: el último commit de la rama `claude/proveedores` en GitHub (PR #8) trae juntas las versiones 0 a 7. Y
+el commit de cada paso trae todo lo ya publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del
+paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes, sola, por el camino c).
 
@@ -200,7 +204,8 @@ noviembre, si está cerrado) y el 5 (cerrar la caja del día del corte, si sigue
 operaciones normales del café, en sus pantallas de siempre, no un cambio de la base de datos. Van en ese orden.
 
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
-2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`:
+2. **¿En qué migración está producción?** SQL Editor → `supabase/tools/release-check.sql`, la de la rama
+   `claude/proveedores` en GitHub (PR #8), no la de `64b7a52` (sección 6):
    - `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`: siga. La 0042 (fotos) y la 0043 (guardia del chat) son de otras
      versiones del plan. Pueden ir en la misma ventana, después de la 0041, solo si la versión 2 ya está publicada y su
      botón presionado (E-64, camino a). Si no, la 0041 va sola y la 0042 y la 0043 juntas en una ventana posterior
@@ -210,9 +215,14 @@ operaciones normales del café, en sus pantallas de siempre, no un cambio de la 
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
      antes.
-3. **Solo leer, no cerrar nada todavía:** `supabase/tools/recuperacion-interrupcion.sql` tal como viene en la rama de
-   integración (no el de `64b7a52`: sección 6), sin cambiarle nada. Su primera línea ▶ dice `45`: mira 45 días y ve el
-   24 de noviembre hasta el viernes 8 de enero de 2027. Si dice `14`, es una copia vieja (guía de recuperación, 6.2).
+   - `migrations_missing` = `[41]` sola, o `[39, 40, 41]`: si dice `[41]` sola, es la copia vieja de
+     `release-check.sql`, la de `64b7a52`, que no conoce las migraciones posteriores (lo mismo con `[39, 40, 41]`).
+     No aplique nada con esa lectura. Tome la de la rama `claude/proveedores` en GitHub (PR #8) y córrala otra vez:
+     su línea `with expected as (select generate_series(0, 47) as v)` dice `47` (la vieja dice `41`).
+3. **Solo leer, no cerrar nada todavía:** `supabase/tools/recuperacion-interrupcion.sql` tal como viene en la rama
+   `claude/proveedores` en GitHub (PR #8), no el de `64b7a52` (sección 6), sin cambiarle nada. Su primera línea ▶,
+   `select 45 … as dias`, dice `45`: mira 45 días y ve el 24 de noviembre hasta el viernes 8 de enero de 2027. Si dice
+   `14`, es una copia vieja (guía de recuperación, 6.2).
    Anote cuatro respuestas:
    - ¿se cerró la caja del día del corte? (`f_operacion_pendiente`: `cajas_de_dias_anteriores_sin_cerrar`);
    - ¿está cerrado noviembre? (`d_contabilidad`, `meses`: «202611: abierto», «202611: CERRADO» o «202611: BLOQUEADO»;
@@ -243,7 +253,8 @@ operaciones normales del café, en sus pantallas de siempre, no un cambio de la 
    *Success*. Si dice «ya estaba aplicada», no pasó nada. Cualquier otro error: no se aplicó nada; copie el mensaje.
 2. `release-check.sql`: `migrations_missing` = `[42, 43, 44, 45, 46, 47]` (o `[44, 45, 46, 47]` si en la misma ventana aplicó
    también la 0042 y la 0043), `functions_missing` = las siete de la 0046 (`reloj_…`, versión 6, que va después), `anon_can_run` igual
-   que antes, `tables_without_rls` vacío.
+   que antes, `tables_without_rls` vacío. Si `migrations_missing` y `functions_missing` salen vacías (`[]`), es la copia
+   vieja de `release-check.sql`, la de `64b7a52`: corra la de `claude/proveedores` (sección 4, punto 2; sección 6).
 3. `production-snapshot.sql`: `0041` = 14 funciones; `functions_total` + 14; `functions_changed` y `functions_unknown`
    vacíos; tres tablas nuevas (`paper_sales_switch`, `paper_notes`, `paper_note_stock_skips`); `data_fingerprint` de las
    tablas existentes igual.
@@ -252,13 +263,14 @@ operaciones normales del café, en sus pantallas de siempre, no un cambio de la 
 ## 6. Publicar
 
 Con «Tests» en verde, la etiqueta y «Publish website» como siempre (`docs/PUBLICAR.md`), **después** de guardar el sitio
-de hoy. **Etiquete solo el commit que el asistente le nombre para esta versión.** Un commit de la rama de integración
-(`wip/integracion`) trae también las demás versiones de esa rama (hoy de la 1 a la 7; vea `docs/CHECKLIST.md`): publicarlo pone en uso, por ejemplo, las fotos livianas
-(de las fotos nuevas ya no se guarda el original: su decisión 6, E-61) y la copia de fotos al publicar, antes de su
-paso en el orden. Y al revés, el commit debe traer **todo lo ya publicado**: la rama `wip/v0-ventas-papel` (64b7a52)
-tiene la versión 0 sola, sin la versión 1. Si la versión 1 ya está publicada (paso 2), publicar esa rama quitaría a las
-cajas su arranque sin conexión y el ingreso que aguanta un rechazo como el de noviembre
-(`docs/ACTIVACION-CAJA-CONTINUA.md`, secciones 8 y 9): no la publique.
+de hoy. **Etiquete solo el commit que el asistente le nombre para esta versión.** Un commit de la rama
+`claude/proveedores` en GitHub (PR #8) trae también las demás versiones de esa rama (hoy de la 1 a la 7; vea
+`docs/CHECKLIST.md`): publicarlo pone en uso, por ejemplo, las fotos livianas (de las fotos nuevas ya no se guarda el
+original: su decisión 6, E-61) y la copia de fotos al publicar, antes de su paso en el orden. Y al revés, el commit
+debe traer **todo lo ya publicado**: `64b7a52` (la rama `wip/v0-ventas-papel`, que todavía no está en GitHub: abajo)
+tiene la versión 0 sola, sin la versión 1. Si la versión 1 ya está publicada (paso 2), publicar ese commit quitaría a
+las cajas su arranque sin conexión y el ingreso que aguanta un rechazo como el de noviembre
+(`docs/ACTIVACION-CAJA-CONTINUA.md`, secciones 8 y 9): no lo publique.
 Solo antes del paso 2 serviría tal cual. El asistente comprueba el commit antes de nombrarlo
 (`tests/tools/release-contains-live.sh`). La versión publicada trae también lo que esté sin publicar en la rama (hoy,
 la página de don Gabriel con las correcciones de la familia: D-070, E-46): revise con el asistente la lista de lo que
@@ -267,26 +279,40 @@ trae la etiqueta antes de publicar.
 **El commit de la versión 0 sola y su calendario** (agregado el jueves 10 de diciembre de 2026):
 
 - Hoy ese commit es `64b7a52`. Es el único con la versión 0 sin las demás. Sirve solo antes del paso 2 (arriba).
+- **Todavía no está en GitHub:** hoy ninguna rama de GitHub termina en `64b7a52`. Antes de etiquetar, pídale al
+  asistente que suba a GitHub la rama `wip/v0-ventas-papel` (termina en `64b7a52`); necesita su permiso, porque hoy el
+  asistente solo sube a `claude/proveedores`; espere a que «Tests» salga verde sobre esa rama (unos 30 minutos).
+  Después ponga la etiqueta sobre esa rama, nunca sobre `claude/proveedores`, y compruebe en Tags que la etiqueta
+  muestra `64b7a52` (`docs/PUBLICAR.md`, «Publicar», paso 2).
 - Trae todo lo ya publicado. El sitio en vivo es `v2026.11.10-1` (`cb1d740`): usted lo publicó el martes 10 de
   noviembre a las 15:26. Incluye Proveedores, publicado el domingo 8 de noviembre. Si la base todavía no tiene la 0039
   y la 0040, van antes de la 0041 (sección 4, punto 2; E-60).
 - Trae también la página de don Gabriel con las correcciones de la familia (D-070). Esa página nunca se publicó: su
   etiqueta `v2026.11.11-1` existe, sin publicar. Publicar `64b7a52` la pone en uso. Antes, apruébela con la familia
   (E-46) o pida al asistente un commit sin ella. Lo mismo vale para cualquier commit posterior de este trabajo.
-- Nunca corrió en GitHub. Al ponerle la etiqueta empieza su primera corrida de «Tests». Se calculan unos 30 minutos:
-  la última corrida sin la versión 0, la del lunes 30 de noviembre, tardó 27. Es una estimación: en ese commit nunca
-  se midió. Su límite es de 60 minutos. Publique solo con esa corrida en verde; si sale en rojo, no publique y avise
-  al asistente. La etiqueta no publica nada: puede ponerla antes de la ventana de la 0041, para tener el verde a
-  tiempo.
+- Nunca corrió en GitHub. Su primera corrida de «Tests» empieza cuando el asistente sube esa rama, y la etiqueta corre
+  otra sobre el mismo commit. Se calculan unos 30 minutos cada una: la última corrida sin la versión 0, la del lunes
+  30 de noviembre, tardó 27. Es una estimación: en ese commit nunca se midió. Su límite es de 60 minutos. Publique
+  solo con las dos en verde; si una sale en rojo, no publique y avise al asistente. Ni la rama ni la etiqueta publican
+  nada: pueden ir antes de la ventana de la 0041, para tener el verde a tiempo.
 - «Publish website» baja primero 14 archivos (el video, las fotos de la portada y el logo) de un servidor ajeno,
   `d2ol7oe51mr4n9.cloudfront.net` (E-57). Si uno no baja, la corrida se detiene sin publicar nada y el sitio de hoy
   sigue igual. Intente otra vez más tarde y avise al asistente. Volver atrás con «restaurar» no baja nada.
-- **Los dos informes que se pegan en el SQL Editor no salen de `64b7a52`.** Ese commit trae copias viejas:
+- **Los tres archivos que se pegan en el SQL Editor y no salen de `64b7a52`:** `release-check.sql`,
+  `recuperacion-interrupcion.sql` y `ventas-papel.sql`. Ese commit trae copias viejas de los tres:
+  `release-check.sql` conoce solo hasta la 0041 (dice `[41]` o `[]` donde esta guía espera más),
   `recuperacion-interrupcion.sql` mira 14 días y `ventas-papel.sql` es la v2, sin la sección «caja_subida_despues».
-  Tome los dos de la rama de integración, `claude/proveedores` (PR #8), cuando el asistente suba esta ronda; hasta
-  entonces, también la copia de esa rama en GitHub es la vieja. Antes de pegarlos, compruebe: en
-  `recuperacion-interrupcion.sql`, la línea marcada ▶ `as dias` dice `45`; en `ventas-papel.sql`, la línea 2 termina
-  en «· v3». Los informes no se publican: usar la copia buena no cambia lo que `64b7a52` publica.
+  Tome los tres de la rama `claude/proveedores` en GitHub (PR #8). Antes de pegar cada uno, compruebe:
+  - `release-check.sql`: la línea `with expected as (select generate_series(0, 47) as v)` dice `47` (si dice `41`, es
+    la copia vieja);
+  - `recuperacion-interrupcion.sql`: la primera línea marcada ▶, `select 45 … as dias`, dice `45` (si dice `14`, es la
+    copia vieja);
+  - `ventas-papel.sql`: la línea 2 termina en «· v4». La v3 y las anteriores son viejas: la v3 no marcaba
+    «posible_doble» con notas parecidas que la página nunca le mostró al encargado (sección 3, punto 7). La v4 llega
+    a GitHub cuando el asistente suba esta ronda; mientras la copia de GitHub diga «· v3», no la use.
+
+  La 0041, `production-snapshot.sql` y `reversion-0041.sql` sirven igual de los dos commits. Estos archivos no se
+  publican: usar la copia buena no cambia lo que `64b7a52` publica.
 - El límite es la declaración de IVA de noviembre. Se cree que vence el martes 15 de diciembre; no está confirmado
   (A-20). Con el contador, elija la noche de la ventana dejando tiempo para la corrida, la publicación y el registro de
   las notas.
