@@ -114,20 +114,38 @@ const seen = (pg) => pg.evaluate(() => window.__seen.slice());
 const toastSeen = (pg, s, ms) => until(async () => (await seen(pg)).includes(s), ms || 8000, 'the message «' + s + '»');
 const calls = (pg, fn) => pg.rpcs.filter((c) => c.fn === fn);
 async function quiet(pg) { let calm = 0; await until(() => { calm = pg.inflight === 0 ? calm + 1 : 0; return calm >= 3; }, 10000, 'no request in flight'); }
-/* once nothing is in flight, the page's reads of the bills (its live look, caja_en_vivo or the read of orders it falls
-   back to, and the bill window's own read of orders) wait until the function returned is called: what another device
-   does meanwhile reaches the page only then. Without it a look can show the page a payment made between two steps of a
-   test: the look a bill discount starts as its window closes, or the till's own every 5 s (HG_CONSULTAS's rhythm,
-   which clearInterval(liveTimer) in till() does not stop) */
+/* once nothing is in flight, the page's live look (caja_en_vivo) and EVERY read it makes of orders (GET or HEAD: the
+   bill window's two reads and the read the look falls back to, but also the open orders, the day's totals or any other)
+   wait until the function returned is called; the page's writes go through. What another device does meanwhile reaches
+   the page only then. Without it a look can show the page a payment made between two steps of a test: the look a bill
+   discount starts as its window closes, or the till's own every 5 s (HG_CONSULTAS's rhythm, which clearInterval(liveTimer)
+   in till() does not stop). Whatever the page awaits on a held read waits as well: the function's .held lists the reads
+   still held, which sentWhileHeld names when the page then sends nothing */
 async function holdReads(pg) {
-  const g = gate(); let held = false;
+  const g = gate(); let on = false; const held = [];
   const re = new RegExp('^' + API.replace(/\./g, '\\.') + '/rest/v1/(orders\\?|rpc/caja_en_vivo(\\?|$))');
-  const h = async (r) => { if (held) await g.wait; return r.fallback(); };
+  const h = async (r) => {
+    const q = r.request();
+    if (!on || !(/caja_en_vivo/.test(q.url()) || ['GET', 'HEAD'].includes(q.method()))) return r.fallback();
+    const u = q.url().slice(API.length + 9); held.push(u);
+    await g.wait;
+    held.splice(held.indexOf(u), 1);
+    return r.fallback();
+  };
   await pg.route(re, h);
   await quiet(pg);
-  held = true;
-  return async () => { g.open(); await pg.unroute(re, h); };
+  on = true;
+  const release = async () => { g.open(); await pg.unroute(re, h); };
+  release.held = held;
+  return release;
 }
+/* the page sends fn (a call after the n0 it had made) within 10 s; if not, the failure names the reads holdReads still
+   holds, one of which the page may be waiting for, rather than a bare 30 s timeout on the call's answer */
+const sentWhileHeld = (pg, fn, n0, letReads) => until(() => {
+  if (calls(pg, fn).length > n0) return true;
+  const show = (u) => { try { return decodeURIComponent(u).slice(0, 100); } catch (e) { return u.slice(0, 100); } };
+  throw new Error('nothing sent; reads held: ' + (letReads.held.map(show).join(' · ') || 'none'));
+}, 10000, 'the page to send ' + fn);
 
 /* the till (Spanish) with the register open, registered for discounts as a manager does it; its own 20 s retry and the
    live poll of an older login.js off (the tests drive every round), as in 070; HG_CONSULTAS's rhythm still looks */
@@ -421,12 +439,13 @@ module.exports.tests = [
       await openBill(pg, 6);
       await empleadoOnBill(pg, 6, 'marta', 'ana');
       const a6 = approvals(`bill_id = '${id(6)}'`)[0];
-      /* this device has read the bill with the discount and nothing paid, and reads nothing more until its × is answered */
+      /* this device has read the bill with the discount and nothing paid, and reads no orders until its × is answered */
       const letReads = await holdReads(pg);
       await payAmount(6, 1000);
       const nq6 = calls(pg, 'descuento_quitar_cuenta').length;
       const answered = pg.waitForResponse((r) => /rpc\/descuento_quitar_cuenta/.test(r.url()));
       await pg.click('#tabDiscX');
+      await sentWhileHeld(pg, 'descuento_quitar_cuenta', nq6, letReads);
       const ans = await (await answered).json();
       await letReads();
       const noPin = calls(pg, 'descuento_quitar_cuenta').slice(nq6);
