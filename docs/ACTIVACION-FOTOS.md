@@ -90,9 +90,9 @@ de la base y no detiene este paso), con las corridas en verde y cada TV recargad
 medición para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender
 o apagar un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las
 fotos una vez; el contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre
-para ese paso: un commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya
-publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el
-asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
+para ese paso: el último commit de la rama `claude/proveedores` en GitHub (PR #8) trae juntas las versiones 0 a 7. Y
+el commit de cada paso trae todo lo ya publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del
+paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de la 0041 y la 0043; la versión 3
 (abajo) se publica después de la versión 2 (E-62).
@@ -101,8 +101,8 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
    guardado.
 2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md), solo después de su decisión 6 (E-61). Antes de
    publicar, guarde el sitio de hoy (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida. Etiquete el
-   commit que el asistente le nombre para este paso: un commit de la rama de integración trae también las demás
-   versiones de esa rama (hoy de la 0 a la 7; vea `docs/CHECKLIST.md`), que tienen su propio paso en el orden; y debe traer lo ya publicado (la versión 1 del paso 2, y la 0 si
+   commit que el asistente le nombre para este paso: un commit de la rama `claude/proveedores` en GitHub (PR #8) trae
+   también las demás versiones de esa rama (hoy de la 0 a la 7; vea `docs/CHECKLIST.md`), que tienen su propio paso en el orden; y debe traer lo ya publicado (la versión 1 del paso 2, y la 0 si
    ya salió): sin eso, publicarlo lo quitaría. Revise con el asistente la lista de lo que trae la etiqueta.
 3. **Antes del botón: el respaldo en dos partes instalado y en verde** (plan, «En paralelo»: «Debe estar antes del botón
    de la versión 2»). El botón agrega unas 74 fotos (unos 13 MB) y sus líneas de registro al depósito; el respaldo de

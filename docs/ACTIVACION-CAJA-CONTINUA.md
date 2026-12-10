@@ -95,16 +95,16 @@ de la base y no detiene este paso), con las corridas en verde y cada TV recargad
 medición para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender
 o apagar un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las
 fotos una vez; el contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre
-para ese paso: un commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya
-publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el
-asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
+para ese paso: el último commit de la rama `claude/proveedores` en GitHub (PR #8) trae juntas las versiones 0 a 7. Y
+el commit de cada paso trae todo lo ya publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del
+paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 2.
 
 Como cualquier versión: docs/PUBLICAR.md («Publicar»). No hay migración. Guarde antes el sitio de hoy como
 `sitio-AAAA-MM-DD` (para volver atrás exacto). Etiquete **solo el commit que el asistente le nombre para esta
-versión**: un commit de la rama de integración trae también las demás versiones de esa rama (hoy de la 0 a la 7; vea
-`docs/CHECKLIST.md`), que tienen su propio paso en el orden (por ejemplo, la versión 2 reduce las fotos nuevas al subirlas: su decisión 6, E-61). Y desde aquí, cada
+versión**: un commit de la rama `claude/proveedores` en GitHub (PR #8) trae también las demás versiones de esa rama
+(hoy de la 0 a la 7; vea `docs/CHECKLIST.md`), que tienen su propio paso en el orden (por ejemplo, la versión 2 reduce las fotos nuevas al subirlas: su decisión 6, E-61). Y desde aquí, cada
 publicación posterior debe traer esta versión: un commit sin ella (por ejemplo la rama `wip/v0-ventas-papel`, 64b7a52,
 que no tiene `sw.js` ni `vendor/`) la quitaría de las cajas (secciones 8 y 9). Revise con el asistente la lista de lo que trae
 la etiqueta antes de publicar.

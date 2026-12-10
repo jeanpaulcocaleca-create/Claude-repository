@@ -121,9 +121,9 @@ de la base y no detiene este paso), con las corridas en verde y cada TV recargad
 medición para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender
 o apagar un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las
 fotos una vez; el contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre
-para ese paso: un commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya
-publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el
-asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
+para ese paso: el último commit de la rama `claude/proveedores` en GitHub (PR #8) trae juntas las versiones 0 a 7. Y
+el commit de cada paso trae todo lo ya publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del
+paso 2) la quitaría al publicarse; el asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 4 (su paso 1, el vigía) y el paso 6 (sus pasos 2 a 6). El paso 1 no depende de nada: puede ir hoy
 mismo. El paso 2 (la 0044) necesita la 0043 aplicada (sin ella se niega sin cambiar nada; la 0043 va con la 0041 y la
@@ -191,8 +191,8 @@ sí mismo antes de terminar y se niega si no fuera así (prueba SQL 583).
 
 Como siempre (`docs/PUBLICAR.md`): la versión trae `website/home.html`, `website/lang.js`, `website/pantalla-menu.html`,
 `website/pantalla-promos.html` y `website/tv.html`. Etiquete **solo el commit que el asistente le nombre para esta
-versión**: un commit de la rama de integración trae también las demás versiones de esa rama (hoy de la 0 a la 7; vea
-`docs/CHECKLIST.md`), cada una con su paso en el orden de todo (arriba); publicarlo antes de tiempo pondría en uso, por ejemplo, las fotos livianas antes de su decisión 6.
+versión**: un commit de la rama `claude/proveedores` en GitHub (PR #8) trae también las demás versiones de esa rama
+(hoy de la 0 a la 7; vea `docs/CHECKLIST.md`), cada una con su paso en el orden de todo (arriba); publicarlo antes de tiempo pondría en uso, por ejemplo, las fotos livianas antes de su decisión 6.
 Y debe traer todo lo ya publicado (la versión 1 y las demás que ya estén en uso): sin ellas, publicarlo las quitaría.
 Revise con el asistente la lista de lo que trae la etiqueta antes de publicar. Después:
 

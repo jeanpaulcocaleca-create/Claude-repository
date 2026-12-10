@@ -11,10 +11,12 @@ Día del corte: el día cuya caja quedó abierta. Los textos entre «» se viero
 Esta guía se escribió el 29 y el 30 de noviembre. Se actualizó el martes 8, el miércoles 9 y el jueves 10 de diciembre.
 Lo que cambió:
 
-**Urgente, con fecha: las copias de respaldo de antes del corte se borran estos días**
-GitHub guarda cada copia del «Respaldo nocturno» 14 días, y la corrida de cada noche empieza a las 02:17 de Costa Rica
-(`retention-days: 14` y la hora, leídas en la copia de `respaldo.yml` de este repositorio; nadie lo miró en GitHub).
-Cada copia se borra 14 días después de su corrida, hacia esa hora:
+**Urgente, con fecha: estos días se borran las copias de respaldo de antes del corte y se pierde el detalle del
+efectivo de las ventas que siguen en una caja**
+
+*Las copias de respaldo.* GitHub guarda cada copia del «Respaldo nocturno» 14 días, y la corrida de cada noche empieza
+a las 02:17 de Costa Rica (`retention-days: 14` y la hora, leídas en la copia de `respaldo.yml` de este repositorio;
+nadie lo miró en GitHub). Cada copia se borra 14 días después de su corrida, hacia esa hora:
 - la del martes 24 de noviembre se borró el martes 8 de diciembre, y la del miércoles 25, el miércoles 9 (si aún
   aparecen, descárguelas);
 - la del jueves 26 de noviembre: el jueves 10 de diciembre, hoy, hacia las 02:17 (puede que ya no esté);
@@ -22,9 +24,22 @@ Cada copia se borra 14 días después de su corrida, hacia esa hora:
 - la del sábado 28: el sábado 12 de diciembre, hacia las 02:17;
 - la del domingo 29: el domingo 13 de diciembre, hacia las 02:17.
 
+*El efectivo recibido y el vuelto de las ventas que siguen en una caja.* El servidor guarda ese detalle solo si la
+venta sube antes de 14 días, contados desde la hora en que se marcó en la caja (leído en el código: `0010_fx_cash.sql`;
+esa hora la pone el aparato). La venta sube igual y cuenta en efectivo por su total; se pierde solo lo recibido y el
+vuelto (en una venta en dólares, cuántos dólares entraron). Cada una lo pierde a la misma hora en que se marcó:
+- la del martes 24 de noviembre lo perdió el martes 8 de diciembre, y la del miércoles 25, el miércoles 9;
+- la del jueves 26 de noviembre: el jueves 10 de diciembre, hoy (una marcada más tarde que la hora de ahora todavía
+  lo tiene);
+- la del viernes 27: el viernes 11 de diciembre;
+- la del sábado 28: el sábado 12 de diciembre;
+- la del domingo 29: el domingo 13 de diciembre.
+
 **Hoy:** si alguna corrida del 26 al 29 de noviembre está en verde, descargue su archivo antes de esa hora: si el corte
 empezó después del 24, es la última copia anterior al corte. Además, descargue el último respaldo en verde, pruebe su
-llave y guarde una copia fuera de GitHub (6.1). La base de hoy sigue siendo la fuente.
+llave y guarde una copia fuera de GitHub (6.1). La base de hoy sigue siendo la fuente. Y si alguna caja o tableta
+todavía dice «N sin guardar todavía», ingrese en ella hoy (2.1): una venta del 27 pierde el efectivo recibido y el
+vuelto el viernes 11 a la hora en que se marcó, la del 28 el sábado 12, la del 29 el domingo 13.
 
 **Plazos que ya pasaron**
 - **Lunes 30 de noviembre, mediodía:** las decisiones con el contador (sección 7). Las que falten se toman ahora, con la
@@ -36,20 +51,15 @@ llave y guarde una copia fuera de GitHub (6.1). La base de hoy sigue siendo la f
   publicarla). Hasta entonces, no agregue turnos de esos días «a ciegas»: se duplican sin aviso.
 - **Lunes 7 de diciembre:** la meta para registrar las notas en papel. No se cumplió (la página no estaba construida).
   **A una venta en papel no le hace falta** el efectivo recibido ni el vuelto.
-- **Efectivo recibido y vuelto de las ventas que siguen en una caja.** El servidor guarda ese detalle solo si la venta
-  sube antes de 14 días, contados desde la hora en que se marcó en la caja (leído en el código: `0010_fx_cash.sql`). La
-  venta sube igual y cuenta en efectivo por su total; se pierde solo lo recibido y el vuelto (en una venta en dólares,
-  cuántos dólares entraron). Para una venta que todavía espera en una caja: la del 24 de noviembre lo perdió desde el
-  martes 8 de diciembre; la del 25, desde el miércoles 9; la del 26, desde el jueves 10 de diciembre; la del 27, desde
-  el viernes 11; la del 28, desde el sábado 12; la del 29, desde el domingo 13. Cada una a la misma hora en que se
-  marcó. Una caja que todavía diga «N sin guardar todavía»: ingrese en ella hoy (2.1).
 - **Martes 8 y miércoles 9 de diciembre:** GitHub borró las copias de respaldo del 24 y del 25 de noviembre (deducido,
-  nadie lo miró; las siguientes, arriba, en «Urgente»).
+  nadie lo miró), y una venta del 24 o del 25 que seguía en una caja perdió el efectivo recibido y el vuelto (las
+  siguientes, arriba, en «Urgente»).
 - **Miércoles 9 de diciembre:** el informe `recuperacion-interrupcion.sql` de antes miraba 14 días hacia atrás. Desde
   ese día sus partes por día (`b_ventas`, `d_contabilidad`) ya no mostraban el 24 de noviembre; su parte `a_corte` sí
-  seguía encontrando el corte. **El informe de la rama de integración ya mira 45 días:** ve el 24 de noviembre hasta el
-  viernes 8 de enero de 2027, sin que usted cambie nada. Su línea marcada ▶ `as dias` dice `45`; si dice `14`, es una
-  copia vieja, como la del commit de la versión 0, `64b7a52` (6.2).
+  seguía encontrando el corte. **El informe de la rama `claude/proveedores` en GitHub (PR #8) ya mira 45 días:** ve
+  el 24 de noviembre hasta el viernes 8 de enero de 2027, sin que usted cambie nada. Su primera línea marcada ▶,
+  `select 45 … as dias`, dice `45`; si dice `14`, es una copia vieja, como la del commit de la versión 0, `64b7a52`
+  (6.2).
 
 **El límite que queda: la declaración de IVA de noviembre.** Se cree que vence el martes 15 de diciembre. Su contador
 confirma la fecha y si la declaración incluye las notas en papel de las hojas aprobadas (A-20). Si se declara antes de
@@ -72,8 +82,9 @@ receta y el costo de la hora de cada venta, y compensa un conteo posterior): ust
 «Si la caja del día del corte sigue abierta», abajo).
 
 **Qué revisar primero (solo lectura: nada de esto cambia la base)**
-1. `supabase/tools/recuperacion-interrupcion.sql` (6.2), tal como está en la rama de integración, no en el commit de la
-   versión 0, `64b7a52` (su línea marcada ▶ `as dias` dice `45`), una vez, y guarde la celda. Lea en ella:
+1. `supabase/tools/recuperacion-interrupcion.sql` (6.2), tal como está en la rama `claude/proveedores` en GitHub
+   (PR #8), no en el commit de la versión 0, `64b7a52` (su primera línea marcada ▶, `select 45 … as dias`, dice
+   `45`), una vez, y guarde la celda. Lea en ella:
    `f_operacion_pendiente` › `cajas_de_dias_anteriores_sin_cerrar` (¿sigue abierta la caja del día del corte?);
    `d_contabilidad` › `meses` (¿dice «CERRADO» el mes 202611?), `asiento_automatico_al_cerrar_caja` (se espera "true") y
    `contabilidad_empieza_el`.
@@ -94,8 +105,9 @@ receta y el costo de la hora de cada venta, y compensa un conteo posterior): ust
    donde corresponde.
 5. ¿Se guardó un **conteo de inventario** después del 24? La página nueva no descuenta dos veces lo que ese conteo ya
    encontró gastado (un ajuste con la fecha en que se registra la nota lo devuelve), pero el contador lo debe saber.
-6. ¿En qué migración está producción? `release-check.sql`: si faltan la 39 y la 40, la 0041 no se puede aplicar sin
-   ellas.
+6. ¿En qué migración está producción? `release-check.sql`, la de la rama `claude/proveedores` en GitHub (PR #8): su
+   línea `with expected as (select generate_series(0, 47) as v)` dice `47` (si dice `41`, es la copia vieja de
+   `64b7a52`). Si faltan la 39 y la 40, la 0041 no se puede aplicar sin ellas.
 7. ¿Cuál es el **primer día de los libros** (el que se eligió al encender los asientos automáticos)? Si fuera posterior
    al 24 de noviembre, los días anteriores no se asientan: van en el asiento de apertura.
 
@@ -154,8 +166,9 @@ no sirve en esos días (la página trae la suya).
 6. Antes de la primera nota: cada caja y cada tableta que vendió durante el corte dice «en línea» y, al tocarlo, «Todo
    lo que se tomó en este dispositivo está guardado en el sistema.» (2.1). Después, un encargado registra las notas, un
    día a la vez, cotejando contra lo que subieron las cajas.
-7. Después de la última subida de cualquier caja: `supabase/tools/ventas-papel.sql` (la v3, 6.2) otra vez. Un encargado
-   revisa con el contador su parte «ventas de caja subidas después de registrar notas del mismo día»
+7. Después de la última subida de cualquier caja: `supabase/tools/ventas-papel.sql` otra vez, la v4 de la rama
+   `claude/proveedores` en GitHub (PR #8; su línea 2 termina en «· v4»: `docs/ACTIVACION-VENTAS-PAPEL.md`, sección 6).
+   Un encargado revisa con el contador su parte «ventas de caja subidas después de registrar notas del mismo día»
    (`caja_subida_despues`). El contador revisa el resto, asienta con «Asentar desde 24/11 hasta 29/11» (y los días «sin
    caja», si los hay) y apaga el interruptor; después cierra noviembre.
 8. Un encargado corrige las horas del corte con «Otra semana» (sección 3).
@@ -325,14 +338,15 @@ Corra también consistency-check.sql (supabase/tools), ahora y al terminar: pued
 
 ### 6.2 Informe nuevo: recuperacion-interrupcion.sql
 
-Está en el repositorio: `supabase/tools/recuperacion-interrupcion.sql`, en la rama de integración (`claude/proveedores`, PR #8, cuando el asistente suba esta ronda; hasta entonces, la copia de esa rama en GitHub es la vieja). El commit de la versión 0, `64b7a52`, trae una copia vieja que mira 14 días: no la use. Solo lee y no detiene a las cajas (comprobado en bases locales). Sin probar, porque solo existe en producción: el SQL Editor, las tablas reales de cuentas de acceso y de fotos, y la versión, el tamaño y el formato de fechas de esa base.
+Está en el repositorio: `supabase/tools/recuperacion-interrupcion.sql`, en la rama `claude/proveedores` en GitHub (PR #8). El commit de la versión 0, `64b7a52`, trae una copia vieja que mira 14 días: no la use. Solo lee y no detiene a las cajas (comprobado en bases locales). Sin probar, porque solo existe en producción: el SQL Editor, las tablas reales de cuentas de acceso y de fotos, y la versión, el tamaño y el formato de fechas de esa base.
 1. Abra el archivo, seleccione todo (de "-- ====" a "sec;") y copie.
 2. Supabase (producción), SQL Editor, New query, con la ventana vacía, nada seleccionado y el rol postgres. Pegue y Run.
 3. Verá una celda, «recuperacion». Clic derecho, Copy cell; péguela en un archivo.
-4. Arriba debe decir "solo_lectura": "on". Si dice "off", igual solo leyó: avise. Si sale un error, nada cambió: copie el mensaje. También dice "v3", pero la copia vieja dice lo mismo: lo que las distingue es "dias", que debe empezar antes del 2026-11-24 (con la copia buena, 45 días antes de hoy). Si empieza después del 24, es la copia vieja de 14 días: tome la de la rama de integración y córrala otra vez.
-5. No cambie nada, salvo las líneas ▶ si se lo piden. Antes de pegar, mire la línea marcada ▶ `as dias`: dice `45`, y el
-   informe mira 45 días hacia atrás y ve el 24 de noviembre hasta el viernes 8 de enero de 2027; después, pregunte. Si
-   esa línea dice `14`, es una copia anterior del informe (como la de `64b7a52`): tome la de la rama de integración.
+4. Arriba debe decir "solo_lectura": "on". Si dice "off", igual solo leyó: avise. Si sale un error, nada cambió: copie el mensaje. También dice "v3", pero la copia vieja dice lo mismo: lo que las distingue es "dias", que debe empezar antes del 2026-11-24 (con la copia buena, 45 días antes de hoy). Si empieza después del 24, es la copia vieja de 14 días: tome la de la rama `claude/proveedores` en GitHub (PR #8) y córrala otra vez.
+5. No cambie nada, salvo las líneas ▶ si se lo piden. Antes de pegar, mire la primera línea marcada ▶,
+   `select 45 … as dias`: dice `45`, y el informe mira 45 días hacia atrás y ve el 24 de noviembre hasta el viernes 8
+   de enero de 2027; después, pregunte. Si esa línea dice `14`, es una copia anterior del informe (como la de
+   `64b7a52`): tome la de la rama `claude/proveedores` en GitHub (PR #8).
    Busca solo el corte (el silencio con ventas guardadas en los aparatos); si toma otro silencio, fíjelo a mano en las
    dos líneas ▶ de «corte».
 6. Trae montos y nombres del equipo: solo para el contador y el asistente.
