@@ -179,7 +179,8 @@ fi
 bash "$(dirname "$0")/pantallas/test-no-tocar.sh" >/dev/null || bad "tests/pantallas/no-tocar.sh (run tests/pantallas/test-no-tocar.sh)"
 # 23) the rehearsal runs the pages the café uses today: tests/rehearsal/LIVE_PAGES's «live-build» line is the gh-pages
 #     commit of its newest «live-release» (round D-083's review: the rehearsal still ran v2026.11.04-1 after v2026.11.10-1
-#     was published), tested on a throw-away repository and on this repository's own file
+#     was published), tested on a throw-away repository and on this repository's own file; and live-pages.sh --dry-run
+#     names that very line when asked for nothing, and refuses any other commit then (review of D-083's fixes)
 bash "$(dirname "$0")/rehearsal/test-live-build-check.sh" >/dev/null || bad "tests/rehearsal/LIVE_PAGES (run tests/rehearsal/test-live-build-check.sh)"
 [ "$fail" -eq 0 ] && echo "  ok    lint"
 exit "$fail"

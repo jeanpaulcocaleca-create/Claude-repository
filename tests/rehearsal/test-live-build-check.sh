@@ -46,5 +46,24 @@ if ! out="$(bash "$HERE/live-build-check.sh" "$ROOT/tests/rehearsal/LIVE_PAGES" 
 elif ! grep -qxE "live-build $out" "$ROOT/tests/rehearsal/LIVE_PAGES"; then
   echo "  FAIL  live-build-check: tests/rehearsal/LIVE_PAGES: the rehearsal would run $out, not a live-build line"; fail=1
 fi
+# what live-pages.sh itself would run (--dry-run: nothing fetched or run), so that its default cannot drift from the
+# live-build line unnoticed (review of D-083's fixes: changed back to the 40-hex line, lint still passed)
+LIVE="$(sed -n 's/^live-build \([0-9a-f]\{40\}\)$/\1/p' "$ROOT/tests/rehearsal/LIVE_PAGES")"
+ANTES="$(grep -E '^[0-9a-f]{40}$' "$ROOT/tests/rehearsal/LIVE_PAGES")"
+dry() {  # want-exit, label, wanted output (or ""), env assignments...
+  local want="$1" label="$2" wanted="$3" out rc=0; shift 3; n=$((n + 1))
+  out="$(env -u LIVE_PAGES_SHA -u LIVE_PAGES_BUILD -u LIVE_PAGES_FILE "$@" bash "$HERE/live-pages.sh" --dry-run 2>/dev/null)" || rc=$?
+  if [ "$rc" -ne "$want" ]; then echo "  FAIL  live-pages.sh --dry-run: $label: exit $rc, wanted $want ($out)"; fail=1; return; fi
+  if [ -n "$wanted" ] && [ "$out" != "$wanted" ]; then echo "  FAIL  live-pages.sh --dry-run: $label: would run «$out», wanted «$wanted»"; fail=1; fi
+}
+[ -n "$LIVE" ] && [ -n "$ANTES" ] || { echo "  FAIL  tests/rehearsal/LIVE_PAGES: no live-build line or no 40-hex line"; fail=1; }
+dry 0 "asked for nothing: the live-build line of tests/rehearsal/LIVE_PAGES" "$LIVE"
+dry 0 "LIVE_PAGES_BUILD=antes: the build from before the release rules" "$ANTES" LIVE_PAGES_BUILD=antes
+dry 0 "LIVE_PAGES_SHA: that commit" "$MISSING" LIVE_PAGES_SHA="$MISSING"
+dry 1 "LIVE_PAGES_BUILD with another value" "" LIVE_PAGES_BUILD=otra
+printf '%s\n' "$OLD" > "$T/LIVE_PAGES-antes"
+dry 1 "asked for nothing, and the commit chosen is not a live-build line (a LIVE_PAGES before D-083): refused" "" LIVE_PAGES_FILE="$T/LIVE_PAGES-antes"
+printf '%s\nlive-build %s\nlive-release v2026.12.10-1 %s\n' "$OLD" "$MISSING" "$V1" > "$T/LIVE_PAGES-otra"
+dry 0 "another LIVE_PAGES: its live-build line" "$MISSING" LIVE_PAGES_FILE="$T/LIVE_PAGES-otra"
 [ "$fail" -eq 0 ] && echo "  ok    live-build-check ($n cases)"
 exit "$fail"
