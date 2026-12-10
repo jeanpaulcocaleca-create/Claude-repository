@@ -422,7 +422,8 @@ página compara cada nota con las ventas que ya están en el sistema en ese mome
 
 Pruebas SQL `540_ventas_papel` (128: desde el 9 de diciembre también el límite de 92 días, un primer día de hace 93 días
 se niega con `range_too_old` y uno de hace 92 se acepta), `545_reversion_0041` (25; 26 desde D-083),
-`550_ventas_papel_herramienta` (41; 45 desde D-083 y 53 desde su enmienda), `concurrency-papel` (8, D-083) y las de
+`550_ventas_papel_herramienta` (41; 45 desde D-083, 53 desde su enmienda y 73 desde la segunda enmienda: la v4 de
+`caja_subida_despues` y una cuenta pagada en partes), `concurrency-papel` (8, D-083) y las de
 reversión anteriores encadenadas; navegador `425_ventas_papel` (4 pruebas: interruptor, PIN y su límite de 15 minutos,
 una nota, «ya estaba», la parecida de otra nota, quien cobró ya no está en el equipo, caja abierta, parecida de una
 caja, anular, «Asentar» y el primer día de los libros, mes cerrado, Ventas con su menú igual y la línea solo encendida,
