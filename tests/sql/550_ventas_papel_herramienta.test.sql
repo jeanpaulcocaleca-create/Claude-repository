@@ -11,7 +11,10 @@
 -- and the manager confirmed another sale: not a possible double), and four kept sales that do not stand (voided, refunded,
 -- cancelled, unpaid). Then once more with the books starting on the second day. Then (round fx2, the review of D-083's
 -- fixes) the third day: a note leaves a late sale's look-alikes only when the page showed THAT sale for THAT note and the
--- manager confirmed another sale, never by time order; and a bill paid in parts lists the bill, not its parts.
+-- manager confirmed another sale, never by time order; and a bill paid in parts lists the bill, not its parts. Then
+-- (round fx3, the check of that round's integration) the pairing, on the same day: a sale confirmed for one note is
+-- still a possible double beside another note the page showed it for and that went in without it, and a sale shown
+-- under one note number is still one beside the note recorded under another.
 begin;
 select (public.cr_today() - 4) as d1, (public.cr_today() - 3) as d2, (public.cr_today() - 2) as d3 \gset
 select to_char(:'d1'::date, 'DD') as n1, to_char(:'d2'::date, 'DD') as n2 \gset
@@ -276,6 +279,13 @@ select test.eq((select string_agg((d ->> 'dia') || ' ' || (d #>> '{libros,antes_
 --           records it, which the page no longer finds alike → a possible double (same products, total and method)
 --   split   a bill paid in parts (rung 12:00: a ₡1700 SINPE part at 12:05, ₡1700 SINPE left) uploaded after a note of
 --           12:10 (₡1700 SINPE): the bill is listed with that note, its part is not
+-- and, in round fx3 (checked after the split, so the assertions above keep their numbers):
+--   case 5  a kept sale (19:00, ₡2900 cash) shown for a note of 19:10 and confirmed; then shown for a note of 19:20,
+--           whose hour the manager corrects to 22:30 before recording it (the page no longer finds it alike) → the 19:10
+--           note leaves the sale's list, the 22:30 one stays: a possible double (the pair is THIS sale for THAT note)
+--   case 6  a kept sale (15:00, ₡3300 card) shown for a note numbered 009 (15:10); the manager corrects the number to
+--           010 and presses «Es otra venta: registrarla»: 010 goes in with the sale among its look-alikes, but the
+--           refusal is under 009 → a possible double beside 010 (it errs toward flagging; the accountant decides)
 select to_char(:'d3'::date, 'DD') as n3 \gset
 create function pg_temp.kept3(k text, t text, meth text, price int) returns text language sql as $$
   select public.pos_record_sale(jsonb_build_object('id', '55000000-0000-4000-8000-0000000030' || k, 'created_at', public.cr_day_start(public.cr_today() - 2) + t::interval,
@@ -317,6 +327,18 @@ select test.eq((:'c4'::jsonb ->> 'error') || ' ' || jsonb_array_length(:'c4'::js
                'similar 1 55000000-0000-4000-8000-0000000030d1', 'fx2 case 4: the page shows the 10:00 sale for a note of 10:20');
 select test.eq(public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-005', :'d3', '20:00', 'sinpe', 1300) || '{"confirm_similar": true}') ->> 'ok', 'true',
                'fx2 case 4: the manager corrects the hour to 20:00 and records the note');
+-- cases 5 and 6 (fx3): what the page answered goes to variables, checked after the split's assertion
+select pg_temp.kept3('51', '19:00', 'cash_crc', 2900) as c5_kept \gset
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-007', :'d3', '19:10', 'cash_crc', 2900)) as c5_007 \gset
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-007', :'d3', '19:10', 'cash_crc', 2900) || '{"confirm_similar": true}')
+       ->> 'ok' as c5_007_ok \gset
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-008', :'d3', '19:20', 'cash_crc', 2900)) as c5_008 \gset
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-008', :'d3', '22:30', 'cash_crc', 2900) || '{"confirm_similar": true}')
+       ->> 'ok' as c5_008_ok \gset
+select pg_temp.kept3('61', '15:00', 'card', 3300) as c6_kept \gset
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-009', :'d3', '15:10', 'card', 3300)) as c6_009 \gset
+select public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-010', :'d3', '15:10', 'card', 3300) || '{"confirm_similar": true}')
+       ->> 'ok' as c6_010_ok \gset
 -- split
 select test.eq(public.papel_registrar(test.staff('ana'), '4826', pg_temp.nota('P' || :'n3' || '-006', :'d3', '12:10', 'sinpe', 1700)) ->> 'ok', 'true',
                'fx2 split: a note of 12:10, ₡1700 SINPE');
@@ -356,6 +378,12 @@ update public.orders set received_at = now() - interval '2 hours' where id = '55
 update public.paper_notes set entered_at = now() - interval '110 minutes' where number = 'P' || :'n3' || '-005';
 update public.paper_notes set entered_at = now() - interval '90 minutes' where number = 'P' || :'n3' || '-006';
 update public.orders set received_at = now() - interval '1 hour' where id::text like '55000000-0000-4000-8000-0000000030e_';
+-- cases 5 and 6: each note registered after its sale arrived
+update public.orders set received_at = now() - interval '50 minutes' where id = '55000000-0000-4000-8000-000000003051';
+update public.paper_notes set entered_at = now() - interval '45 minutes' where number = 'P' || :'n3' || '-007';
+update public.paper_notes set entered_at = now() - interval '40 minutes' where number = 'P' || :'n3' || '-008';
+update public.orders set received_at = now() - interval '35 minutes' where id = '55000000-0000-4000-8000-000000003061';
+update public.paper_notes set entered_at = now() - interval '30 minutes' where number = 'P' || :'n3' || '-010';
 set local session_replication_role = origin;
 \set QUIET on
 \set out_file `mktemp`
@@ -376,7 +404,7 @@ select test.eq((select string_agg((c ->> 'marcada') || ' · ' || (c ->> 'total')
                                   || (c ->> 'posible_doble') || ' · '
                                   || coalesce((select string_agg((x ->> 'numero') || ' ' || (x ->> 'hora') || ' (' || (x ->> 'por_que') || ')', ', ' order by n)
                                                  from jsonb_array_elements(c -> 'notas_parecidas') with ordinality e(x, n)), 'ninguna'), E'\n' order by m)
-                  from t4 where c ->> 'total' <> '3000'),
+                  from t4 where c ->> 'total' not in ('3000', '2900', '3300')),
                '09:00 · 2500 tarjeta · 1× Americano · true · P' || :'n3' || '-002 14:00 (mismos productos, total y forma de pago)' || E'\n'
                || '10:00 · 1300 SINPE · 1× Americano · true · P' || :'n3' || '-005 20:00 (mismos productos, total y forma de pago)' || E'\n'
                || '12:00 · 1700 SINPE · 2× Americano · true · P' || :'n3' || '-006 12:10 (mismo total y forma de pago, a menos de una hora)' || E'\n'
@@ -392,6 +420,40 @@ select test.eq((select count(*) || ' ' || count(*) filter (where doble) || ' · 
 select test.eq((select count(*) filter (where c ->> 'recibo' = (select receipt_no::text from public.orders where id = '55000000-0000-4000-8000-0000000030e0')) || ' '
                        || count(*) filter (where c ->> 'recibo' = (select receipt_no::text from public.orders where id = '55000000-0000-4000-8000-0000000030e1')) from t4),
                '1 0', 'fx2 split: the bill paid in parts is listed, its part is not');
+-- cases 5 and 6 (fx3): what the page answered, what the log holds, and the report
+select test.eq(:'c5_kept' || ' · ' || (:'c5_007'::jsonb ->> 'error') || ' ' || jsonb_array_length(:'c5_007'::jsonb -> 'similar') || ' '
+               || (:'c5_007'::jsonb #>> '{similar,0,order_id}') || ' · ' || :'c5_007_ok' || ' · ' || (:'c5_008'::jsonb ->> 'error') || ' '
+               || jsonb_array_length(:'c5_008'::jsonb -> 'similar') || ' ' || (:'c5_008'::jsonb #>> '{similar,0,order_id}') || ' '
+               || (:'c5_008'::jsonb #>> '{similar,1,paper}') || ' · ' || :'c5_008_ok',
+               'true · similar 1 55000000-0000-4000-8000-000000003051 · true · similar 2 55000000-0000-4000-8000-000000003051 P' || :'n3' || '-007 · true',
+               'fx3 case 5: the page shows the 19:00 sale for the 19:10 note (confirmed), then for the 19:20 note (with the 19:10 note); corrected to 22:30, it goes in');
+select test.eq((select string_agg(s, ' ') from pg_temp.shown('P' || :'n3' || '-007', 'papel_venta') s) || ' / '
+               || (select count(*) || ' ' || string_agg(s, ' ') filter (where s = '55000000-0000-4000-8000-000000003051')
+                     from pg_temp.shown('P' || :'n3' || '-008', 'papel_rechazada') s) || ' / '
+               || (select coalesce(string_agg(s, ' '), 'none') from pg_temp.shown('P' || :'n3' || '-008', 'papel_venta') s),
+               '55000000-0000-4000-8000-000000003051 / 2 55000000-0000-4000-8000-000000003051 / none',
+               'fx3 case 5: the log holds the sale confirmed for the 19:10 note and shown for the 19:20 one, which went in at 22:30 without it');
+select test.eq((select (c ->> 'marcada') || ' · ' || (c ->> 'total') || ' ' || (c ->> 'forma') || ' · ' || (c ->> 'posible_doble') || ' · '
+                       || coalesce((select string_agg((x ->> 'numero') || ' ' || (x ->> 'hora') || ' (' || (x ->> 'por_que') || ')', ', ' order by n)
+                                      from jsonb_array_elements(c -> 'notas_parecidas') with ordinality e(x, n)), 'ninguna')
+                  from t4 where c ->> 'total' = '2900'),
+               '19:00 · 2900 efectivo · true · P' || :'n3' || '-008 22:30 (mismos productos, total y forma de pago)',
+               'fx3 case 5: confirmed for the 19:10 note, the sale is still a possible double beside the 22:30 note it was shown for and not confirmed with');
+select test.eq(:'c6_kept' || ' · ' || (:'c6_009'::jsonb ->> 'error') || ' ' || jsonb_array_length(:'c6_009'::jsonb -> 'similar') || ' '
+               || (:'c6_009'::jsonb #>> '{similar,0,order_id}') || ' · ' || :'c6_010_ok',
+               'true · similar 1 55000000-0000-4000-8000-000000003061 · true',
+               'fx3 case 6: the page shows the 15:00 sale for note 009; with the number corrected to 010, the note goes in');
+select test.eq((select string_agg(s, ' ') from pg_temp.shown('P' || :'n3' || '-009', 'papel_rechazada') s) || ' / '
+               || (select string_agg(s, ' ') from pg_temp.shown('P' || :'n3' || '-010', 'papel_venta') s) || ' / '
+               || (select count(*) from public.audit_log a where a.action = 'papel_rechazada' and a.target_id = 'P' || :'n3' || '-010'),
+               '55000000-0000-4000-8000-000000003061 / 55000000-0000-4000-8000-000000003061 / 0',
+               'fx3 case 6: the log holds the refusal under 009 and note 010 with the sale among its look-alikes; no refusal under 010');
+select test.eq((select (c ->> 'marcada') || ' · ' || (c ->> 'total') || ' ' || (c ->> 'forma') || ' · ' || (c ->> 'posible_doble') || ' · '
+                       || coalesce((select string_agg((x ->> 'numero') || ' ' || (x ->> 'hora') || ' (' || (x ->> 'por_que') || ')', ', ' order by n)
+                                      from jsonb_array_elements(c -> 'notas_parecidas') with ordinality e(x, n)), 'ninguna')
+                  from t4 where c ->> 'total' = '3300'),
+               '15:00 · 3300 tarjeta · true · P' || :'n3' || '-010 15:10 (mismo total y forma de pago, a menos de una hora · mismos productos, total y forma de pago)',
+               'fx3 case 6: a sale shown under note 009 is still a possible double beside note 010, recorded under the corrected number');
 
 select test.done();
 rollback;

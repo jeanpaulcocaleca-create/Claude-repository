@@ -6255,11 +6255,17 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     and that a sale arriving between the list and the confirmation stays flagged.
   - **Code, minor · test 550 left the split-sale exclusion unpinned** (fixed). New fixture: a late-uploaded bill paid in
     parts (its part a sale of its own with `part_of`) beside a ₡1 700 SINPE note: the bill is listed, its part is not
-    (#73); without `o.part_of is null`, #71 and #73 fail (rerun at the integration). The two refund conditions
-    (`refund_of is null`, `refunded_at is null`) are redundant by design: `manager_refund_order` is their only writer
-    and sets both in one transaction, the till's insert trigger nulls both, and a refund row cannot be voided; both are
-    kept to mirror 0041's own «standing» rule. Dropping either alone still passes; dropping both fails #41. Pinning each
-    alone would need a state no function can produce, so it is not done.
+    (#73); without `o.part_of is null`, #71 and #73 fail (rerun at the integration). Two refund conditions are
+    redundant by design: `o.refunded_at is null` (the sale's money was given back) and the refund-row check `not exists
+    (select 1 from public.orders x where x.refund_of = o.id and x.voided_at is null)`: `manager_refund_order` is their
+    only writer and sets both in one transaction, the till's insert trigger nulls `refund_of` and `refunded_at`, and a
+    refund row cannot be voided; both are kept to mirror 0041's own «standing» rule. Dropping either alone still
+    passes; dropping both fails #41. Pinning each alone would need a state no function can produce, so it is not done.
+    The third, `o.refund_of is null` (the row is itself a refund), is kept as in 0041 and left unpinned: a refund row is
+    written only by `manager_refund_order`, dated and received the moment it is made, so it reaches the server on its
+    own day, before any note of that day can be registered (notes are for past days only); dropping it, alone or with
+    `o.refunded_at is null`, still passes. *Corrected at the check of the integration (below): this text first named
+    `refund_of is null` and `refunded_at is null` as the redundant pair, but dropping those two passes.*
   - **Code, minor · a Supabase slowdown (500 with 57014) e-mailed every 10 minutes** (fixed). The amendment made a 5xx
     with a PostgREST code other than «cannot reach the database» the café's own failure, red on every run; 57014 (a
     statement cancelled by its timeout, which the anon role meets first on an overloaded instance, e.g. with the disk-IO
@@ -6338,12 +6344,36 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     «Enmienda 2»; the checklist row; dated pointers in the amendment above to what this one replaces. Leftovers searched
     and none found: «los dos informes», «entered_at < o.received_at», «después de que volvió a responder» outside
     history, «la rama de integración» in owner-facing text.
+  - **Check of the integration (same day).** A verifier read `f0908de`, the integration commit, and found no blocker,
+    no major and three minor findings. Each was reproduced here first, on a local test database (mutants applied to a
+    copy and restored); none was rejected:
+    - *Test 550 did not pin «this sale for that note»* (fixed). Either `target_id` match of the v4 rule could be dropped
+      and 73 of 73 still passed: the `papel_venta` record of any note (M-a), or a refusal under any number (M-b). Two
+      cases on the third day, checked after the split so #1 to #73 keep their numbers: case 5, a sale (19:00, ₡2 900
+      cash) shown for a 19:10 note and confirmed, then shown for a 19:20 note whose hour the manager corrects to 22:30
+      before recording it: it stays `posible_doble` beside the 22:30 note (#76); case 6, a sale (15:00, ₡3 300 card)
+      shown for note 009, recorded as 010 with `confirm_similar` and no refusal under 010: it stays `posible_doble`
+      beside 010 (#79). Test 550: 73 → 79 assertions. M-a now fails #76, M-b #79. The third mutant (the refusal's
+      `error = 'similar'` dropped) is equivalent and cannot be pinned: only the «similar» refusal carries a list
+      (`papel_registrar` logs `r -> 'similar'`, JSON null for every other refusal, and `@>` on null is not true); the
+      condition stays as a guard. With the new cases the earlier rules fail more: the amendment's time rule #71, #72,
+      #76 and #79; the `papel_venta` record alone #71 and #79; the refusal alone #71 and #76; no exclusion #41, #71,
+      #72 and #76; without `o.part_of is null` still #71 and #73.
+    - *The redundant refund pair was misnamed* (fixed above, in place, and in `PRUEBAS.md`). Mutants on the report's
+      WHERE: dropping `refund_of is null` and `refunded_at is null` passes; dropping `refunded_at is null` and the
+      refund-row check fails #41, as does dropping all three; each of the three alone passes.
+    - *A look-alike confirmed under a corrected note number stays flagged* (fixed in the documents; the code stays).
+      The page's «Es otra venta: registrarla» (`send(true)` in `website/papel.html`) builds the note again from the
+      form, number included, so a manager who corrects the number after seeing the list records the note under a
+      number with no refusal, and the report keeps the sale `posible_doble`. It errs toward flagging and hides no
+      double, so 0041 and the page stay untouched. §3.7 and the tool's header (a comment; line 2 still ends «· v4»)
+      now say so in Spanish, E-59 (7) in English, and case 6 pins it.
   - **Left:** the page's own look-alike rules are unchanged (0041 untouched): the report is wider than the page on
     purpose, and a sale arriving between the list and the confirmation is flagged by the report, not prevented by the
     page; Supabase's real error bodies during an outage were not seen here; the browser suite was not rerun (nothing
     under `website/` or `tests/e2e` changed).
-  - **Verified:** `docs/PRUEBAS.md`, «Cierre de las brechas de la auditoría (D-083)», «Enmienda 2».
+  - **Verified:** `docs/PRUEBAS.md`, «Cierre de las brechas de la auditoría (D-083)», «Enmienda 2» and its check.
   - **Commits:** on `wip/integracion` after `0b69928`: `fc71ca5`, `8882eaa`, `b2bb9ca` (code), `7c32039`, `b4cdc63`
-    (documents), the merges `04d9d86` and `6a81c42`, and the integration commit with these documents. Nothing published,
-    tagged, pushed or run on GitHub (only read-only GETs: the branch list and run times); no production request; no
-    business record touched.
+    (documents), the merges `04d9d86` and `6a81c42`, and the integration commit with these documents (`f0908de`); the
+    check's fixes in the commit after it. Nothing published, tagged, pushed or run on GitHub (only read-only GETs: the
+    branch list and run times); no production request; no business record touched.

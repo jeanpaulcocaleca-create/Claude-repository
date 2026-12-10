@@ -166,8 +166,10 @@ Después de registrar:
    «parecidas_confirmadas»). Que la nota se registrara después no basta: la página busca parecidas con reglas más
    estrechas que el informe y muestra 12 como mucho, así que pudo no mostrarla; y una venta que llegó entre la lista y
    la confirmación queda entre las «parecidas_confirmadas» sin que el encargado la viera. Esas siguen con
-   «posible_doble» true. *Cambiado en la segunda enmienda a D-083 (`ventas-papel.sql` v4); la v3 dejaba fuera toda nota
-   registrada después de que la venta subió.*
+   «posible_doble» true. También sigue así la venta cuando el encargado corrigió el número de la nota después de que la
+   página le mostró la lista: la nota negada quedó con el número de antes, y usted la decide con el papel. *Cambiado en
+   la segunda enmienda a D-083 (`ventas-papel.sql` v4); la v3 dejaba fuera toda nota registrada después de que la venta
+   subió.*
 8. Asienta con «Asentar desde (primer día) hasta (último día)» y confirma que cada día dice «al_dia»: true en el informe.
 9. Revisa «ajustes_por_conteo_crc» (lo que un conteo ya había encontrado): queda en «conteos y ajustes».
 10. Apaga el interruptor.

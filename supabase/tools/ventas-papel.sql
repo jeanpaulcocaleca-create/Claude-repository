@@ -36,7 +36,9 @@
 --               en su lista, y la nota registrada con esta venta entre sus «parecidas_confirmadas»). Que la nota se haya
 --               registrado después de que la venta subiera no basta: la página busca parecidas con reglas más estrechas que
 --               este informe (a menos de una hora; con los mismos productos, solo una venta marcada más de una hora después
---               de la nota) y muestra 12 como mucho
+--               de la nota) y muestra 12 como mucho. Si el encargado corrigió el número de la nota después de que la
+--               página le mostró la lista, la nota negada quedó con el número de antes: la venta sigue con
+--               «posible_doble» true y el contador la decide con el papel
 --   rechazadas  cada nota que la página no registró, con el PIN correcto, y por qué (ya estaba, ya digitada en Caja,
 --               parecida a una venta del sistema sin confirmar, día fuera de lo permitido…)
 --   bitacora    los cambios del interruptor y cuántas veces se abrió la página
