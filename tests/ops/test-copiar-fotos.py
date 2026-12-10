@@ -43,7 +43,8 @@ def jpg(n, largo=900):
     return b'\xff\xd8\xff\xe0' + bytes([n % 256]) * largo + b'\xff\xd9'
 
 
-BASE_FECHA = datetime.datetime(2026, 12, 9, 12, 0, 0, tzinfo=datetime.timezone.utc)
+# the uploads' Last-Modified: three days before the test runs, on the hour (a date later than now is never kept: F8)
+BASE_FECHA = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=3)).replace(minute=0, second=0, microsecond=0)
 PUB = '/storage/v1/object/public/menu-photos/'
 
 
@@ -277,6 +278,34 @@ try:
     c, txt, m10, s10 = correr('s10', 's9')
     eq([(s[1], s[2]) for s in fotos_de(Estado.servidas)], [(200, None)] * 7, 'F7 the next publish downloads each photo whole again: no blind reuse')
     eq(bajados(txt), bytes_servidos(), 'F7 and the summary says how many bytes that cost')
+
+    # F8 · a list altered on gh-pages (amendment to D-083): an entry whose «modificada» is not an HTTP date, or is a date
+    #      in the future, never pins its copy (Storage would answer 304 to it): no If-Modified-Since is sent and the photo
+    #      is downloaded whole, listed again with Storage's own Last-Modified. A server's Last-Modified in the future is
+    #      not kept either
+    Estado.con_fecha = True
+    c, txt, m11, s11 = correr('s11', 's10')
+    eq(sorted(set(s[1] for s in fotos_de(Estado.servidas))), [200], 'F8 fixture: dates again, every photo downloaded and listed with its date')
+    shutil.copytree(s11, os.path.join(TMP, 's11b'))
+    mb = json.load(open(os.path.join(TMP, 's11b', 'fotos', 'manifest.json'), encoding='utf-8'))
+    mb['fotos'][u(LATTE)]['modificada'] = 'no es una fecha'
+    mb['fotos'][u(SLIDE)]['modificada'] = 'Fri, 01 Jan 2100 00:00:00 GMT'
+    with open(os.path.join(TMP, 's11b', 'fotos', 'manifest.json'), 'w', encoding='utf-8') as f:
+        json.dump(mb, f)
+    antes_t = fecha(PUB + 'mocha-800x600.t.jpg')
+    Estado.subida[PUB + 'mocha-800x600.t.jpg'] = 24 * 400          # its server says it was uploaded in the future
+    c, txt, m12, s12 = correr('s12', 's11b')
+    servidas = {s[0][len(PUB):]: (s[1], s[2]) for s in fotos_de(Estado.servidas)}
+    eq(servidas.get(LATTE), (200, None), 'F8 an entry whose «modificada» is not a date: no If-Modified-Since, downloaded whole')
+    eq(servidas.get(SLIDE), (200, None), 'F8 an entry dated in the future (2100): no If-Modified-Since, downloaded whole')
+    eq(servidas.get('mocha-800x600.t.jpg'), (200, antes_t), 'F8 (a photo «uploaded again» since its copy: asked with the date it had, downloaded)')
+    otras = sorted(set(v[0] for k, v in servidas.items() if k not in (LATTE, SLIDE, 'mocha-800x600.t.jpg')))
+    eq(otras, [304], 'F8 the others: 304, as always')
+    for k in (LATTE, SLIDE):
+        e = ((m12 or {}).get('fotos') or {}).get(u(k)) or {}
+        eq(e.get('modificada'), fecha(PUB + k), 'F8 %s listed again with Storage\'s Last-Modified' % k)
+    ok('modificada' not in (((m12 or {}).get('fotos') or {}).get(u('mocha-800x600.t.jpg')) or {}),
+       'F8 a Last-Modified in the future from the server is not kept (the next publish downloads it whole)')
 finally:
     SERVIDOR.shutdown()
     shutil.rmtree(TMP, ignore_errors=True)

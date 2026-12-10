@@ -98,28 +98,29 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
 ## Orden
 
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador
-(antes de cerrar ninguna caja, noviembre abierto o reabierto: el asiento automático está encendido); 2) versión 1
-publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
-publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con la 0043
-aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera del horario;
-opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y revertirla
-después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045 aplicada, fuera
-del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que apagada
-no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio público aparte
-(E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde publicar; la
-0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: quince funciones de solo
-lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su primera corrida en
-verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada TV recargada; 10) el
-contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando el diagnóstico de la Pantalla
-A y de la Pantalla B diga «Copia publicada: en uso» (el tablero viejo no tiene esa línea y se recarga solo cuando se
-publica una versión nueva del sitio; una TV que diga «no puede comprobarla (SHA-256)» lee siempre de la base y no
-detiene este paso), con las corridas en verde y cada TV recargada justo antes; 11) los 14 días de medición para volver
-al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un ajuste de
-cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una vez; el
-contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
-commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
-falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de
-nombrarlo (`tests/tools/release-contains-live.sh`).
+(noviembre abierto o reabierto antes de cerrar la caja del día del corte o cualquier caja de un día de noviembre, y
+antes de cualquier «Asentar»: el asiento automático está encendido; la caja de un día de diciembre, una vez abierta, se
+cierra cada noche como siempre); 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde;
+4) vigía de caída; 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64);
+6) la 0044 (con la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044
+aplicada, fuera del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no
+revierte nada, y revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17)
+y la versión 6, que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7,
+el sitio público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos)
+y dónde publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: quince
+funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
+primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
+TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando el
+diagnóstico de la Pantalla A y de la Pantalla B diga «Copia publicada: en uso» (el tablero viejo no tiene esa línea y se
+recarga solo cuando se publica una versión nueva del sitio; una TV que diga «no puede comprobarla (SHA-256)» lee siempre
+de la base y no detiene este paso), con las corridas en verde y cada TV recargada justo antes; 11) los 14 días de
+medición para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender
+o apagar un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las
+fotos una vez; el contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre
+para ese paso: un commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya
+publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el
+asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 9 (sus pasos 0 a 6) y el paso 10 (sus pasos 7 a 9). Primero, sus decisiones de arriba: sin la
 excepción a D-001 no se crea nada de esta versión. La 0047 sola es inofensiva (quince funciones de solo lectura que
@@ -387,14 +388,16 @@ lo mismo con él y sin él.
 - Avisan la corrida en rojo (correo de GitHub), el vigía (`ops/vigia`, si le dio la dirección en el paso 4) y el
   diagnóstico de la Pantalla A y de la Pantalla B («Copia publicada: atrasada», sin la frase «este aparato no puede
   comprobarla (SHA-256)», que en ese aparato es lo normal: ver el paso 6).
-- **Si es Supabase el que no responde** (sin conexión, sin respuesta a tiempo, 402, 408, 429 o un error 5xx), la copia
-  publicada se mantiene y no llega un correo cada 10 minutos (D-083). Quedan en rojo solo tres corridas: la primera
-  del corte, la que corre cuando la copia pasa de 8 horas (14 con Cloudflare y `--latido 12`) y, después, una por día.
-  Las demás quedan en verde: su resumen dice «Supabase no responde: se mantiene la copia publicada de <hora>» y cuándo
-  toca el próximo aviso. Cuando Supabase vuelve, el resumen dice «Supabase volvió a responder». Las fallas propias del
-  publicador (una lectura rara o falsificada, un 401, 403 o 404, un error inesperado, una publicación que falla)
-  siguen en rojo en cada corrida (`ops/publicador/README.md`, «Supabase no responde»). Se probó solo con un reloj
-  simulado, contra una imitación local de Supabase.
+- **Si es Supabase el que no responde** (sin conexión, sin respuesta a tiempo, 402, 408, 429, 502 a 504, los 520 a 530
+  de Cloudflare, o un 5xx sin código de PostgREST o con uno de «base no disponible»), la copia publicada se mantiene y
+  no llega un correo cada 10 minutos (D-083). Quedan en rojo solo tres corridas: la primera del corte, la que corre
+  cuando la copia pasa de 8 horas (14 con Cloudflare y `--latido 12`) y, después, una por día. Las demás quedan en
+  verde: su resumen dice «Supabase no responde: se mantiene la copia publicada de <hora>» y cuándo toca el próximo
+  aviso. Cuando Supabase vuelve, el resumen dice «Supabase volvió a responder». Las fallas propias del publicador (una
+  lectura rara o falsificada, un 401, 403 o 404, un 5xx con otro código de PostgREST, una dirección que no existe, un
+  certificado inválido, un error inesperado, una publicación que falla; *precisado en la enmienda a D-083*) siguen en
+  rojo en cada corrida (`ops/publicador/README.md`, «Supabase no responde»). Se probó solo con un reloj simulado, contra
+  una imitación local de Supabase.
 - Qué revisar: en el repositorio aparte, Actions → «Publicar menú y fotos». En rojo, abra la última corrida y lea su
   resumen: dice por qué no publicó. Apagado («disabled»): botón «Enable workflow».
 - GitHub apaga un horario tras 60 días sin actividad. El flujo hace un commit semanal (`latido.txt`) para evitarlo.

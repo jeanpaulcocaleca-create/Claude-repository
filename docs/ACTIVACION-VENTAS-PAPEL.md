@@ -56,10 +56,11 @@ El diseño y sus razones: `docs/VENTAS-PAPEL-FECHA-REAL.md`. El contexto del cor
   está cerrado.
 - **Reloj de marcas › Horas y equipo › «Otra semana»:** un encargado abre cualquier semana anterior (desde el 7 de
   diciembre los días 24–29 de noviembre no salían en ninguna vista), con el mismo PIN y motivo de siempre.
-- **Informe del dueño, de solo lectura:** `supabase/tools/ventas-papel.sql`, versión v3 (una celda, en este orden:
-  `info`; `dias`, con lo que falta en los libros; `notas`, con las parecidas que se confirmaron; `caja_con_numero`, las
-  ventas de Caja con un número de nota en «Nombre o mesa»; `caja_subida_despues`, las ventas de Caja que subieron
-  después de registrar notas del mismo día, nueva el jueves 10 de diciembre; `rechazadas`, las negadas; y `bitacora`).
+- **Informe del dueño, de solo lectura:** `supabase/tools/ventas-papel.sql`, versión v3, la de la rama de integración
+  (`64b7a52` trae la v2: sección 6) (una celda, en este orden: `info`; `dias`, con lo que falta en los libros; `notas`,
+  con las parecidas que se confirmaron; `caja_con_numero`, las ventas de Caja con un número de nota en «Nombre o mesa»;
+  `caja_subida_despues`, las ventas de Caja que subieron después de registrar notas del mismo día, nueva el jueves 10 de
+  diciembre; `rechazadas`, las negadas; y `bitacora`).
 
 **No hace:** dólares, descuentos ni cortesías (el contador decide cada nota así); comprobantes de Hacienda; ventas de
 hoy (van por Caja); cambiar el cierre de caja del día del corte; cambiar una venta que ya subió una caja.
@@ -78,18 +79,20 @@ probado en producción.
    aparece como pendiente**: solo «Asentar desde … hasta …» lo completa, con un «Ajuste tardío del (día)».
 3. **Día cuya caja sigue abierta:** el cierre posterior la contaría en el efectivo esperado; si la gaveta se cuenta sin
    los sobres, saldría una **falta falsa**. Por eso la 0041 **niega** notas de un día con la caja abierta.
-4. **Noviembre abierto:** cada asiento queda con la fecha del día. **Noviembre cerrado:** «Asentar» no se niega: asienta con
-   la **fecha del día en que se asienta** (diciembre), con el texto del día real («Ajuste tardío del 24/11/2026»); Ventas y
-   el informe de IVA siguen poniendo esas ventas en noviembre, los libros en diciembre. **Esto no tiene vuelta atrás:** si
-   después se reabre noviembre, esos asientos se quedan en diciembre («Asentar» ya no encuentra nada que falte: el día
-   está al día); moverlos es un asiento manual del contador. Por eso: **reabrir primero, asentar después.** Reabrir:
-   Contabilidad › Libros › Períodos › «Reabrir», el dueño con código o el contador; se niega si un mes posterior está
-   **bloqueado**, y un mes bloqueado nunca se reabre. Si el mes de hoy también estuviera cerrado, «Asentar» se detiene y
-   lo dice. *Agregado el 10 de diciembre:* lo mismo vale para el **cierre de la caja del día del corte** (forma 1 de la
-   guía). En producción el asiento automático está encendido (lecturas del 26 de octubre, D-058 y D-059; nadie lo ha
-   vuelto a mirar), y encendido, cada cierre de caja asienta su día en ese momento (`0013_ledger.sql`). Con noviembre
-   cerrado, ese asiento sale con la fecha del cierre (diciembre) y reabrir después no lo mueve. Por eso noviembre se
-   confirma abierto, o se reabre, **antes de cualquier cierre de caja**, no solo antes de asentar.
+4. **Noviembre abierto:** cada asiento queda con la fecha del día. **Noviembre cerrado:** «Asentar» no se niega: asienta
+   con la **fecha del día en que se asienta** (diciembre), con el texto del día real («Ajuste tardío del 24/11/2026»);
+   Ventas y el informe de IVA siguen poniendo esas ventas en noviembre, los libros en diciembre. **Esto no tiene vuelta
+   atrás:** si después se reabre noviembre, esos asientos se quedan en diciembre («Asentar» ya no encuentra nada que
+   falte: el día está al día); moverlos es un asiento manual del contador. Por eso: **reabrir primero, asentar
+   después.** Reabrir: Contabilidad › Libros › Períodos › «Reabrir», el dueño con código o el contador; se niega si un
+   mes posterior está **bloqueado**, y un mes bloqueado nunca se reabre. Si el mes de hoy también estuviera cerrado,
+   «Asentar» se detiene y lo dice. *Agregado el jueves 10 de diciembre:* lo mismo vale para el **cierre de la caja del
+   día del corte** (forma 1 de la guía). En producción el asiento automático está encendido (lecturas del lunes 26 de
+   octubre, D-058 y D-059; nadie lo ha vuelto a mirar), y encendido, cada cierre de caja asienta su día en ese momento
+   (`0013_ledger.sql`). Con noviembre cerrado, ese asiento sale con la fecha del cierre (diciembre) y reabrir después no
+   lo mueve. Por eso noviembre se confirma abierto, o se reabre, **antes de cerrar la caja del día del corte (o
+   cualquier caja de un día de noviembre)**, no solo antes de asentar. La caja de un día de diciembre, una vez abierta,
+   se cierra cada noche como siempre: se asienta en diciembre, donde corresponde.
 5. **IVA y efectivo por día:** el informe de IVA y «Efectivo por día» usan el día de cada venta: las notas salen en su día.
    En un día con caja cerrada, «Efectivo por día» muestra las ventas en efectivo con las notas incluidas, y el esperado, el
    contado y la diferencia **tal como se guardaron en el cierre** (el efectivo de las notas está en los sobres).
@@ -151,10 +154,13 @@ Su aprobación se registra al encender: su nombre, la fecha y dónde consta (un 
 
 Después de registrar:
 7. `ventas-papel.sql`, corrido otra vez después de la última subida de cualquier caja: por día, papel contra hoja; notas
-   anuladas y negadas con su motivo; quién digitó y quién aprobó; las parecidas que el encargado confirmó como otra venta
-   («parecidas_confirmadas»); las ventas de Caja con un número de nota («caja_con_numero»): cada «posible_doble» true es
-   la misma venta dos veces hasta que usted decida; y las «ventas de caja subidas después de registrar notas del mismo
-   día» (`caja_subida_despues`; sección 8, paso 7), que el encargado ya cotejó: cada una que sea la misma venta que una nota la decide usted.
+   anuladas y negadas con su motivo; quién digitó y quién aprobó; las parecidas que el encargado confirmó como otra
+   venta («parecidas_confirmadas»); las ventas de Caja con un número de nota («caja_con_numero»): cada «posible_doble»
+   true es la misma venta dos veces hasta que usted decida; y las «ventas de caja subidas después de registrar notas del
+   mismo día» (`caja_subida_despues`; sección 8, paso 7), que el encargado ya cotejó: cada una que sea la misma venta
+   que una nota la decide usted. Ahí «posible_doble» mira solo las notas parecidas registradas antes de que la venta
+   subiera; una nota registrada después ya tenía esa venta a la vista en la página, y el encargado la confirmó como otra
+   venta (sale en «parecidas_confirmadas»).
 8. Asienta con «Asentar desde (primer día) hasta (último día)» y confirma que cada día dice «al_dia»: true en el informe.
 9. Revisa «ajustes_por_conteo_crc» (lo que un conteo ya había encontrado): queda en «conteos y ajustes».
 10. Apaga el interruptor.
@@ -162,33 +168,35 @@ Después de registrar:
 ## 4. Antes (dueño): leer primero, y dos pasos del café
 
 **El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador
-(antes de cerrar ninguna caja, noviembre abierto o reabierto: el asiento automático está encendido); 2) versión 1
-publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
-publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con la 0043
-aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera del horario;
-opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y revertirla
-después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046 (con la 0045 aplicada, fuera
-del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17) y la versión 6, que apagada
-no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7, el sitio público aparte
-(E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos) y dónde publicar; la
-0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: quince funciones de solo
-lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su primera corrida en
-verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada TV recargada; 10) el
-contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando el diagnóstico de la Pantalla
-A y de la Pantalla B diga «Copia publicada: en uso» (el tablero viejo no tiene esa línea y se recarga solo cuando se
-publica una versión nueva del sitio; una TV que diga «no puede comprobarla (SHA-256)» lee siempre de la base y no
-detiene este paso), con las corridas en verde y cada TV recargada justo antes; 11) los 14 días de medición para volver
-al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender o apagar un ajuste de
-cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las fotos una vez; el
-contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre para ese paso: un
-commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya publicado: uno al que le
-falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el asistente lo comprueba antes de
-nombrarlo (`tests/tools/release-contains-live.sh`).
+(noviembre abierto o reabierto antes de cerrar la caja del día del corte o cualquier caja de un día de noviembre, y
+antes de cualquier «Asentar»: el asiento automático está encendido; la caja de un día de diciembre, una vez abierta, se
+cierra cada noche como siempre); 2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde;
+4) vigía de caída; 5) versión 2 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64);
+6) la 0044 (con la 0043 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044
+aplicada, fuera del horario; opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no
+revierte nada, y revertirla después del paso 8 quita también la versión 6) y después la versión 5 (E-69); 8) la 0046
+(con la 0045 aplicada, fuera del horario; sus tablas y funciones quedan apagadas hasta la respuesta del contador, A-17)
+y la versión 6, que apagada no cambia nada para el personal; encenderla, solo con esa respuesta (E-71); 9) la versión 7,
+el sitio público aparte (E-72): primero su decisión, la excepción a D-001 (un repositorio público aparte, sin secretos)
+y dónde publicar; la 0047 (con la 0046 aplicada y un «Respaldo inmediato» en verde; sola no cambia nada visible: quince
+funciones de solo lectura que ninguna página usa mientras «publico» esté vacío); después el repositorio aparte con su
+primera corrida en verde, el vigía de la copia (recomendado, E-73) y, al final, «publico» en el sitio publicado y cada
+TV recargada; 10) el contrato (E-74), al menos dos semanas después de la 0047 y de la versión 7 en uso, cuando el
+diagnóstico de la Pantalla A y de la Pantalla B diga «Copia publicada: en uso» (el tablero viejo no tiene esa línea y se
+recarga solo cuando se publica una versión nueva del sitio; una TV que diga «no puede comprobarla (SHA-256)» lee siempre
+de la base y no detiene este paso), con las corridas en verde y cada TV recargada justo antes; 11) los 14 días de
+medición para volver al plan gratuito, que vuelven a empezar con cualquier cambio de consumo (una publicación, encender
+o apagar un ajuste de cajas y cocina, aplicar o revertir la 0045, las primeras corridas del publicador, que copian las
+fotos una vez; el contrato no los reinicia). En cada publicación, etiquete solo el commit que el asistente le nombre
+para ese paso: un commit de la rama de integración trae juntas las versiones 0 a 7. Y ese commit trae todo lo ya
+publicado: uno al que le falte una versión ya en uso (por ejemplo la 1, del paso 2) la quitaría al publicarse; el
+asistente lo comprueba antes de nombrarlo (`tests/tools/release-contains-live.sh`).
 
 Esta guía es el paso 1 (con el contador) y, dentro del paso 5, la 0041 (o antes, sola, por el camino c).
 
-*Cambiado el 10 de diciembre:* esta sección se llamaba «sin tocar producción». Los puntos 1 a 3 y 6 a 9 solo leen. El 4
-(reabrir noviembre, si está cerrado) y el 5 (cerrar la caja del día del corte, si sigue abierta) sí cambian la base: son
+*Cambiado el jueves 10 de diciembre:* esta sección se llamaba «sin tocar producción». Los puntos 1 a 3, 6 y 9 solo leen;
+el 7 puede pedir cambiar el primer día de los libros y el 8 sube un archivo al repositorio privado. El 4 (reabrir
+noviembre, si está cerrado) y el 5 (cerrar la caja del día del corte, si sigue abierta) sí cambian la base: son
 operaciones normales del café, en sus pantallas de siempre, no un cambio de la base de datos. Van en ese orden.
 
 1. **Respaldo** («Respaldo nocturno» o «Respaldo inmediato») en verde, descargado, con su llave probada (`docs/RESPALDOS.md`).
@@ -202,19 +210,21 @@ operaciones normales del café, en sus pantallas de siempre, no un cambio de la 
      «Falta aplicar antes la migración 40»). Hay que aplicar antes la 0039 y la 0040 (Proveedores, `docs/ACTIVACION-PROVEEDORES.md`,
      etapa 3; las páginas publicadas siguen funcionando con ellas, probado en D-067). Eso es **su decisión** (E-43): avíseme
      antes.
-3. **Solo leer, no cerrar nada todavía:** `supabase/tools/recuperacion-interrupcion.sql` tal como viene en el
-   repositorio, sin cambiarle nada. Su primera línea ▶ dice `45`: mira 45 días y ve el 24 de noviembre hasta el viernes
-   8 de enero de 2027. Si dice `14`, es una copia vieja (guía de recuperación, 6.2). Anote tres respuestas:
+3. **Solo leer, no cerrar nada todavía:** `supabase/tools/recuperacion-interrupcion.sql` tal como viene en la rama de
+   integración (no el de `64b7a52`: sección 6), sin cambiarle nada. Su primera línea ▶ dice `45`: mira 45 días y ve el
+   24 de noviembre hasta el viernes 8 de enero de 2027. Si dice `14`, es una copia vieja (guía de recuperación, 6.2).
+   Anote cuatro respuestas:
    - ¿se cerró la caja del día del corte? (`f_operacion_pendiente`: `cajas_de_dias_anteriores_sin_cerrar`);
    - ¿está cerrado noviembre? (`d_contabilidad`, `meses`: «202611: abierto», «202611: CERRADO» o «202611: BLOQUEADO»;
      un mes bloqueado nunca se reabre: avise al contador), y ¿está encendido el asiento automático? (`d_contabilidad`,
      `asiento_automatico_al_cerrar_caja`: `true` es encendido);
    - ¿se guardó un conteo de inventario después del 24?
-4. **Noviembre abierto, antes de cualquier cierre de caja.** Si el punto 3 dice «202611: CERRADO», el contador lo reabre
-   (Contabilidad › Libros › Períodos › «Reabrir») **antes** del punto 5 y antes de encender. Con el asiento automático
-   encendido, cerrar la caja del día del corte con noviembre cerrado asienta ese día en ese momento con fecha de
-   diciembre, y reabrir después no lo mueve (sección 2, punto 4). Si el contador prefiere no reabrir, lo acepta por
-   escrito (sección 3, punto 2).
+4. **Noviembre abierto, antes de cerrar la caja del día del corte (o cualquier caja de un día de noviembre) y antes de
+   cualquier «Asentar».** Si el punto 3 dice «202611: CERRADO», el contador lo reabre (Contabilidad › Libros › Períodos
+   › «Reabrir») **antes** del punto 5 y antes de encender. Con el asiento automático encendido, cerrar la caja del día
+   del corte con noviembre cerrado asienta ese día en ese momento con fecha de diciembre, y reabrir después no lo mueve
+   (sección 2, punto 4). Si el contador prefiere no reabrir, lo acepta por escrito (sección 3, punto 2). La caja de un
+   día de diciembre, una vez abierta, se cierra cada noche como siempre.
 5. **La caja del día del corte**, solo si el punto 3 dice que sigue abierta y solo después del punto 4: ciérrela una
    sola vez con la forma 1 (guía de recuperación, 2.3) y abra la del día. La página niega notas de un día con la caja
    abierta («La caja de ese día sigue abierta»). Mientras esa caja siga abierta, ningún día posterior pudo abrir caja:
@@ -271,6 +281,12 @@ trae la etiqueta antes de publicar.
 - «Publish website» baja primero 14 archivos (el video, las fotos de la portada y el logo) de un servidor ajeno,
   `d2ol7oe51mr4n9.cloudfront.net` (E-57). Si uno no baja, la corrida se detiene sin publicar nada y el sitio de hoy
   sigue igual. Intente otra vez más tarde y avise al asistente. Volver atrás con «restaurar» no baja nada.
+- **Los dos informes que se pegan en el SQL Editor no salen de `64b7a52`.** Ese commit trae copias viejas:
+  `recuperacion-interrupcion.sql` mira 14 días y `ventas-papel.sql` es la v2, sin la sección «caja_subida_despues».
+  Tome los dos de la rama de integración, `claude/proveedores` (PR #8), cuando el asistente suba esta ronda; hasta
+  entonces, también la copia de esa rama en GitHub es la vieja. Antes de pegarlos, compruebe: en
+  `recuperacion-interrupcion.sql`, la línea marcada ▶ `as dias` dice `45`; en `ventas-papel.sql`, la línea 2 termina
+  en «· v3». Los informes no se publican: usar la copia buena no cambia lo que `64b7a52` publica.
 - El límite es la declaración de IVA de noviembre. Se cree que vence el martes 15 de diciembre; no está confirmado
   (A-20). Con el contador, elija la noche de la ventana dejando tiempo para la corrida, la publicación y el registro de
   las notas.
@@ -287,11 +303,11 @@ contador, fecha de su aprobación (no anterior al primer día permitido), dónde
 
 ## 8. Registrar (un encargado, un día a la vez, en un solo aparato)
 
-*Agregado el 10 de diciembre.* **Antes de la primera nota, cada caja y cada tableta que cobró o tomó pedidos durante el
-corte**, abierta en su navegador de siempre: la marca de arriba dice «en línea» (o «actualización lista») y, al
-tocarla, «Todo lo que se tomó en este dispositivo está guardado en el sistema.». Si dice «sin conexión», «sin sistema»,
-«guardando…» o «… sin guardar todavía», espere; no borre los datos del navegador. Si un aparato no aparece o su cola no
-se vacía, no empiece: avise al contador, que decide.
+*Agregado el jueves 10 de diciembre.* **Antes de la primera nota, cada caja y cada tableta que cobró o tomó pedidos
+durante el corte**, abierta en su navegador de siempre: la marca de arriba dice «en línea» (o «actualización lista») y,
+al tocarla, «Todo lo que se tomó en este dispositivo está guardado en el sistema.». Si dice «sin conexión», «sin
+sistema», «guardando N» (N es un número) o «… sin guardar todavía», espere; no borre los datos del navegador. Si un
+aparato no aparece o su cola no se vacía, no empiece: avise al contador, que decide.
 
 Por qué: una venta que una caja sube **después** de que su nota ya se registró cuenta dos veces, y nada lo detiene. La
 página compara cada nota con las ventas que ya están en el sistema en ese momento; la caja, al subir, no mira las notas
@@ -378,9 +394,11 @@ página compara cada nota con las ventas que ya están en el sistema en ese mome
 
 ## 12. Lo que se probó (desarrollo)
 
-Pruebas SQL `540_ventas_papel` (128: desde el 9 de diciembre también el límite de 92 días, un primer día de hace 93
-días se niega con `range_too_old` y uno de hace 92 se acepta), `545_reversion_0041` (25), `550_ventas_papel_herramienta` (41) y las de reversión
-anteriores encadenadas; navegador `425_ventas_papel` (4 pruebas: interruptor, PIN y su límite de 15 minutos, una nota,
-«ya estaba», la parecida de otra nota, quien cobró ya no está en el equipo, caja abierta, parecida de una caja, anular,
-«Asentar» y el primer día de los libros, mes cerrado, Ventas con su menú igual y la línea solo encendida, Reloj en español)
-y las que tocan las mismas páginas. Las dos revisiones del 9 de diciembre se repitieron contra la versión corregida.
+Pruebas SQL `540_ventas_papel` (128: desde el 9 de diciembre también el límite de 92 días, un primer día de hace 93 días
+se niega con `range_too_old` y uno de hace 92 se acepta), `545_reversion_0041` (25; 26 desde D-083),
+`550_ventas_papel_herramienta` (41; 45 desde D-083 y 53 desde su enmienda), `concurrency-papel` (8, D-083) y las de
+reversión anteriores encadenadas; navegador `425_ventas_papel` (4 pruebas: interruptor, PIN y su límite de 15 minutos,
+una nota, «ya estaba», la parecida de otra nota, quien cobró ya no está en el equipo, caja abierta, parecida de una
+caja, anular, «Asentar» y el primer día de los libros, mes cerrado, Ventas con su menú igual y la línea solo encendida,
+Reloj en español) y las que tocan las mismas páginas. Las dos revisiones del 9 de diciembre se repitieron contra la
+versión corregida.

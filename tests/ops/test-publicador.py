@@ -26,9 +26,12 @@ import shutil
 import subprocess
 import sys
 import socket
+import ssl
 import tempfile
 import threading
 import time
+import http.client
+import urllib.error
 import urllib.parse
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -68,7 +71,8 @@ def png(n):
 # ---------------------------------------------------------------- the stand-in
 class Estado:
     publicacion = None        # the answer of rpc/sitio_publicacion (dict), or an int (that status), or 'cuelga' (no answer
-                              # within the client's time), or 'basura' (200 with a page that is not JSON)
+                              # within the client's time), or 'basura' (200 with a page that is not JSON), or
+                              # ('estado', status, body) (that status with that body: PostgREST's JSON error with its code)
     vivo = None               # the answer of rpc/sitio_vivo?p_pagina=publicador: None = as the database would give it (from
                               # publicacion), or an int (that status), or 'cuelga' / 'basura' as above
     fotos = {}                # '/storage/v1/object/public/<bucket>/<path>' -> bytes, or an int (that status), or ('redirige', url),
@@ -108,6 +112,9 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             return True
         if isinstance(p, int):
             self.responder(p, b'{"message":"falla de prueba"}')
+            return True
+        if isinstance(p, tuple) and p[0] == 'estado':
+            self.responder(p[1], p[2])
             return True
         return False
 
@@ -792,7 +799,9 @@ try:
     falto.close()
     with open(os.path.join(s9, '..', 'origen-caido.json'), 'w') as f:
         json.dump({'url': 'http://127.0.0.1:%d' % puerto, 'clave': ANON}, f)
-    casos = [('402 (the incident\'s restriction)', 402, None), ('429', 429, None), ('500', 500, None), ('504', 504, None),
+    casos = [('402 (the incident\'s restriction)', 402, None), ('429', 429, None), ('500 with no PostgREST code (Supabase\'s front door)', 500, None),
+             ('504', 504, None), ('500 with PostgREST\'s code of a lost connection (08006)', ('estado', 500, b'{"code":"08006","message":"x"}'), None),
+             ('503 PGRST002 (no schema cache: the database unreachable)', ('estado', 503, b'{"code":"PGRST002","message":"x"}'), None),
              ('no answer in time', 'cuelga', None), ('503 only to the whole read', 503, {'v': 1, 'now': '2026-12-11T22:00:00+00:00', 'sello': '0' * 64})]
     antes = todo(s9)
     for i, (label, pub, vivo) in enumerate(casos):
@@ -804,10 +813,13 @@ try:
     ok(code == 0 and '**Supabase no responde:** ' + COPIA in out, 'P24 Supabase silent, no connection at all: green, the copy kept', out)
     eq(todo(s9), antes, 'P24 … none of them wrote anything')
 
-    # the publisher's OWN failures stay red on every run, outage or not, and write nothing
+    # the publisher's OWN failures stay red on every run, outage or not, and write nothing: also a 5xx that carries the
+    # code of an error raised inside the café's own function (amendment to D-083: before it, «500» was always an outage)
     for label, pub, vivo, patron in [
             ('a 404 (its function missing)', 404, None, r'\(404'),
             ('a 401 (the key refused)', 401, None, r'\(401'),
+            ('a 500 from the café\'s own function (XX000)', ('estado', 500, b'{"code":"XX000","message":"x"}'), None, r'\(500'),
+            ('a 500 from the café\'s own function (57014, its statement timed out)', ('estado', 500, b'{"code":"57014","message":"x"}'), None, r'\(500'),
             ('an answer that is not JSON', 'basura', {'v': 1, 'now': '2026-12-11T23:30:00+00:00', 'sello': '0' * 64}, r'no se pudo leer la publicación'),
             ('a forged answer (a text that is not what its stamp says)', 'forjada', None, r'no corresponde a su contenido')]:
         if pub == 'forjada':
@@ -852,7 +864,10 @@ try:
     eq(sorted(set(c for _, c, _ in corrida)), [0], 'P24 Supabase silent again within a day of the last red run: green')
     code, out = vuelta(s9, '2026-12-12T07:50:00+00:00')
     ok(code == 4 and 'ya pasó de 8 horas' in out, 'P24 … red once the copy (read 23:50) passes 8 hours', out)
+    ok('Sin respuesta desde algún momento después de que volvió a responder, el viernes 11 de diciembre de 2026, 17:50' in out
+       and 'hace poco' not in out, 'P24 … saying it began some time after Supabase answered again (never «hace poco»)', out)
     eq((man(s9).get('corte') or {}).get('desde'), '2026-12-12T07:50:00+00:00', 'P24 … a new outage, from this run on')
+    eq((man(s9).get('corte') or {}).get('tras'), '2026-12-11T23:50:00+00:00', 'P24 … begun after the previous one ended')
 
     # back with a change: published, the outage closed; forgotten once its last red run is more than a day old
     Estado.publicacion = lectura(ahora='2026-12-12T08:00:00+00:00', precio=2700)
@@ -872,6 +887,70 @@ try:
     code, out = vuelta(s9, '2026-12-13T23:00:00+00:00', '--latido', '12')
     ok(code == 4 and 'ya pasó de 14 horas' in out, 'P24 --latido 12: red when the copy passes 14 hours', out)
     shutil.rmtree(os.path.dirname(s9), ignore_errors=True)
+
+    # P24 (round D-083's review) a SHORT outage, shorter than --latido: the first read that works closes it, with the same
+    # menu (the tiny question says «igual» and the heartbeat is not due: the manifest is written all the same)
+    s10 = nuevo()
+    Estado.publicacion, Estado.vivo, Estado.fotos = lectura(ahora='2026-12-14T14:00:00+00:00'), None, fotos_base()
+    code, out = correr(s10)
+    Estado.publicacion = 503
+    code, out = vuelta(s10, '2026-12-14T14:10:00+00:00')
+    eq(code, 4, 'P24 short outage: the first run is red')
+    Estado.publicacion = lectura(ahora='2026-12-14T14:30:00+00:00')
+    code, out = vuelta(s10, '2026-12-14T14:30:00+00:00')
+    ok(code == 0 and '**Supabase volvió a responder** (no respondía desde lunes 14 de diciembre de 2026, 08:10' in out,
+       'P24 short outage: back after 20 minutes with the same menu, said so', out)
+    eq((man(s10).get('corte') or {}).get('hasta'), '2026-12-14T14:30:00+00:00', 'P24 short outage: … and closed in the manifest')
+    eq(man(s10).get('leido_en'), '2026-12-14T14:30:00+00:00', 'P24 short outage: … with the new reading time')
+    # hourly runs with the same menu (a heartbeat every 6 hours keeps the closed outage while its red run is under a day
+    # old), then a NEW outage a day and 10 minutes after that red run: a new outage, never «more than a day» old
+    x = t('2026-12-14T15:30:00+00:00')
+    while x <= t('2026-12-15T13:30:00+00:00'):
+        Estado.publicacion = lectura(ahora=x.isoformat())
+        vuelta(s10, x)
+        x += datetime.timedelta(hours=1)
+    ok((man(s10).get('corte') or {}).get('hasta') == '2026-12-14T14:30:00+00:00', 'P24 fixture: the closed outage still in the manifest', man(s10).get('corte'))
+    Estado.publicacion = 503
+    code, out = vuelta(s10, '2026-12-15T14:20:00+00:00')
+    ok(code == 4 and '**Supabase no responde:**' in out and 'Esta vuelta queda en rojo para avisar' in out and 'hace más de un día' not in out
+       and 'Aviso de cada día' not in out, 'P24 a new outage a day after the last red run of a closed one: «no responde», never «more than a day»', out)
+    ok('Sin respuesta desde algún momento después de que volvió a responder, el lunes 14 de diciembre de 2026, 08:30' in out,
+       'P24 … and its start is only known to be after Supabase answered again', out)
+    eq({k: (man(s10).get('corte') or {}).get(k) for k in ('desde', 'tras', 'avisado')},
+       {'desde': '2026-12-15T14:20:00+00:00', 'tras': '2026-12-14T14:30:00+00:00', 'avisado': '2026-12-15T14:20:00+00:00'},
+       'P24 … the new outage remembered from this run, after the closed one\'s end')
+    shutil.rmtree(os.path.dirname(s10), ignore_errors=True)
+
+    # P24 what counts as Supabase not answering (es_caida), on the errors themselves
+    def http_err(code, body):
+        return urllib.error.HTTPError('http://x/rest/v1/rpc/sitio_publicacion', code, 'x', {}, io.BytesIO(body))
+    for label, e, want in [
+            ('500 XX000 (an error inside the café\'s function)', http_err(500, b'{"code":"XX000","message":"x"}'), False),
+            ('500 P0002', http_err(500, b'{"code":"P0002","message":"x"}'), False),
+            ('500 54000', http_err(500, b'{"code":"54000","message":"x"}'), False),
+            ('500 57014 (its statement timed out)', http_err(500, b'{"code":"57014","message":"x"}'), False),
+            ('500 PGRST300 (PostgREST misconfigured)', http_err(500, b'{"code":"PGRST300","message":"x"}'), False),
+            ('500 08006 (connection lost)', http_err(500, b'{"code":"08006","message":"x"}'), True),
+            ('500 53300 (too many connections)', http_err(500, b'{"code":"53300","message":"x"}'), True),
+            ('500 57P01 (the database shutting down)', http_err(500, b'{"code":"57P01","message":"x"}'), True),
+            ('503 PGRST001', http_err(503, b'{"code":"PGRST001","message":"x"}'), True),
+            ('504 PGRST003', http_err(504, b'{"code":"PGRST003","message":"x"}'), True),
+            ('500 with no code (the front door)', http_err(500, b'{"message":"x"}'), True),
+            ('500 with a page that is not JSON', http_err(500, b'<html>error</html>'), True),
+            ('502', http_err(502, b''), True), ('521 (Cloudflare: the origin is down)', http_err(521, b''), True),
+            ('402', http_err(402, b''), True), ('429', http_err(429, b''), True),
+            ('404', http_err(404, b'{"code":"PGRST202"}'), False), ('401', http_err(401, b''), False),
+            ('a host that does not exist (a mistyped origen.json)', urllib.error.URLError(socket.gaierror(socket.EAI_NONAME, 'Name or service not known')), False),
+            ('a name that does not resolve for now', urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN, 'Temporary failure in name resolution')), True),
+            ('a bad certificate', urllib.error.URLError(ssl.SSLCertVerificationError(1, 'certificate verify failed')), False),
+            ('TLS cut mid-handshake (wrapped)', urllib.error.URLError(ssl.SSLEOFError(8, 'EOF occurred in violation of protocol')), True),
+            ('TLS cut while reading', ssl.SSLEOFError(8, 'EOF occurred in violation of protocol'), True),
+            ('a body cut short with its Content-Length', ValueError('llegó incompleta (10 de 1000 bytes)'), True),
+            ('a chunked body cut short', http.client.IncompleteRead(b'x'), True),
+            ('an answer that is not JSON', json.JSONDecodeError('x', 'doc', 0), False),
+            ('connection refused', urllib.error.URLError(ConnectionRefusedError(111, 'Connection refused')), True),
+            ('connection reset', ConnectionResetError(104, 'reset'), True), ('timed out', TimeoutError('timed out'), True)]:
+        eq(PUBR.es_caida(e), want, 'P24 es_caida: ' + label + (' is an outage' if want else ' is the café\'s own failure (red every run)'))
 
     # P16 the GitHub workflow file: every 10 minutes, the public key only, fails visibly, never in the café's repository ----
     yml = open(os.path.join(RAIZ, 'ops', 'publicador', 'github', 'publicar.yml'), encoding='utf-8').read()

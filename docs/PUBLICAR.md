@@ -68,10 +68,13 @@ en rojo si alguna vez no lo es.
 
 **Después de publicar, avise al asistente** con la etiqueta (*agregado el jueves 10 de diciembre de 2026, D-083*). El
 asistente anota esa versión como publicada: una línea `live-release <etiqueta> <commit>` en
-`tests/rehearsal/LIVE_PAGES`, y la etiqueta y el commit en `tests/pantallas/BASE`. Desde ahí, antes de nombrarle el
-commit del paso siguiente, `tests/tools/release-contains-live.sh` rechaza cualquier commit que no traiga esa versión,
-aunque no pueda leer GitHub. La versión publicada hoy es `v2026.11.10-1` (`cb1d740`, del martes 10 de noviembre);
-`v2026.11.11-1` (`053ddbd`, D-070) tiene etiqueta pero nunca se publicó.
+`tests/rehearsal/LIVE_PAGES`, y la etiqueta y el commit en `tests/pantallas/BASE`. En el mismo cambio mueve la línea
+`live-build` de ese archivo al commit nuevo de gh-pages que dejó la publicación: es el sitio que el ensayo de las
+migraciones prueba contra la base nueva (*agregado en la enmienda a D-083*; `tests/lint.sh` y el ensayo se niegan si
+`live-build` no es la publicación de la última `live-release`). Desde ahí, antes de nombrarle el commit del paso
+siguiente, `tests/tools/release-contains-live.sh` rechaza cualquier commit que no traiga esa versión, aunque no pueda
+leer GitHub. La versión publicada hoy es `v2026.11.10-1` (`cb1d740`, del martes 10 de noviembre; su gh-pages es
+`66cb289`); `v2026.11.11-1` (`053ddbd`, D-070) tiene etiqueta pero nunca se publicó.
 
 ## Volver a la versión anterior (rollback)
 

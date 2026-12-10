@@ -5960,7 +5960,7 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     estimate is about 80 of the 90 minutes, measured on no GitHub run; `ci.yml`'s comment says so, and that a SQL step
     reaching 590 between 06:00 and 06:11 UTC waits up to 11 minutes more. *(Measured later the same day, no longer an
     estimate: «Tests» took 78 min 25 s on 6c02d43 (run #265, 48508719205, green) and 78 min 41 s on f8ae3ff (run #263,
-    48482502891): about 11 minutes under the limit. D-083 raises the limit to 120 minutes.)*
+    48482502891, red: its browser tests failed): about 11 minutes under the limit. D-083 raises the limit to 120 minutes.)*
   - **Verified:** every mutation above, each failing as said; alone, on an ICU `en-US` database (`build-db.sh` edited
     for the run and restored with `git checkout`): 620 (146), 625 (18), 630 (48), 635 (21), 590 (227), 595 (22), 600
     (262), 605 (30) and `concurrency-consultas` (23); the full `tests/run.sh` (2026-12-10, full Chromium, 80 min 43 s):
@@ -6028,10 +6028,11 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   unknown; this repository records it **true** in production (D-058/D-059, the owner's readings of Monday 2026-10-26).
   So closing the outage-day register posts that day at once; with November closed the entry is dated in December, and
   reopening later does not move it (`0013_ledger.sql`; test 540 §8). Now November is confirmed open, or reopened by the
-  accountant, **before any register close and any «Asentar»**: the recovery guide («El orden desde hoy», step 2; a new
+  accountant, **before any register close and any «Asentar»** (narrowed in the amendment below: the outage-day register
+  or any November day's; December registers close each night as usual): the recovery guide («El orden desde hoy», step 2; a new
   block «El asiento automático está encendido»), `ACTIVACION-VENTAS-PAPEL.md` §3 and §4, E-59 (1b), A-19 (2), the annex,
   and step 1 of the owner's order in the plan §4, `docs/MIGRACIONES.md` and the eight guides (the paragraph is still
-  identical in all eight: md5 `e5c3f1f6e61299af8a22bb0074651356`; MIGRACIONES' step 1 now also carries the plan's
+  identical in all eight: md5 `e5c3f1f6e61299af8a22bb0074651356`, `3814e4048cf7922f87de0c3e05fd50cb` after the amendment below; MIGRACIONES' step 1 now also carries the plan's
   version-0 calendar, so the two read the same). «Qué revisar primero» only reads; the run of «sin caja» days while the
   outage-day register stays open is explained; the wrong sentence «Con noviembre cerrado … queda por asentar» is
   replaced with a dated note. Rechecked here only in the code and the local tests: whether it is still on in production
@@ -6072,8 +6073,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   157 to 159, dated notes in D-069, D-070, D-080 and D-082, the backup guide's A.5, the site guide's risk table,
   `PRODUCTION-READINESS.md`, the Proveedores guide; «0 a 6» → «0 a 7» in four guides, the paper-sales guide, E-59 and
   E-66; E-53 without «version 7 built apart» and the withdrawn renewal date.
-- **Condition 10 · the CI time.** Measured, no longer estimated: «Tests» took 78 min 25 s on `6c02d43` (#265) and 78 min
-  41 s on `f8ae3ff` (#263) against a 90-minute limit, and a SQL step reaching 590 between 06:00 and 06:11 UTC waits up to
+- **Condition 10 · the CI time.** Measured, no longer estimated: «Tests» took 78 min 25 s on `6c02d43` (#265, green) and 78 min
+  41 s on `f8ae3ff` (#263, a failed run: its browser tests failed) against a 90-minute limit, and a SQL step reaching 590 between 06:00 and 06:11 UTC waits up to
   11 minutes more. `.github/workflows/ci.yml`: `timeout-minutes: 120`, with the measured runs in its comment.
 - **Condition 1 · version 0's timeline.** `64b7a52` (version 0 alone; its 0041 byte-identical) never ran on GitHub:
   tagging it starts its first «Tests» run, estimated at about 30 minutes (`b0ee380`, its base, took 26 min 53 s; its
@@ -6126,3 +6127,97 @@ Major technical decisions, newest last. Each one says what was decided, why, and
 - **Not done, on purpose:** nothing published, tagged, pushed or run on GitHub; no migration applied outside local test
   databases; no repository, Pages site, Cloudflare project or schedule created; `canopy-respaldos` not opened; no
   production request; no business record touched.
+- **Amendment (Thursday 2026-12-10): the review of round D-083.** Two adversarial reviewers read the integration commit
+  `ddc807a` (one the code, one the documents). Each finding was reproduced first (a script, or a test that fails on
+  `ddc807a`) and fixed on `wip/integracion` with a test that fails with the fix reverted; or rejected or left, with the
+  reason. No migration changed: 0041 is still byte-identical to `64b7a52`'s, 0047 is untouched.
+  - **Code, major · the rehearsal ran the wrong build** (fixed). `tests/rehearsal/LIVE_PAGES`'s 40-hex line, `77a5fb1`,
+    is the gh-pages build of `v2026.11.04-1` (Thursday 2026-11-05), not live since `v2026.11.08-1`; the live build is
+    gh-pages `66cb289` («Publish website» #61, Tuesday 2026-11-10 21:26 UTC, read only on GitHub today). `LIVE_PAGES`
+    gains a `live-build 66cb289…` line; the new `tests/rehearsal/live-build-check.sh` prints the build to run and
+    refuses (exit 1) a file with a `live-release` line but not exactly one `live-build` line, or whose `live-build`
+    commit is not «Publish website (<tag>)…» of the newest `live-release` (with `--strict`, a commit missing here is
+    exit 2). `live-pages.sh` runs the live build by default (fetched if missing, then checked with `--strict`) and says
+    which; `LIVE_PAGES_BUILD=antes` runs `77a5fb1` by hand. The spec now also opens the build's own pages when they
+    exist (owner: proveedores, accounting, contabilidad, insights, pantallas; accountant: contabilidad; visitor:
+    gabriel-barboza). Measured here: the live build 14 of 14 pass (1 min 38 s), 10 of them apply (the three old
+    discount-window checks and the Orders tab say «nothing to check»: that build already uses Proveedores); `antes` 14
+    of 14 (1 min 35 s), 11 apply. The pre-rules run is not added to CI (about 95 s for the one Orders check). New lint
+    23 (`tests/rehearsal/test-live-build-check.sh`, 13 cases, in throwaway repositories plus this repository's file);
+    with no `live-build` line, or with `live-build` set to `77a5fb1`, lint fails. `docs/PUBLICAR.md` «Después de
+    publicar»: the assistant moves `live-build` with the `live-release` line.
+  - **Code, minor 1 · `caja_subida_despues` flagged a note entered after the sale arrived** (fixed). Reproduced on a
+    local database: a note entered after the till sale reached the server (the page had shown it and the manager
+    confirmed «otra venta») came out as `posible_doble` true. The look-alike filter now requires
+    `pn.entered_at < o.received_at` (the label stays v3: the v3 of `ddc807a` was never pushed); the paper-sales guide
+    §3.7, `PRUEBAS.md` and E-59 say so. Test 550: 45 → 53 assertions; with `ddc807a`'s tool 1 of 53 fails (#41).
+  - **Code, minor 2 · test 550's mutants survived** (fixed). New fixture: a voided look-alike note; a note entered after
+    the sale (confirmed); sales uploaded late but voided, refunded, cancelled or unpaid. Seven mutants of the tool (the
+    `entered_at` rule, the voided-note rule, a `where true`, and the voided, unpaid, refunded and cancelled sale rules)
+    each fail 550.
+  - **Code, minor 3 · the publisher's wording for a new outage** (fixed). An outage that came back after a closed one
+    warned a day ago or more kept the old `avisado` and was called «hace más de un día»; one that came back within a day
+    was «hace poco». Now a closed outage warned a day ago or more is forgotten (a new outage: red, e-mail), and a new
+    one within the day keeps `tras` (when Supabase answered again) and says «Sin respuesta desde algún momento después
+    de que volvió a responder, el <hora>». Removing the reset fails 1 check; removing `tras` fails 2.
+  - **Code, minor 4 · no test for a short outage closing** (fixed). New case: red at 14:10, back at 14:30 («Supabase
+    volvió a responder (no respondía desde …»), `hasta` and `leido_en` 14:30; hourly runs; a new 503 the next day says
+    «Supabase no responde» without «hace más de un día». Removing both `not volvio` guards fails 6 checks.
+  - **Code, minor 5 · photo reuse** (partly fixed). `marca()` now keeps only a `Last-Modified` that parses as an HTTP
+    date (`email.utils`, now used) and is not more than an hour in the future; otherwise the next publish downloads the
+    photo whole. Test F8 (52 → 60 checks; with `ddc807a`'s script 4 of 60 fail; the fixed `BASE_FECHA` of the test,
+    which aged with the calendar, is now three days before the run). *Rejected:* binding reuse to an ETag or MD5.
+    Whoever can write gh-pages already controls every page and script published, so a forged copy there is not a new
+    risk; Supabase's ETag format cannot be checked here, and a wrong guess would silently turn every publish back into
+    whole downloads, the egress D-083 removed.
+  - **Code, minor 6 · `es_caida` misclassified** (fixed). A 5xx from the café's own function (XX000, P0002, 54000,
+    57014, PGRST300) was an outage: green for hours. Now: 402, 408, 429, 502–504 and Cloudflare's 520–530 are an outage;
+    another 5xx is an outage only with no PostgREST code (Supabase's front door) or with one that says the database
+    cannot be reached (PGRST000–003, SQLSTATE classes 08, 53, 57P0x); a host that does not exist (EAI_NONAME/EAI_NODATA)
+    and a bad certificate are the café's own failure (red every run); a handshake cut short (`SSLEOFError`) and an
+    answer cut short («llegó incompleta») are an outage. This differs from the reviewer in one point, on purpose: a 5xx
+    with no code counts as an outage. New P24 cases and a 29-case `es_caida` table; the publisher's tests go 206 → 253;
+    with the old 5xx rule 9 of 253 fail, with `ddc807a`'s `publicar.py` 18. Supabase's real error bodies during an
+    outage were not seen here. `ops/publicador/README.md` and the site guide list the new classes.
+  - **Code, minor 7 · two guard self-tests passed for the wrong reason** (fixed). Lint 18's last case would also have
+    exited 2 with a guard that skips a missing recorded release (its file listed no known build, which alone exits 2);
+    it now lists one and checks the message «is not in this repository», so such a guard fails it (still 15 cases). «No
+    tocar»'s self-test never had `pages.yml` changed in the index alone: a new case does (lint 22: 10 → 11 cases), and a
+    guard that looks only at the working tree fails it.
+  - **Documents, major 1 · «antes de cerrar ninguna caja» was too broad** (fixed). The owner's order step 1 in the eight
+    guides now reads: November open or reopened before closing the outage-day register or any register of a November
+    day, and before any «Asentar»; a December day's register, once open, closes every night as usual. The paragraph is
+    still identical in all eight: md5 `3814e4048cf7922f87de0c3e05fd50cb` (it was `e5c3f1f6…`), computed with
+    `awk '/^\*\*El orden de todo\*\*/{p=1} p&&/^$/{exit} p' <guía> | md5sum` (the paragraph's lines up to the blank
+    line). The same in `docs/MIGRACIONES.md` and the plan §4 step 1 (identical), the recovery guide («Qué revisar
+    primero» 4, «El orden desde hoy» 2), `ACTIVACION-VENTAS-PAPEL.md` §2.4 and §4.4, E-59 (1b) and the checklist.
+  - **Documents, major 2 · `64b7a52` carries the old reports** (fixed). Its `recuperacion-interrupcion.sql` looks back
+    14 days and its `ventas-papel.sql` is v2 without `caja_subida_despues`; both copies of the recovery report say «v3».
+    The guides (MIGRACIONES and plan step 1, `ACTIVACION-VENTAS-PAPEL.md` §1, §4.3 and §6, the recovery guide's status,
+    «Qué revisar primero» 1 and 6.2) say to take both reports from the integration branch (`claude/proveedores`, PR #8,
+    once the assistant pushes this round: today GitHub's copy of that branch is also the old one) and to check the
+    `as dias` ▶ line at `45` and `ventas-papel.sql`'s line 2 ending «· v3». The 6.2 check «arriba debe decir v3» is
+    replaced: the output's «dias» must start before 2026-11-24. E-49 and E-59 say the same.
+  - **Documents, major 3 · the backup expiry was filed under «Plazos que ya pasaron»** (fixed). `respaldo.yml` (this
+    repository's copy) runs at 02:17 Costa Rica and keeps each copy 14 days, so the copies of 26, 27, 28 and 29 November
+    expire on Thursday 10 (today), Friday 11, Saturday 12 and Sunday 13 December, about 02:17. The recovery guide opens
+    with a dated «Urgente, con fecha» block; section 7 item 8 and the note of 9 December say the same. Deduced from the
+    file, not seen on GitHub.
+  - **Documents, minors** (fixed): weekdays added in the recovery guide's status block and section 7, the paper-sales
+    guide, MIGRACIONES and the plan («lunes 26 de octubre»); «desde hoy, jueves 10» is «desde el jueves 10 de
+    diciembre»; the paper-sales guide §4 says «Los puntos 1 a 3, 6 y 9 solo leen; el 7 puede pedir cambiar el primer día
+    de los libros y el 8 sube un archivo al repositorio privado» (9, `production-snapshot.sql`, also only reads) and
+    «Anote cuatro respuestas»; `PRUEBAS.md` quotes «Esta nota ya estaba registrada. Nada se registró dos veces.» and the
+    guide «guardando N»; the aguinaldo note says that while that pay period waits the system refuses to post the
+    aguinaldo (`pending_payrolls`, `0026_payroll_cr.sql`), so if version 0 is late for Sunday 20 December the accountant
+    pays it outside the system and it is recorded afterwards (also A-23); E-44 is dated «Monday 2026-11-09 at 22:04
+    Costa Rica (2026-11-10 04:04 UTC)», with `v2026.11.10-1` the next day, and «Both» is capitalised (GitHub's run
+    times, read only); run #263 (`f8ae3ff`, 78 min 41 s) is marked as failed (its browser tests) here, in D-082's note,
+    the checklist and `ci.yml`'s comment; the recovery guide's two broken wraps are reflowed to 120 columns.
+    `PRUEBAS.md`'s rehearsal paragraph says which build runs and that the «páginas en vivo 14 y 14» of earlier runs were
+    `77a5fb1`.
+  - **Left:** the live build's Orders flow in Proveedores is loaded by the spec but not exercised (it would be new test
+    development); Supabase's real outage bodies; the reviewers' other points are covered above.
+  - **Verified:** listed in `docs/PRUEBAS.md`, «Cierre de las brechas de la auditoría (D-083)», «Enmienda».
+  - **Commits:** one commit on `wip/integracion` after `ddc807a`, with the code, the tests and these documents. Nothing
+    published, tagged, pushed or run on GitHub (only read-only GETs of this public repository's run times).

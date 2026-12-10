@@ -169,8 +169,20 @@ class SinCambios(Exception):
 
 
 def marca(v):
-    """a Last-Modified worth keeping and sending back: a short single line"""
-    return v if isinstance(v, str) and 0 < len(v) <= 200 and '\n' not in v and '\r' not in v else None
+    """a Last-Modified worth keeping and sending back: a short single line that reads as an HTTP date, not later than now
+    (an hour of clock difference allowed). A bogus or future date, in a list altered on gh-pages or from a server, never
+    pins a copy (a future If-Modified-Since would get 304 for every upload before it): the photo is downloaded whole"""
+    if not (isinstance(v, str) and 0 < len(v) <= 200 and '\n' not in v and '\r' not in v):
+        return None
+    try:
+        d = email.utils.parsedate_to_datetime(v)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if d is None:
+        return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=datetime.timezone.utc)
+    return v if d <= datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1) else None
 
 
 def pedir_foto(url, desde=None, cuenta=None):

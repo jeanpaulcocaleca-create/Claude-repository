@@ -494,9 +494,16 @@ del total completo sin guardar nada, ni la entrega; el encargado paga lo que se 
 documenta la factura registrada en Proveedores (S/N); el camino nuevo: un segundo proveedor para un artículo, un pedido
 de 2 cajas de 12, recibido por una persona en turno con «Recibe en este aparato» (+24), su factura y su pago por SINPE →
 «Pagado»; y la salida de esa persona termina su sesión. `compare.py` exige las ocho revisiones de Proveedores de
-`consistency-check.sql` en 0 ese día, y cuenta `work_sessions` entre las tablas de llaves que `anonimizar.sql` vacía. Las páginas publicadas (`77a5fb1`,
-`tests/rehearsal/LIVE_PAGES`) se prueban sobre la copia con la 0040, con su pestaña «Pedidos» (14 pruebas), y la página
-nueva sobre el café vacío (`tests/rehearsal/reset-pages/`).
+`consistency-check.sql` en 0 ese día, y cuenta `work_sessions` entre las tablas de llaves que `anonimizar.sql` vacía. Las páginas de la versión publicada hoy (la línea `live-build` de
+`tests/rehearsal/LIVE_PAGES`: el gh-pages `66cb289` de `v2026.11.10-1`) se prueban sobre la copia con la 0040: 14
+pruebas, de las que 10 aplican a esa versión (las 3 de la ventana de descuentos vieja y la pestaña «Pedidos» dicen
+«nada que revisar»: esa versión ya usa Proveedores), con sus páginas propias (Proveedores, Contabilidad, Pantallas, la
+de don Gabriel); y la página nueva sobre el café vacío (`tests/rehearsal/reset-pages/`). A mano, con
+`LIVE_PAGES_BUILD=antes`, las de `77a5fb1` (v2026.11.04-1, de antes de las reglas), donde la pestaña «Pedidos» sí
+aplica (11 de 14). *Corregido en la enmienda a D-083 (jueves 10 de diciembre):* hasta entonces el ensayo corría
+`77a5fb1`, que ya no está publicado desde `v2026.11.08-1`; las «páginas en vivo 14 y 14» de las corridas anotadas
+abajo antes de esa enmienda son las de `77a5fb1`, salvo la revisión a mano contra `66cb289` de la integración de las
+versiones 5 y 6.
 
 ## Pruebas automáticas de las ventas en papel (versión 0 del plan del corte, 0041, D-072)
 
@@ -530,13 +537,13 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
   - No cambia ningún registro del negocio (las notas, sus ventas, el inventario), y las tablas siguen protegidas.
   - Con la 0041 revertida (la 0047, la 0046, la 0045, la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`, las seis funciones de las páginas y las siete de la 0046; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
   - La 0041 se aplica otra vez igual: empieza apagada y no registra hasta encenderla, y sigue sabiendo la nota registrada.
-- `tests/sql/550_ventas_papel_herramienta.test.sql` (41; 45 desde D-083): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, dos ventas de Caja con un número de nota en «Nombre o mesa», y ventas de Caja que subieron tarde, después de registrar notas de su día. Comprueba:
+- `tests/sql/550_ventas_papel_herramienta.test.sql` (41; 45 desde D-083; 53 desde su enmienda): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, dos ventas de Caja con un número de nota en «Nombre o mesa», y ventas de Caja que subieron tarde, después de registrar notas de su día. Desde la enmienda a D-083, también: una nota anulada parecida a una de esas ventas, una nota registrada después de que la venta subió (confirmada como otra venta), y ventas que subieron tarde pero no cuentan (anulada, devuelta, cancelada, sin pagar). Comprueba:
   - una fila con una celda de JSON válido y sus siete partes en orden (`info`, `dias`, `notas`, `caja_con_numero`, `caja_subida_despues`, `rechazadas`, `bitacora`);
   - «solo_lectura: on», la versión v3, la migración (la más nueva aplicada: la prueba la compara con la mayor de `canopy.migrations`) y el interruptor con su aprobación;
   - por día: la caja, el papel por forma de pago, lo que falta en los libros (₡1 300 en 1120) y `al_dia`;
   - cada nota con su recibo, sus marcas y las parecidas confirmadas con su porqué, y la anulada con cuándo y por qué;
   - `caja_con_numero`: la nota que sería cada venta de Caja y si también entró del papel (`posible_doble`);
-  - `caja_subida_despues` (D-083): cada venta de Caja vigente de un día con notas que llegó al servidor después de la primera nota registrada de ese día, con su recibo y su marca «llegó tarde», cuándo se marcó y cuándo subió, y al lado las notas parecidas de ese día (mismo total y forma de pago a menos de una hora, o los mismos productos), con `posible_doble`; una venta subida antes de las notas no sale;
+  - `caja_subida_despues` (D-083): cada venta de Caja vigente de un día con notas que llegó al servidor después de la primera nota registrada de ese día, con su recibo y su marca «llegó tarde», cuándo se marcó y cuándo subió, y al lado las notas parecidas de ese día (mismo total y forma de pago a menos de una hora, o los mismos productos), con `posible_doble`; una venta subida antes de las notas no sale; desde la enmienda a D-083, solo cuentan las notas parecidas vigentes registradas **antes** de que la venta subiera (una registrada después ya tenía la venta a la vista y se confirmó como otra venta; una anulada no cuenta), y la prueba comprueba ahora que no salen las ventas anuladas, devueltas, canceladas o sin pagar (antes ninguna prueba lo miraba);
   - las negadas con su motivo en español y la venta que ya la tiene;
   - el correo de quien encendió, tapado; sin PIN;
   - ninguna tabla cambia (conteo y md5), y toda escritura, también `acct.post_day`, se rechaza.
@@ -562,7 +569,7 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
 No son parte del ensayo. Corren con `tests/run.sh` sobre la base de prueba local y la imitación local de Supabase (`tests/e2e/gateway.js`), nunca sobre producción. Una línea por archivo; entre paréntesis, las comprobaciones de la última corrida (2026-12-09).
 
 - `tests/sql/concurrency-papel.sh` (8, D-083): con dos conexiones a la vez, en una base propia, dos encargados
-  registran la misma nota de papel: una queda, la otra contesta «ya registrada» y queda anotada; en orden fijo, la
+  registran la misma nota de papel: una queda, la otra contesta que ya estaba (la página dice «Esta nota ya estaba registrada. Nada se registró dos veces.») y queda anotada; en orden fijo, la
   segunda espera a la primera; dos notas distintas a la vez, las dos quedan, sin bloqueo mutuo.
 - `tests/sql/560_fotos_tope.test.sql` (18):
   - La 0042 deja el depósito `menu-photos` público, con 1 MB por archivo y solo JPEG, PNG y JSON, y guarda lo que tenía antes.
@@ -848,8 +855,13 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
   - S8 también en la Pantalla B (una diapositiva de producto) y en el tablero viejo: cada página tiene su propia copia de la regla, y cambiarla en cualquiera de las dos hace fallar la prueba (comprobado).
   - `370_pantalla_menu` (34), `380_pantalla_promos` (31), `390_pantallas_admin` (27) y `445_fotos_publicas` (9) siguen pasando con el sello y la copia de cada foto juntos.
 - **lint 18** (`tests/tools/test-release-contains-live.sh`, 9 casos; 15 desde D-083, en repositorios de prueba desechables, sin red): la comprobación que el asistente corre antes de nombrar un commit para publicar (`tests/tools/release-contains-live.sh`) dice 0 solo si el commit contiene el de la versión publicada hoy, 1 si no (por ejemplo, la versión 0 sola después de publicada la versión 1) y 2 si no puede saberlo (sin `gh-pages`, un mensaje de publicación escrito a mano, un nombre que no es un commit), salvo que no contenga una versión anotada como publicada en `tests/rehearsal/LIVE_PAGES` (una línea `live-release <etiqueta> <commit>`, D-083): entonces 1, aun sin `gh-pages`.
-- **lint 22** (`tests/pantallas/test-no-tocar.sh`, 10 casos, D-083, en un repositorio de prueba desechable): la línea
-  «ok» de `tests/pantallas/no-tocar.sh` dice si `pages.yml` cambió frente a la versión publicada, y nunca lo contrario.
+- **lint 22** (`tests/pantallas/test-no-tocar.sh`, 10 casos, D-083; 11 desde su enmienda, en un repositorio de prueba
+  desechable): la línea «ok» de `tests/pantallas/no-tocar.sh` dice si `pages.yml` cambió frente a la versión publicada,
+  y nunca lo contrario, también cuando el cambio está solo en el índice.
+- **lint 23** (`tests/rehearsal/test-live-build-check.sh`, 13 casos, enmienda a D-083, en repositorios de prueba
+  desechables y con el `LIVE_PAGES` de este repositorio): `tests/rehearsal/live-build-check.sh` da la versión que el
+  ensayo prueba (la línea `live-build`) y se niega si falta, si hay más de una o si no es la publicación de la última
+  `live-release`.
 - **lint 19:** la regla para volver al plan gratuito es un solo texto: el bloque entre `<!-- regla-volver` y `<!-- fin regla-volver -->` es idéntico en `docs/VOLVER-AL-PLAN-GRATUITO.md` (3.D) y `docs/ACTIVACION-AVISOS.md` (paso 6).
 - **Ensayo:** pasa, con la 0044 en la cadena de migraciones (las páginas en vivo y las del reinicio).
 - **Corrida completa** (`tests/run.sh`, 9 de diciembre, en el árbol integrado de las versiones 0 a 4, con Chromium
@@ -1145,7 +1157,7 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
 
 **Pruebas del publicador, del vigía y del respaldo**
 
-- **`tests/ops/test-publicador.py` (113; 137 desde la revisión, D-082; 146 desde la segunda revisión; 206 desde D-083):** el
+- **`tests/ops/test-publicador.py` (113; 137 desde la revisión, D-082; 146 desde la segunda revisión; 206 desde D-083; 253 desde su enmienda):** el
   publicador, con una base de Supabase de
   prueba dentro del mismo programa (solo la biblioteca estándar de Python).
   - Rechaza la llave secreta.
@@ -1170,13 +1182,20 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     2 MB): el primer día baja solo las otras fotos y 16 bytes, guarda la fecha de cada rechazo, y los días 2 a 4 pide
     «si cambió desde entonces» y recibe 304 con 0 bytes; un servidor sin fechas cuesta 16 bytes; después de volver a
     subirla, se copia; P23: un 401, un 402 y un 403 se vuelven a pedir a los 10 minutos, un 404 al día.
-- **`tests/ops/test-copiar-fotos.py` (52, D-083):** la copia de fotos de «Publish website», con una imitación de
+- **`tests/ops/test-copiar-fotos.py` (52, D-083; 60 desde su enmienda):** la copia de fotos de «Publish website», con una imitación de
   Supabase dentro del mismo programa: la primera publicación baja todo y anota la fecha de cada foto; la segunda, sin
   cambios, pregunta «¿cambió desde esa fecha?», recibe 304 y baja 0 bytes; solo se bajan las fotos nuevas o cambiadas;
-  una copia que no coincide con su huella o sin fecha se baja entera; el corte y una foto que falla siguen igual.
+  una copia que no coincide con su huella o sin fecha se baja entera; el corte y una foto que falla siguen igual. Desde
+  la enmienda (F8): una fecha que no es fecha o que está en el futuro no se guarda, y esa foto se baja entera la próxima
+  vez.
 - **`tests/ops/test-publicador.py`, P24 (D-083):** Supabase sin responder, con un reloj simulado: en rojo solo la
   primera corrida del corte, la que pasa de 8 horas (14 con `--latido 12`) y una por día; en verde las demás, con
-  «Supabase no responde: se mantiene la copia publicada de <hora>»; las fallas propias, en rojo cada vez.
+  «Supabase no responde: se mantiene la copia publicada de <hora>»; las fallas propias, en rojo cada vez. Desde la
+  enmienda: un 500 con un código de la función del café (XX000, 57014) en rojo cada vez; un 500 con 08006 y un 503
+  PGRST002, caída; un corte corto que vuelve (14:10 → 14:30) y otro al día siguiente, sin «hace más de un día»; un corte
+  nuevo dentro del día dice «Sin respuesta desde algún momento después de que volvió a responder»; y una tabla de 29
+  casos de `es_caida` (nombre que no existe, certificado inválido, conexión cortada en el saludo TLS, respuesta
+  incompleta, 520 a 530).
 - **`tests/ops/test-vigia.js` (106):** además de lo de la versión 4, la copia publicada.
   - Avisa una vez si la copia está quieta 8 horas o no se puede leer dos veces, y una vez a la vuelta.
   - Una dirección mal escrita nunca detiene la vigilancia de la base.
@@ -1330,6 +1349,31 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     470 (74), 500 (134), 520 (59), 525 (28), 530 (55), 540 (128), 545 (26), 550 (45), 565 (20), 575 (20), 585 (17),
     595 (23), 605 (31), 625 (19) y `concurrency-papel` (8), todas pasan;
   - después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
+  - **Enmienda** (jueves 10 de diciembre, la revisión de esta ronda sobre `ddc807a`; D-083, «Amendment»; ninguna
+    migración cambió):
+    - cada prueba nueva, comprobada contra el código de antes: la 550 con la herramienta de `ddc807a` falla 1 de 53 (la
+      41: la nota registrada después de que llegó la venta salía como posible doble; en una base local, antes
+      `True ['P07-002']`, ahora `False []`); siete mutantes de la herramienta (la regla de `entered_at`, la nota
+      anulada, un `where true` y las ventas anuladas, sin pagar, reembolsadas y canceladas) hacen fallar la 550 cada
+      uno; el publicador con la regla vieja de los 5xx falla 9 de 253 y con el `publicar.py` de `ddc807a` falla 18; sin
+      olvidar el corte cerrado avisado hace un día o más falla 1, sin `tras` fallan 2, sin las dos guardas `not volvio`
+      fallan 6; la copia de fotos con el `copiar-fotos.py` de `ddc807a` falla 4 de 60; el lint 23 falla sin la línea
+      `live-build` y con `live-build` en `77a5fb1`; con una guarda que se salta la versión publicada que falta, la
+      prueba vieja del lint 18 pasaba y la nueva falla; con «no tocar» mirando solo el árbol, falla el caso nuevo del
+      índice;
+    - corrida completa (`tests/run.sh`, Chromium completo, 80 min 47 s): lint; SQL 92 de 92 (550 53, `concurrency-papel`
+      8); respaldo; vigía 106, consumo 230, publicador 253 y copia de fotos 60; ensayo 0000–0047 (páginas en vivo de
+      `66cb289`, la última que publicó «Publish website», según GitHub; 14 y 14: en cada corrida 10 se aplican y 4 dicen
+      «nothing to check»; café vacío 2); navegador 517 pasan y 2 fallan, solo `320_home_reviews` R2 y R3 (corrida sola
+      después, fallan igual: las páginas de reseñas no se alcanzan desde esta máquina); «no tocar», pasa, frente a
+      `v2026.11.10-1` (`cb1d740`);
+    - ninguna prueba de `tests/e2e` cambió: siguen siendo 519. Solo cambió la del ensayo de las páginas en vivo;
+    - el navegador sin cabeza que usa GitHub (Chrome for Testing 158.0.8127.88, con `CI`): el ensayo de las páginas en
+      vivo con `66cb289`, 14 de 14 (1 min 37 s), y a mano con `LIVE_PAGES_BUILD=antes` (`77a5fb1`), 14 de 14 (1 min
+      33 s);
+    - sola, en una base ICU `en-US` (`tests/build-db.sh` cambiado un momento y devuelto con `git checkout`): 550 (53),
+      pasa;
+    - después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
 
 ## Si algún día quiere un proyecto de pruebas permanente
 

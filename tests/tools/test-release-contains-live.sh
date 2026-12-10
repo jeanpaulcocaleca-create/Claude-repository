@@ -6,10 +6,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 g() { git -C "$1" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "${@:2}"; }
 fail=0
-expect() {  # want-exit, label, commit
+expect() {  # want-exit, label, commit, [text the output must hold]
   local out rc=0
   out="$(CANOPY_REPO="$T/clone" bash "$HERE/release-contains-live.sh" "$3" 2>&1)" || rc=$?
   if [ "$rc" -ne "$1" ]; then echo "  FAIL  release-contains-live: $2: exit $rc, wanted $1: $out"; fail=1; fi
+  if [ -n "${4:-}" ] && [[ "$out" != *"$4"* ]]; then echo "  FAIL  release-contains-live: $2: the output does not say «$4»: $out"; fail=1; fi
   [ -z "${VERBOSE:-}" ] || echo "        $2 → $rc: $out"
 }
 git init -q --bare "$T/origin.git"; git -C "$T/origin.git" symbolic-ref HEAD refs/heads/main
@@ -55,7 +56,9 @@ KNOWN="$(g "$T/dev" rev-parse gh-pages)"
 printf '# test\n%s\nlive-release v2026.12.10-1 %s\n' "$KNOWN" "$V1" > "$T/clone/tests/rehearsal/LIVE_PAGES"
 expect 1 "recorded as live, gh-pages the build from before the rules: version 0 alone" "$V0"
 expect 0 "recorded as live, gh-pages the build from before the rules: the merge" "$BOTH"
-printf '# test\nlive-release v2026.12.10-1 %s\n' "$(printf '%040d' 7)" > "$T/clone/tests/rehearsal/LIVE_PAGES"
-expect 2 "the release recorded as live is not in the repository" "$BOTH"
+# a recorded release that is not a commit here: it cannot tell, whatever gh-pages says (here the known build, which alone
+# would answer 0: only the missing commit can make this 2)
+printf '# test\n%s\nlive-release v2026.12.10-1 %s\n' "$KNOWN" "$(printf '%040d' 7)" > "$T/clone/tests/rehearsal/LIVE_PAGES"
+expect 2 "the release recorded as live is not in the repository" "$BOTH" "is not in this repository"
 [ "$fail" -eq 0 ] && echo "  ok    release-contains-live (15 cases)"
 exit "$fail"

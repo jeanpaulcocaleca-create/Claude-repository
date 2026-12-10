@@ -48,12 +48,17 @@ What it does, each run:
   workflow turns red and GitHub e-mails the owner). The pages compare the published stamps with the live ones
   (rpc/sitio_menu with the stamp they have, rpc/sitio_vivo on the TVs) on every read, so a stopped publisher never shows
   an old price as current: they read the database instead, in the same single question.
-  Supabase NOT ANSWERING (no connection, timed out, 402, 408, 429, a 5xx) is not the publisher's own failure, and a red
-  run every 10 minutes would flood the owner's mail (D-083). With a copy published, the last good copy stays and the run
-  is red (exit 4) only when the outage starts, when the copy passes --aviso-horas (by default --latido + 2: 8 hours, or
-  14 with Cloudflare, the outage watch's rule for a copy that stopped moving) and once a day after the last red one; in
-  between it is green (exit 0) and its summary says «Supabase no responde: se mantiene la copia publicada de <hora>».
-  An outage that ends and comes back within a day of the last red run is no new e-mail. The memory of the outage
+  Supabase NOT ANSWERING (no connection, a name that does not resolve for now, timed out, an answer cut short, 402, 408,
+  429, 502–504 and 520–530, a 5xx of Supabase's front door with no PostgREST code, or PostgREST's own «cannot reach the
+  database» answers: PGRST000–PGRST003, SQLSTATE classes 08 and 53 and 57P0x) is not the publisher's own failure, and a
+  red run every 10 minutes would flood the owner's mail (D-083). A 5xx that carries another PostgREST code (an error
+  raised inside the café's own rpc/sitio_publicacion, e.g. XX000, P0002, 54000, 57014) is the café's own failure, as is
+  a host name that does not exist (a mistyped origen.json) or a bad certificate: red on every run (amendment to D-083).
+  With a copy published, the last good copy stays and the run is red (exit 4) only when the outage starts, when the
+  copy passes --aviso-horas (by default --latido + 2: 8 hours, or 14 with Cloudflare, the outage watch's rule for a
+  copy that stopped moving) and once a day after the last red one; in between it is green (exit 0) and its summary says «Supabase no responde: se mantiene la copia publicada de <hora>».
+  An outage that ends and comes back within a day of the last red run is no new e-mail (its start is then only known to
+  be after Supabase answered again: «tras»); one that comes back later starts afresh. The memory of the outage
   («corte»: since when, the last red run, why) is kept where the publisher keeps the rest of its memory: in
   manifiesto.json, written only on a red run, with the same reading time and files (the pages and the outage watch see
   the same copy, as old as it is). The first read that works again rewrites the manifest and closes it. Every OWN failure
@@ -77,6 +82,7 @@ import importlib.util
 import json
 import os
 import re
+import socket
 import ssl
 import sys
 import time
@@ -113,19 +119,53 @@ class Rechazo(Exception):
 
 
 class Caida(Rechazo):
-    """Supabase does not answer (no connection, timed out, 402, 408, 429, 5xx): not the publisher's own failure. With a
-    copy published, the run is red (exit 4) only when the outage starts, when the copy passes --aviso-horas and once a
-    day; green (exit 0) in between (D-083)"""
+    """Supabase does not answer (no connection, timed out, cut short, 402, 408, 429, its front door's 5xx, PostgREST's
+    «cannot reach the database»): not the publisher's own failure. With a copy published, the run is red (exit 4) only
+    when the outage starts, when the copy passes --aviso-horas and once a day; green (exit 0) in between (D-083)"""
+
+
+# PostgREST's answers that say the database cannot be reached (https://postgrest.org/en/stable/references/errors.html):
+# its own PGRST000–PGRST003 and the SQLSTATE classes 08 (connection), 53 (insufficient resources) and 57P0x (shutting
+# down, cannot connect now). Any other code in a 5xx is an error inside the café's own function: its own failure.
+CAIDA_CODIGO = re.compile(r'^(PGRST00[0-3]|08[0-9A-Z]{3}|53[0-9A-Z]{3}|57P0[0-9A-Z])$')
+SIN_NOMBRE = {x for x in (getattr(socket, 'EAI_NONAME', None), getattr(socket, 'EAI_NODATA', None)) if x is not None}
+
+
+def codigo_postgrest(e):
+    """the «code» of PostgREST's JSON error body (a SQLSTATE or PGRSTnnn), or None for any other body or none; read once
+    and kept on the error"""
+    if not hasattr(e, 'canopy_codigo'):
+        c = None
+        try:
+            o = json.loads((e.read(65536) or b'').decode('utf-8'))
+            c = o.get('code') if isinstance(o, dict) and isinstance(o.get('code'), str) and o.get('code') else None
+        except Exception:
+            c = None
+        e.canopy_codigo = c
+    return e.canopy_codigo
 
 
 def es_caida(e):
-    """whether a failed request means Supabase is not answering (never a bad answer, a bad certificate or our own error)"""
+    """whether a failed request means Supabase is not answering (never a bad answer, an error of the café's own function,
+    a host that does not exist, a bad certificate or our own error)"""
     if isinstance(e, urllib.error.HTTPError):
-        return e.code in (402, 408, 429) or 500 <= e.code <= 599
-    if isinstance(e, urllib.error.URLError):
-        return not isinstance(e.reason, ssl.SSLError)
-    if isinstance(e, ssl.SSLError):
+        if e.code in (402, 408, 429) or 502 <= e.code <= 504 or 520 <= e.code <= 530:
+            return True
+        if 500 <= e.code <= 599:
+            c = codigo_postgrest(e)
+            return c is None or bool(CAIDA_CODIGO.match(c))      # no code: Supabase's front door, not the function
         return False
+    if isinstance(e, urllib.error.URLError):
+        r = e.reason
+        if isinstance(r, ssl.SSLError):
+            return isinstance(r, ssl.SSLEOFError)               # the connection dropped mid-handshake; never a bad certificate
+        if isinstance(r, socket.gaierror) and r.errno in SIN_NOMBRE:
+            return False                                         # the configured host does not exist: a mistyped origen.json
+        return True
+    if isinstance(e, ssl.SSLError):
+        return isinstance(e, ssl.SSLEOFError)
+    if isinstance(e, ValueError):
+        return str(e).startswith('llegó incompleta')             # an answer cut short with its Content-Length
     return isinstance(e, (TimeoutError, ConnectionError, http.client.HTTPException))
 
 
@@ -150,6 +190,8 @@ def decidir_corte(previo, ahora, aviso_horas):
         f = fecha(x)
         return f if f and f <= ahora + datetime.timedelta(minutes=5) else None     # never a date in the future
     avisado = valida(c.get('avisado'))
+    if c.get('hasta') and avisado and (ahora - avisado).total_seconds() >= AVISO_CADA:
+        avisado = None              # a closed outage warned a day ago or more: this is a new one (amendment to D-083)
     desde = valida(c.get('desde')) if not c.get('hasta') else None
     ant = fecha(previo.get('leido_en'))
     cruce = ant + datetime.timedelta(hours=aviso_horas) if ant else None
@@ -706,7 +748,7 @@ def main(argv=None):
         # (an outage that comes and goes) is not one more e-mail
         avisado = fecha((corte_previo or {}).get('avisado'))
         if avisado and (ahora_utc() - avisado).total_seconds() < AVISO_CADA:
-            manifiesto['corte'] = {k: str(corte_previo[k])[:200] for k in ('desde', 'avisado', 'motivo', 'hasta') if corte_previo.get(k)}
+            manifiesto['corte'] = {k: str(corte_previo[k])[:200] for k in ('desde', 'tras', 'avisado', 'motivo', 'hasta') if corte_previo.get(k)}
             manifiesto['corte'].setdefault('hasta', r['now'])
         for ruta, b in sorted(archivos.items()):
             destino = os.path.join(salida, ruta)
@@ -728,7 +770,7 @@ def main(argv=None):
                     os.remove(os.path.join(salida, d, nombre))
         if volvio:
             resumen('**Supabase volvió a responder** (no respondía desde %s): la copia publicada vuelve a seguir a la base.'
-                    % (hora_cr(fecha(corte_previo.get('desde'))) if fecha(corte_previo.get('desde')) else 'antes'))
+                    % sin_respuesta(fecha(corte_previo.get('desde')), fecha(corte_previo.get('tras')), 'antes'))
         if igual:
             resumen('**%s:** sin cambios desde %s; el manifiesto se vuelve a escribir con la lectura de %s.'
                     % ('Latido' if latido else 'Sin cambios', previo.get('leido_en'), r['now']))
@@ -757,6 +799,14 @@ def main(argv=None):
         return fin(3)
 
 
+def sin_respuesta(desde, tras, defecto):
+    """since when Supabase is silent, as the owner reads it: its start, or, for an outage that began while the previous
+    one was still remembered (no red run then, nothing written), «after Supabase answered again» (tras)"""
+    if tras:
+        return 'algún momento después de que volvió a responder, el %s' % hora_cr(tras)
+    return hora_cr(desde) if desde else defecto
+
+
 def corte(a, salida, previo, e, resumen):
     """Supabase silent, a copy published: it stays. Red (4) when the outage starts, when the copy passes --aviso-horas and
     once a day, writing only the outage's memory into the manifest (the same reading time and files); green (0) between"""
@@ -765,34 +815,44 @@ def corte(a, salida, previo, e, resumen):
     rojo, por_que, desde, avisado, cruce = decidir_corte(previo, ahora, horas)
     ant = fecha(previo.get('leido_en'))
     copia = hora_cr(ant) if ant else str(previo.get('leido_en'))
+    # an outage that began while the previous one (closed) was still remembered started at some moment after Supabase
+    # answered again («hasta»): no run wrote when (amendment to D-083). Kept as «tras» while this outage lasts.
+    cp = previo.get('corte') if isinstance(previo.get('corte'), dict) else {}
+    tras = fecha(cp.get('hasta') if cp.get('hasta') else cp.get('tras'))
+    if tras and tras > ahora + datetime.timedelta(minutes=5):
+        tras = None
     if not rojo:
         proximo = [avisado + datetime.timedelta(seconds=AVISO_CADA)]
         if cruce and avisado < cruce:
             proximo.append(cruce)
+        cuando = sin_respuesta(desde, tras, None)
         resumen('**Supabase no responde:** se mantiene la copia publicada de %s.' % copia)
         resumen('%s. %sYa se avisó en rojo el %s: esta vuelta queda en verde para no mandar un correo cada 10 minutos. '
                 'Si sigue igual, el próximo aviso en rojo: %s. No se escribió nada.'
-                % (str(e)[:1].upper() + str(e)[1:], ('Sin respuesta desde %s. ' % hora_cr(desde)) if desde else '',
+                % (str(e)[:1].upper() + str(e)[1:], ('Sin respuesta desde %s. ' % cuando) if cuando else '',
                    hora_cr(avisado), hora_cr(min(proximo))))
         return 0
-    c = previo.get('corte') if isinstance(previo.get('corte'), dict) and not previo['corte'].get('hasta') else {}
+    c = cp if not cp.get('hasta') else {}
     m = dict(previo)
     m['corte'] = {'desde': str(c['desde'])[:40] if desde else ahora.isoformat(timespec='seconds'),
                   'avisado': ahora.isoformat(timespec='seconds'), 'motivo': str(e)[:200]}
+    if tras:
+        m['corte']['tras'] = tras.isoformat(timespec='seconds')
     escribir(os.path.join(salida, 'manifiesto.json'), json_bytes(m))
     if por_que == 'empieza':
-        resumen('**Supabase no responde:** %s. Se mantiene la copia publicada de %s. Esta vuelta queda en rojo para avisar '
+        resumen('**Supabase no responde:** %s. Se mantiene la copia publicada de %s.%s Esta vuelta queda en rojo para avisar '
                 '(GitHub manda un correo). Mientras siga así, las vueltas siguientes quedan en verde y lo dicen aquí; otra en '
                 'rojo cuando la copia pase de %g horas%s y después una por día.'
-                % (e, copia, horas, (' (%s)' % hora_cr(cruce)) if cruce and cruce > ahora else ''))
+                % (e, copia, (' Sin respuesta desde %s.' % sin_respuesta(None, tras, None)) if tras else '',
+                   horas, (' (%s)' % hora_cr(cruce)) if cruce and cruce > ahora else ''))
     elif por_que == 'vieja':
         resumen('**Supabase no responde y la copia publicada ya pasó de %g horas:** %s. Se mantiene la copia publicada de %s. '
                 'Sin respuesta desde %s. Esta vuelta queda en rojo para avisar; la próxima en rojo, en un día si sigue igual.'
-                % (horas, e, copia, hora_cr(desde) if desde else 'hace poco'))
+                % (horas, e, copia, sin_respuesta(desde, tras, 'hace poco')))
     else:
         resumen('**Supabase sigue sin responder:** %s. Se mantiene la copia publicada de %s. Sin respuesta desde %s. '
                 'Aviso de cada día: esta vuelta queda en rojo; las demás, en verde.'
-                % (e, copia, hora_cr(desde) if desde else 'hace más de un día'))
+                % (e, copia, sin_respuesta(desde, tras, 'hace más de un día')))
     resumen('Solo se escribió la memoria del corte en manifiesto.json (la misma copia, la misma hora de lectura): el flujo '
             'la publica y después queda en rojo.')
     return 4

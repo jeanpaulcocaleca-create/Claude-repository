@@ -32,6 +32,8 @@ expect 0 "pages.yml changed in the working tree (it is on CHANGED)" "(pages.yml 
 expect 0 "pages.yml changed: the counts" "1 cambiado(s) y 0 nuevo(s)" "y pages.yml idénticos byte a byte"
 g add -A
 expect 0 "pages.yml changed in the index too" "(pages.yml cambiado, está en la lista)" "pages.yml idéntico"
+git -C "$T/repo" show HEAD:.github/workflows/pages.yml > "$T/repo/.github/workflows/pages.yml"
+expect 0 "pages.yml changed in the index only (the working tree back to its bytes)" "(pages.yml cambiado, está en la lista)" "pages.yml idéntico"
 g checkout -q HEAD -- .github/workflows/pages.yml
 expect 0 "pages.yml back to its bytes" "(pages.yml idéntico)"
 echo 'inicio con la tarjeta' > "$T/repo/website/index.html"

@@ -58,25 +58,31 @@ casilla *aceptar_baja* (vacía también el historial de 14 días). Mientras no s
 de GitHub**, cada 10 minutos: acéptela pronto, o apague el flujo mientras lo resuelve. El latido semanal corre aunque
 la lectura se rechace.
 
-**Supabase no responde** (sin conexión, sin respuesta a tiempo, 402, 408, 429 o un error 5xx). Eso no es una falla
-del publicador. Si ya hay una copia publicada, se mantiene. Para no mandar un correo cada 10 minutos (D-083), solo
+**Supabase no responde** (sin conexión, sin respuesta a tiempo, una respuesta cortada a medias, 402, 408, 429, 502 a
+504, los 520 a 530 de Cloudflare, o un error 5xx sin código de PostgREST o con uno de los que dicen que la base no está
+disponible: PGRST000 a PGRST003 y los de las clases 08, 53 y 57P0; *precisado en la enmienda a D-083*). Eso no es una
+falla del publicador. Si ya hay una copia publicada, se mantiene. Para no mandar un correo cada 10 minutos (D-083), solo
 quedan en rojo tres corridas, con un correo cada una:
 
 - la primera del corte;
 - la que corre cuando la copia pasa de 8 horas (la misma regla del vigía; con Cloudflare y `--latido 12`, 14 horas);
 - después, una por día.
 
-Las demás quedan en verde. Su resumen dice «**Supabase no responde:** se mantiene la copia publicada de <hora>» y
-cuándo toca el próximo aviso. Si Supabase vuelve a fallar menos de un día después del último aviso, no hay correo
-nuevo hasta que la copia pase de 8 horas. La memoria del corte (desde cuándo, el último aviso, por qué) queda en
+Las demás quedan en verde. Su resumen dice «**Supabase no responde:** se mantiene la copia publicada de <hora>» y cuándo
+toca el próximo aviso. Si Supabase vuelve a fallar menos de un día después del último aviso, no hay correo nuevo hasta
+que la copia pase de 8 horas; entonces el resumen no sabe la hora exacta en que empezó y dice «Sin respuesta desde algún
+momento después de que volvió a responder, el <hora>». Si vuelve a fallar un día o más después del último aviso, es un
+corte nuevo: corrida en rojo y correo. La memoria del corte (desde cuándo, el último aviso, por qué) queda en
 `manifiesto.json`, en la clave `corte`. Se escribe solo en las corridas en rojo, con la misma hora de lectura y los
 mismos archivos: las páginas y el vigía ven la misma copia, con su edad real. La primera lectura que funciona cierra el
 corte, y el resumen dice «Supabase volvió a responder». Sin ninguna copia publicada todavía, cada corrida queda en rojo.
 
 Las fallas propias del publicador siguen en rojo **en cada corrida**: una lectura rara o falsificada (la lista de
-arriba), un 401, 403 o 404, una respuesta que no es JSON, un error inesperado o una publicación en `gh-pages` que
-falla. Esto se probó con un reloj simulado contra una imitación local de Supabase (`tests/ops/test-publicador.py`,
-P24); el flujo real en GitHub no se probó.
+arriba), un 401, 403 o 404, un 5xx con otro código de PostgREST (un error dentro de la función del café, por ejemplo
+XX000 o 57014), una dirección de Supabase que no existe (mal escrita en `origen.json`), un certificado inválido, una
+respuesta que no es JSON, un error inesperado o una publicación en `gh-pages` que falla. Esto se probó con un reloj
+simulado contra una imitación local de Supabase (`tests/ops/test-publicador.py`, P24); el flujo real en GitHub no se
+probó.
 
 ## Qué hay aquí
 

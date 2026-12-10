@@ -1,7 +1,10 @@
-/* Canopy OS rehearsal · the pages that are LIVE on hanginggardencafe.com today (the gh-pages build named in
-   tests/rehearsal/LIVE_PAGES), on the copy of production after every migration (0000-0040 today). Until the new pages are
-   published, the café keeps using these: they must load and work exactly as before. Also run on the reset copy
-   (tests/rehearsal/reset-pages.sh): nothing here assumes earlier sales, so the same checks hold on the empty café. */
+/* Canopy OS rehearsal · the pages that are LIVE on hanginggardencafe.com today (the «live-build» gh-pages commit named in
+   tests/rehearsal/LIVE_PAGES), on the copy of production after every migration (0000-0047 today). Until the new pages are
+   published, the café keeps using these: they must load and work exactly as before. On the live build (v2026.11.10-1)
+   10 of the 14 apply: the three of the old discount window (gone since v2026.11.04-1) and the Inventory's Orders tab
+   (moved to Proveedores in v2026.11.08-1) say «nothing to check»; LIVE_PAGES_BUILD=antes runs the build from before the
+   release rules (v2026.11.04-1), where the Orders tab applies. Also run on the reset copy (tests/rehearsal/reset-pages.sh):
+   nothing here assumes earlier sales, so the same checks hold on the empty café. */
 'use strict';
 const assert = require('assert');
 const crypto = require('crypto');
@@ -134,9 +137,16 @@ module.exports.tests = [
         [null, '/index.html'], [null, '/m.html'], [null, '/menu.html'], [null, '/tv.html'], [null, '/room.html?r=' + room],
         [null, '/es/menu.html']
       ];
+      // the other pages of the build, when it has them (round D-083's review: Proveedores, live since v2026.11.08-1, the
+      // accounting pages and the tribute were never loaded here)
+      for (const [login, p] of [['owner', '/proveedores.html'], ['owner', '/accounting.html'], ['owner', '/contabilidad.html'],
+                                ['accountant', '/contabilidad.html'], ['owner', '/insights.html'], ['owner', '/pantallas.html'],
+                                [null, '/gabriel-barboza.html']]) {
+        if (fs.existsSync(path.join(process.env.E2E_SITE_ROOT || '', p.slice(1)))) pages.push([login, p]);
+      }
       const problems = [];
       for (const [login, path] of pages) {
-        const pg = watchApi(await page(browser, { login: login ? login.replace('owner1', 'owner') : undefined, aal: login === 'owner' ? 'aal2' : undefined }));
+        const pg = watchApi(await page(browser, { login: login ? login.replace('owner1', 'owner') : undefined, aal: login === 'owner' || login === 'accountant' ? 'aal2' : undefined }));
         await goto(pg, path);
         await quiet(2500);
         const where = (login || 'visitor') + ' ' + path;
