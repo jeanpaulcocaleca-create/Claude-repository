@@ -234,6 +234,8 @@ insert into snap520 values ('rc_rev', :'j520'::jsonb);
 \pset tuples_only off
 \pset format aligned
 select test.eq(test.s520('rc_rev', '{migrations_missing}'), '[39, 40, 41, 42, 43, 44, 45, 46, 47]'::jsonb, '2 release-check.sql: migrations_missing = [39 to 47]');
+\set hdr520 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0039.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq(test.s520('rc_rev', '{migrations_missing}'), nullif(:'hdr520', '')::jsonb, '2 the header of reversion-0039.sql says the migrations_missing that release-check.sql gives');
 select test.eq(test.s520('rc_rev', '{functions_missing}'),
                '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", '
                '"proveedor_anticipos_aplicar", "proveedor_borrador_descartar", "proveedor_borrador_guardar", "proveedor_factura_anular", "proveedor_factura_registrar", '

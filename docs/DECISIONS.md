@@ -5976,3 +5976,153 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   - **Not done, on purpose:** nothing published, tagged, pushed or run on GitHub; no migration applied outside local
     test databases; `publico` stays empty in production's `config.js`; the contract stays in `supabase/contrato/`; no
     production request; no business record touched.
+
+## D-083 · 2026-12-10 · Cierre de las brechas de la auditoría final: what the final audit of the owner's ten conditions found that the assistant could build, and what was left (nothing published, applied or created)
+
+- **Status:** on Thursday 2026-12-10 a read-only audit of the owner's ten conditions of Tuesday 2026-12-08 (on
+  `6c02d43`, «Tests» #265 green on GitHub) and a completeness critic that checked it against GitHub and the code found
+  gaps. Three builders closed the ones the assistant can build, each on its own branch from `6c02d43`:
+  `wip/d083-codigo` (code and tests, seven commits), `wip/d083-contable` (the accounting guides and the critique, two)
+  and `wip/d083-publicacion` (the live release, costs, the version-0 timeline, one). They were merged into
+  `wip/integracion` (one conflict, in `docs/DEPENDENCIES.md`, rows E-43 to E-47 and E-59: each builder's rows kept, as
+  both asked) and made coherent in one commit. Nothing was published, tagged, pushed or run on GitHub; no migration was
+  applied outside local test databases; no file under `supabase/migrations/` changed (0041 stays byte-identical to
+  `64b7a52`, 0047 is untouched, so the snapshot needs no regeneration); no production request; no business record
+  touched. Each item below names the owner's condition it serves (the audit's numbering, 1 to 10).
+- **Condition 5 · the site's publish downloaded every photo again.** Every «Publish website» re-downloaded all public
+  photos from Supabase (the audit's estimate: about 15 MB after version 2's button, 34 MB before), while
+  `docs/ACTIVACION-FOTOS.md` said each photo was copied once. Now `tools/fotos/copiar-fotos.py` keeps each photo's
+  `Last-Modified` («modificada») in `fotos/manifest.json` and `fotos-lista.js`. For a photo whose published copy matches
+  its SHA-256 it asks Storage «If-Modified-Since» that date: 304 → the same copy is published again (0 bytes); 200 → the
+  new bytes are checked and copied. A copy with a wrong SHA-256, an entry without a date or a server without
+  `Last-Modified` means a whole download, never an unconfirmed reuse. Every summary says «Bytes de fotos bajados de
+  Supabase en esta publicación: N». `pages.yml` is unchanged (it already unpacks gh-pages into `--anterior`). Test:
+  `tests/ops/test-copiar-fotos.py` (52, a stand-in Storage that honours the header and counts body bytes); with the
+  script of `8b5469a`, 21 of 52 fail. The guide's reuse bullet now separates the site's publish (asks 304) from the
+  publisher (copies once per address); E-62 has a dated note.
+- **Condition 6 · the publisher's e-mail flood during an outage.** Once version 7 runs, a Supabase outage turned every
+  10-minute run red: about 144 GitHub e-mails a day, burying the real alert. Now `ops/publicador/publicar.py` treats a
+  402, 408, 429 or 5xx, a timeout or no connection on its two reads as an outage. With a copy published, only three runs
+  are red (exit 4): the first of the outage, the one when the copy passes the heartbeat plus 2 hours (8 hours; 14 with
+  Cloudflare and `--latido 12`), and then one a day; the others are green and say «Supabase no responde: se mantiene la
+  copia publicada de <hora>» and when the next warning is due. The memory is a `corte` key in `manifiesto.json`, written
+  only on red runs; the first read that works closes it, and an outage that comes back within a day sends no new
+  e-mail. The publisher's own failures (401, 403, 404, a non-JSON or forged answer, an unexpected error, a failing
+  publish) stay red on every run. `publicar.yml` publishes the memory first and fails the run in a final «Aviso» step on
+  exit 4. Tests: P24 (a simulated clock, every 10 minutes for about 32 hours), P10, P16; the publisher's tests go from
+  146 to 206 checks, and with the files of `8b5469a` 35 of 206 fail. At the 8-hour mark the vigía also e-mails once, so
+  two e-mails may arrive together: by design. The three program files go together, from one commit (site guide, step 2):
+  an old `publicar.yml` with the new `publicar.py` would keep no outage memory and stay red on every run.
+- **Condition 3 · a till sale uploaded after its paper note.** Nothing caught it (the till's upload never looks at the
+  notes). `supabase/tools/ventas-papel.sql` is now v3, with a section `caja_subida_despues` («ventas de caja subidas
+  después de registrar notas del mismo día»): each standing till sale of a day with notes that reached the server after
+  that day's first note, with its look-alike notes and `posible_doble`. Sections, in order: info, dias, notas,
+  caja_con_numero, caja_subida_despues, rechazadas, bitacora. Test 550 (41 → 45; without the section 5 fail). The guides
+  require every till and tablet of the outage «en línea» with an empty queue before the first note, and the report run
+  again after the last upload, checked by a manager; the accountant decides each case. New
+  `tests/sql/concurrency-papel.sh` (8): the same note from two connections at once is one note, the other answers «ya
+  estaba»; two different notes both go in; without `_papel_registrar`'s advisory lock 4 fail. **Left:** two different
+  note numbers with the same total, method and time, registered at the same moment, are not compared with each other
+  (the section compares till sales with notes, not note with note).
+- **Conditions 2 and 3 · automatic posting is on.** The audit and the guides treated `ledger_auto_post` as off or
+  unknown; this repository records it **true** in production (D-058/D-059, the owner's readings of Monday 2026-10-26).
+  So closing the outage-day register posts that day at once; with November closed the entry is dated in December, and
+  reopening later does not move it (`0013_ledger.sql`; test 540 §8). Now November is confirmed open, or reopened by the
+  accountant, **before any register close and any «Asentar»**: the recovery guide («El orden desde hoy», step 2; a new
+  block «El asiento automático está encendido»), `ACTIVACION-VENTAS-PAPEL.md` §3 and §4, E-59 (1b), A-19 (2), the annex,
+  and step 1 of the owner's order in the plan §4, `docs/MIGRACIONES.md` and the eight guides (the paragraph is still
+  identical in all eight: md5 `e5c3f1f6e61299af8a22bb0074651356`; MIGRACIONES' step 1 now also carries the plan's
+  version-0 calendar, so the two read the same). «Qué revisar primero» only reads; the run of «sin caja» days while the
+  outage-day register stays open is explained; the wrong sentence «Con noviembre cerrado … queda por asentar» is
+  replaced with a dated note. Rechecked here only in the code and the local tests: whether it is still on in production
+  is the owner's reading (`asiento_automatico_al_cerrar_caja` in the recovery report).
+- **Condition 2 · the recovery report and its dates.** `recuperacion-interrupcion.sql` ships with 45 days (it stays v3):
+  it sees Tuesday 24 November until Friday 8 January 2027 (with 14 it saw it only until Tuesday 8 December). Test 530 runs
+  it with 45 and with 14 (44 → 55; with 14 shipped, 6 of 55 fail). The guides no longer ask for a hand edit: a first ▶
+  line saying 14 means an old copy. «Desde hoy ya no ve el 24» is corrected: `a_corte` always found the outage, only the
+  per-day parts lost it. The 14-day cash-detail date of each outage day, counted from the sale's time on the till
+  (`0010_fx_cash.sql`): 24 November from Tuesday 8 December … 29 November from Sunday 13 December. A-22 is reworded
+  (paper sales carry their cost on their day; only late till uploads land on the upload day). New A-23: the aguinaldo
+  (by Sunday 20 December under Ley 2412 as cited in 0026, for the accountant to confirm) and November's CCSS and INS
+  reports, which may come out short while the outage week's hours wait for «Otra semana». `VENTAS-PAPEL-FECHA-REAL.md`
+  gains its missing «Costo de ventas» section. The paper-notes page needs a connection (`sw.js` keeps only Caja,
+  Cocina, the clock and the contingency page): `ACTIVACION-VENTAS-PAPEL.md` §10.
+- **Condition 4 · the independent critique.** Its full text is filed unchanged in `docs/CRITICA-PLAN-2026-12-08.md`, with
+  a Spanish header: an AI agent wrote it, not a person; it reviewed `b0ee380`; where D-075 answers each finding; why
+  the draft companion is not filed (it differs only by D-075's corrections). It was scanned first: no secret, no
+  step-by-step abuse of a write path, so nothing was redacted. Its §2.1 sentence that abusing the read paths is «50 times
+  cheaper for an attacker» on Free stays: a cost of a read path, not a method. D-075, VOLVER and the checklist point to
+  it. Independence stays limited: AI agents reviewed, no person; the owner decides whether that is enough. The reversal
+  headers of `reversion-0041` to `0046` now count 0047 (545, 565, 575, 585, 595, 605 and 625 compare each header with
+  what `release-check.sql` gives; with the old headers 6 fail); at the integration the same for `reversion-0036` to
+  `0040`, whose headers still said `[36, 37]`, `[37]`, `[38]`, `[39, 40]` and `[40]` (450, 470, 500, 520 and 525, one
+  check each; with the old headers all five fail).
+- **Conditions 7 and 10 · which release is live.** GitHub's own records, read only: the owner published `v2026.11.10-1`
+  (`cb1d740`, D-069's card) on Tuesday 2026-11-10 at 21:26 UTC (15:26 in Costa Rica), «Publish website» #61, gh-pages
+  `66cb289`, «Tests» #245 green on the tag; `sitio-2026-11-10` → `3ed4b85` (the site before it), `sitio-2026-11-11` →
+  `66cb289` (today's site). `v2026.11.11-1` (`053ddbd`, D-070) is tagged, «Tests» #248 green, never published. Every
+  release commit of this work carries D-070's page (E-46 (5)); a commit without it is an option, not prepared. E-45 is
+  done. `tests/pantallas/BASE` moves to `v2026.11.10-1`/`cb1d740`; `tests/rehearsal/LIVE_PAGES` keeps its gh-pages line
+  (`77a5fb1`) and gains `live-release v2026.11.10-1 cb1d740…`; `tests/tools/release-contains-live.sh` refuses (exit 1) a
+  candidate that lacks a recorded live release, also without gh-pages (lint 18: 9 → 15 cases; reverted, 3 fail; on this
+  repository `HEAD`, `64b7a52` and `053ddbd` exit 0 and `c5e9590` exits 1). After every real publish the assistant adds
+  a line and moves BASE (`docs/PUBLICAR.md`, «Después de publicar»). «No tocar»'s «ok» line said «pages.yml idénticos
+  byte a byte» while `pages.yml` is on its CHANGED list; it now says it changed and is on the list (lint 22,
+  `tests/pantallas/test-no-tocar.sh`, 10 cases; with the old line 10 fail). Also corrected: E-44 to E-46, checklist rows
+  157 to 159, dated notes in D-069, D-070, D-080 and D-082, the backup guide's A.5, the site guide's risk table,
+  `PRODUCTION-READINESS.md`, the Proveedores guide; «0 a 6» → «0 a 7» in four guides, the paper-sales guide, E-59 and
+  E-66; E-53 without «version 7 built apart» and the withdrawn renewal date.
+- **Condition 10 · the CI time.** Measured, no longer estimated: «Tests» took 78 min 25 s on `6c02d43` (#265) and 78 min
+  41 s on `f8ae3ff` (#263) against a 90-minute limit, and a SQL step reaching 590 between 06:00 and 06:11 UTC waits up to
+  11 minutes more. `.github/workflows/ci.yml`: `timeout-minutes: 120`, with the measured runs in its comment.
+- **Condition 1 · version 0's timeline.** `64b7a52` (version 0 alone; its 0041 byte-identical) never ran on GitHub:
+  tagging it starts its first «Tests» run, estimated at about 30 minutes (`b0ee380`, its base, took 26 min 53 s; its
+  `ci.yml` limit is 60), not measured. The IVA return is believed due Tuesday 15 December, not confirmed (A-20). It
+  carries Proveedores (0039 and 0040 first if missing, E-60), D-070 (E-46) and the outside media host (E-57: even this
+  publish downloads 14 files from `d2ol7oe51mr4n9.cloudfront.net` with no error handling). Plan §4 step 1 «Calendario»,
+  `ACTIVACION-VENTAS-PAPEL.md` §6, MIGRACIONES step 1.
+- **Condition 8 · no new cost.** `canopy-publico` must stay public (GitHub Pages from a private repository needs a paid
+  plan, and its about 4 464 runs a month, each counted as at least a minute, would pass the 2 000 free private
+  minutes): the site guide's decision 1 and step 2, E-72, the publisher's README. The main repository stays public too
+  (a CI run takes about 80 minutes). The plan's «Costos posibles» adds Supabase compute above Micro and add-ons (outside
+  the Spend Cap) and the Spend Cap off (overages billed). `RESPALDOS.md` «Costos» adds up the private Actions minutes:
+  about 270 to 300 a month plus manual runs, of 2 000 shared by the account (an estimate). R2 needs a card on file.
+  `HANDBACK.md` §10 is marked historical; PUBLICAR's private «canopy-produccion» option gets a paid-plan note.
+- **Condition 7 · what staff will see change.** A new subsection of the plan §4, «Lo que usted y el personal verán
+  cambiar, versión por versión»: D-070 in every publish; the visible labels per version (checked against `lang.js`);
+  new photos no longer keep their original (E-61) and the button changes about 37 production photo addresses, with no
+  undo by republishing; with version 5 the new-order sound may come up to 30 s late on a hidden tab; version 7's new
+  room-page message, active even with «publico» empty.
+- **Condition 6 · the backup's database half.** `RESPALDOS.md` and the plan say it was tested only with a 402
+  simulated on the photos, never against a real restriction, and what to do when «Respaldo nocturno» is red during an
+  outage (do not rerun or delete; keep the last green copy; never restore in Supabase for this; «Respaldo inmediato»
+  when service returns, plus a copy outside GitHub).
+- **Left, and why:**
+  - *WebKit (Safari's engine, the iPads):* not installed here, and this round installs no browser; every browser test
+    ran in Chromium. The tills stay the owner's check (E-63, E-66).
+  - *A pixel test of the design (condition 7):* not built; design preservation still rests on token and CSS diffs,
+    «no tocar» and the functional browser tests.
+  - *D-072's step-1 rehearsal output:* not in the tree; tests 540 and 545 are its evidence.
+  - *Behaviour only the real services show:* Storage answering 304 and sending `Last-Modified` (if it does not, every
+    photo is downloaded whole as before, and the bytes line shows it), the publisher's workflow and GitHub's e-mails,
+    a scheduled run. Tested only against local stand-ins and a simulated clock.
+  - *Production and provider facts* (condition 9 and the accounting): whether automatic posting is still on, whether
+    November is closed, the migration level, Billing, Usage, the IVA date, the aguinaldo date: the owner and the
+    accountant only (E-47, E-49, E-50, E-60, E-65, A-19, A-20, A-23). No real measurement for the return to Free exists.
+  - *Note-against-note look-alikes at the same moment* (condition 3, above).
+  - *A release commit without D-070:* described (E-46 (5)), not prepared.
+- **At the integration** (beyond the three branches): E-59 «today 1 to 7»; the JSON key `caja_subida_despues` beside
+  the section's title in the guides and E-59; `PRUEBAS.md` for v3 (550), lint 18's sentence, 500, 520, 525 and 585;
+  the publisher README's stale «unos 90 a 190 bytes más» (the fallback answer is compact JSON, lighter than today's
+  read) and its «debe seguir público» paragraph; the site guide's same-commit note; `docs/PUBLICAR.md` «Después de
+  publicar»; the plan's «Nada corrió en GitHub» line (except «Tests» #265); dated notes in E-62 and E-73; the annex's
+  automatic-posting line; the paper-notes page's connection risk; the owner's order step 1 (above); the headers of
+  `reversion-0036` to `0040` with their checks.
+- **Verified:** listed in `docs/PRUEBAS.md`, «Cierre de las brechas de la auditoría (D-083)».
+- **Commits:** on `wip/integracion` after `6c02d43`: the builders' `084c0b0`, `4905f70`, `10e57c9`, `8b5469a`,
+  `016ffdd`, `e2e1edf`, `ff2308a` (code), `1a1eabb`, `8c4b45b` (accounting guides, critique) and `2bc1565`
+  (publication documents); the three merges `d2e9a36`, `8806cb7` and `24a33c1`; and the integration commit with these
+  documents.
+- **Not done, on purpose:** nothing published, tagged, pushed or run on GitHub; no migration applied outside local test
+  databases; no repository, Pages site, Cloudflare project or schedule created; `canopy-respaldos` not opened; no
+  production request; no business record touched.

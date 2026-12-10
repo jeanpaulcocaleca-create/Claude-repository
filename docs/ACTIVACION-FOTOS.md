@@ -69,8 +69,9 @@ sumo 13 MB (hoy 34,2 MB).
 
 ### Orden
 
-**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador;
-2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador
+(antes de cerrar ninguna caja, noviembre abierto o reabierto: el asiento automático está encendido); 2) versión 1
+publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con la 0043
 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera del horario;
 opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y revertirla

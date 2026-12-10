@@ -56,9 +56,10 @@ El diseño y sus razones: `docs/VENTAS-PAPEL-FECHA-REAL.md`. El contexto del cor
   está cerrado.
 - **Reloj de marcas › Horas y equipo › «Otra semana»:** un encargado abre cualquier semana anterior (desde el 7 de
   diciembre los días 24–29 de noviembre no salían en ninguna vista), con el mismo PIN y motivo de siempre.
-- **Informe del dueño, de solo lectura:** `supabase/tools/ventas-papel.sql` (una celda: los días, las notas con las
-  parecidas que se confirmaron, las ventas de Caja con un número de nota en «Nombre o mesa», las negadas, lo que falta en
-  los libros).
+- **Informe del dueño, de solo lectura:** `supabase/tools/ventas-papel.sql`, versión v3 (una celda, en este orden:
+  `info`; `dias`, con lo que falta en los libros; `notas`, con las parecidas que se confirmaron; `caja_con_numero`, las
+  ventas de Caja con un número de nota en «Nombre o mesa»; `caja_subida_despues`, las ventas de Caja que subieron
+  después de registrar notas del mismo día, nueva el jueves 10 de diciembre; `rechazadas`, las negadas; y `bitacora`).
 
 **No hace:** dólares, descuentos ni cortesías (el contador decide cada nota así); comprobantes de Hacienda; ventas de
 hoy (van por Caja); cambiar el cierre de caja del día del corte; cambiar una venta que ya subió una caja.
@@ -153,15 +154,16 @@ Después de registrar:
    anuladas y negadas con su motivo; quién digitó y quién aprobó; las parecidas que el encargado confirmó como otra venta
    («parecidas_confirmadas»); las ventas de Caja con un número de nota («caja_con_numero»): cada «posible_doble» true es
    la misma venta dos veces hasta que usted decida; y las «ventas de caja subidas después de registrar notas del mismo
-   día» (sección 8, paso 7), que el encargado ya cotejó: cada una que sea la misma venta que una nota la decide usted.
+   día» (`caja_subida_despues`; sección 8, paso 7), que el encargado ya cotejó: cada una que sea la misma venta que una nota la decide usted.
 8. Asienta con «Asentar desde (primer día) hasta (último día)» y confirma que cada día dice «al_dia»: true en el informe.
 9. Revisa «ajustes_por_conteo_crc» (lo que un conteo ya había encontrado): queda en «conteos y ajustes».
 10. Apaga el interruptor.
 
 ## 4. Antes (dueño): leer primero, y dos pasos del café
 
-**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador;
-2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador
+(antes de cerrar ninguna caja, noviembre abierto o reabierto: el asiento automático está encendido); 2) versión 1
+publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con la 0043
 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera del horario;
 opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y revertirla
@@ -316,7 +318,7 @@ página compara cada nota con las ventas que ya están en el sistema en ese mome
 6. Una nota mal registrada: «Anular», motivo, y regístrela de nuevo con una letra.
 7. **Al terminar todas las notas**, y otra vez después de la última subida de cualquier caja (si alguna subió algo
    después), el dueño corre `supabase/tools/ventas-papel.sql` y el encargado revisa su sección «ventas de caja subidas
-   después de registrar notas del mismo día»: cada una se coteja contra las notas en papel de ese día. Si una es la
+   después de registrar notas del mismo día» (`caja_subida_despues`): cada una se coteja contra las notas en papel de ese día. Si una es la
    misma venta que una nota, **no se toca nada**: se anota y lo decide el contador (por ejemplo «Anular» la nota, con el
    interruptor encendido, o «Devolver hoy» esa venta en Caja). Si es otra venta, se anota que se cotejó.
 
@@ -351,6 +353,11 @@ página compara cada nota con las ventas que ya están en el sistema en ese mome
 - **Un mes cerrado** lleva lo que falte al mes de hoy, sin vuelta atrás al reabrir (el control lo avisa antes).
 - **Lo que un conteo ya encontró** queda en «conteos y ajustes» del día en que se registra la nota, no en el día del
   conteo.
+- **La página de las notas necesita conexión.** `papel.html` no se guarda para abrirse sin internet (la versión 1 guarda
+  solo Caja, Cocina, el Reloj y la página de contingencia: `website/sw.js`). Se usa después del corte, con el sistema
+  en servicio. Si la conexión se corta al enviar una nota, envíela otra vez cuando vuelva: si ya había entrado, la
+  página dice «Esta nota ya estaba registrada» y nada se registra dos veces («Nunca dos veces», sección 1). *Agregado el
+  jueves 10 de diciembre (D-083).*
 - **Lo no probado:** el SQL Editor real, Safari en iPad, la impresión, la red de Supabase. Todo se probó en Chromium
   contra una copia local.
 

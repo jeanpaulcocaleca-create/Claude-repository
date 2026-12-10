@@ -146,11 +146,16 @@ mes. El cambio es pequeño:
 
 El publicador ya escribe `_headers` y `.nojekyll`, que sirven en los dos lugares.
 
+**El repositorio aparte (`canopy-publico`) debe seguir público**, con GitHub Pages o con Cloudflare. Privado, GitHub
+Pages pide un plan de pago, y sus unas 4 464 corridas al mes (cada una cuenta al menos un minuto) pasarían de los 2 000
+minutos gratis de los repositorios privados (`docs/ACTIVACION-SITIO-PUBLICO.md`, paso 2).
+
 ## Cuando el publicador se detiene
 
 Las páginas siguen mostrando lo correcto: leen la base, con la misma pregunta de cada visita. Cada visita vuelve a
-gastar lo que gasta hoy (la respuesta trae las mismas columnas que la página lee hoy, unos 90 a 190 bytes más), y las
-fotos nuevas salen de Supabase. Hay tres avisos:
+gastar lo que gasta hoy, o algo menos: la respuesta trae las mismas columnas que la página lee hoy, en JSON compacto
+(medido en la base de pruebas, por ejemplo la portada 6 704 bytes frente a 7 215; `docs/ACTIVACION-SITIO-PUBLICO.md`,
+«Riesgos»). Las fotos nuevas salen de Supabase. Hay tres avisos:
 
 1. **La corrida en rojo.** GitHub manda un correo a quien configuró el horario cuando una corrida falla. Si la causa
    es que Supabase no responde, solo al empezar, al pasar la copia de 8 horas y una vez por día («Supabase no

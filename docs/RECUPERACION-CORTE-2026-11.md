@@ -133,7 +133,8 @@ la «Anular» de Caja no sirve en esos días (la página trae la suya).
    que se tomó en este dispositivo está guardado en el sistema.» (2.1). Después, un encargado registra las notas, un día a
    la vez, cotejando contra lo que subieron las cajas.
 7. Después de la última subida de cualquier caja: `supabase/tools/ventas-papel.sql` otra vez. Un encargado revisa con el
-   contador su parte «ventas de caja subidas después de registrar notas del mismo día». El contador revisa el resto,
+   contador su parte «ventas de caja subidas después de registrar notas del mismo día» (`caja_subida_despues`). El
+   contador revisa el resto,
    asienta con «Asentar desde 24/11 hasta 29/11» (y los días «sin caja», si los hay) y apaga el interruptor; después
    cierra noviembre.
 8. Un encargado corrige las horas del corte con «Otra semana» (sección 3).

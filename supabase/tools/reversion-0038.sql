@@ -22,7 +22,8 @@
 --   guardadas; una venta que llegue después con una de ellas se revisa como una aprobación de la ventana anterior (su
 --   porcentaje fijo, 30 minutos).
 -- Se niega si la 0038 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [38]; production-snapshot.sql, migrations_applied termina en 37
+-- Después: release-check.sql dice migrations_missing = [38, 39, 40, 41, 42, 43, 44, 45, 46, 47] (las posteriores se
+--   revierten antes, de la 0047 a la 0039); production-snapshot.sql, migrations_applied termina en 37
 --   y functions_changed = [] (las tres funciones vuelven a contar como «legacy»).
 -- =====================================================================================================
 do $$

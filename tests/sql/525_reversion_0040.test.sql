@@ -122,6 +122,8 @@ select test.eq((select string_agg(key, ' ' order by key) from acct.mappings wher
 \pset tuples_only off
 \pset format aligned
 select test.eq((:'j525'::jsonb) -> 'migrations_missing', '[40, 41, 42, 43, 44, 45, 46, 47]'::jsonb, '2 release-check.sql: migrations_missing = [40 to 47] (41 to 47 reverted first)');
+\set hdr525 `cd "$(git rev-parse --show-toplevel)" && grep -oE 'migrations_missing = [[][0-9, ]*[]]' supabase/tools/reversion-0040.sql | head -1 | sed 's/^migrations_missing = //'`
+select test.eq((:'j525'::jsonb) -> 'migrations_missing', nullif(:'hdr525', '')::jsonb, '2 the header of reversion-0040.sql says the migrations_missing that release-check.sql gives');
 select test.eq((:'j525'::jsonb) -> 'functions_missing',
                '["papel_anular", "papel_asentar", "papel_dia", "papel_interruptor", "papel_interruptor_estado", "papel_registrar", '
                '"proveedor_anticipos_aplicar", "proveedor_factura_anular", "proveedor_factura_registrar", "proveedor_ficha", "proveedor_historial", "proveedor_pago_anular", '

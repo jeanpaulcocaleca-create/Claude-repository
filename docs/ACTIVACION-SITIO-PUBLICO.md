@@ -97,8 +97,9 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
 
 ## Orden
 
-**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador;
-2) versión 1 publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
+**El orden de todo** (plan, sección 4; el mismo en cada guía y en `docs/MIGRACIONES.md`): 1) versión 0 con el contador
+(antes de cerrar ninguna caja, noviembre abierto o reabierto: el asiento automático está encendido); 2) versión 1
+publicada y abierta en cada aparato; 3) respaldo en dos partes en verde; 4) vigía de caída; 5) versión 2
 publicada y su botón presionado, luego la 0041, la 0042 y la 0043 en una ventana (E-64); 6) la 0044 (con la 0043
 aplicada y un «Respaldo inmediato» en verde antes) y la versión 4; 7) la 0045 (con la 0044 aplicada, fuera del horario;
 opcional: sin ella las páginas leen como hoy; su apagado es un ajuste de Inicio que no revierte nada, y revertirla
@@ -172,6 +173,10 @@ Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar v
      ahí una llave secreta, **cámbiela en Supabase en seguida** (genere otra y deje de usar esa); borrar el archivo no
      basta.
    - `ops/publicador/github/publicar.yml`, en la carpeta `.github/workflows/` de ese repositorio.
+
+   Los tres archivos de programa (`publicar.py`, `copiar-fotos.py` y `publicar.yml`) van siempre juntos y del mismo
+   commit, también cuando el asistente le pida cambiarlos más adelante. Un `publicar.yml` viejo con un `publicar.py`
+   nuevo no guarda la memoria de un corte de Supabase: cada corrida quedaría en rojo y mandaría un correo (D-083).
 3. Settings → Actions → General → «Workflow permissions»: elija **Read and write permissions**. El flujo escribe la rama
    `gh-pages` con el permiso de cada corrida; no hace falta crear ningún token.
 4. Actions → «Publicar menú y fotos» → **Run workflow**. En unos minutos:

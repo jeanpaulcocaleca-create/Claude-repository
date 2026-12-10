@@ -13,7 +13,7 @@ No hace falta para seguir la guía (`docs/RECUPERACION-CORTE-2026-11.md`). Son d
 - Tras cerrar la caja vieja se ve «Caja cerrada» y enseguida «La caja no se ha abierto hoy.» (visto). Los días entre el corte y hoy no se pueden abrir (visto).
 - Al cancelar una cuenta: «¿Cancelar este pedido? No se pagó, así que no se cobra nada.», sin PIN, y «Pedido cancelado» (visto). Al cobrarla: «Cuenta pagada · ₡… · (forma de pago) · (mesa)» (visto).
 - La salida de dinero se ensayó con «Sale: depósito en el banco» (visto). Registrada hoy por un depósito de días atrás, queda con fecha de hoy (deducido).
-- Con el asiento automático apagado, nada se asienta hasta «Asentar» (visto).
+- Con el asiento automático apagado, nada se asienta hasta «Asentar» (visto). En producción está **encendido**, según lo leído el 26 de octubre (D-058/D-059): allí cada cierre de caja asienta su día en ese momento (guía, «El asiento automático está encendido»; *nota del jueves 10 de diciembre*).
 - La cuenta de la diferencia de caja es la 6211, Faltantes y sobrantes de caja; el fondo y la diferencia de tarjeta no se asientan (visto en los libros de la base de prueba).
 
 ## Reloj de marcas

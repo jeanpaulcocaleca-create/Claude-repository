@@ -66,6 +66,13 @@ Si el trabajo no parte de una etiqueta `v…`, o la casilla no dice PUBLICAR, se
 prueba automática revisa que lo publicado sea una versión aprobada (`tests/tools/live-site-check.sh`) y se pone
 en rojo si alguna vez no lo es.
 
+**Después de publicar, avise al asistente** con la etiqueta (*agregado el jueves 10 de diciembre de 2026, D-083*). El
+asistente anota esa versión como publicada: una línea `live-release <etiqueta> <commit>` en
+`tests/rehearsal/LIVE_PAGES`, y la etiqueta y el commit en `tests/pantallas/BASE`. Desde ahí, antes de nombrarle el
+commit del paso siguiente, `tests/tools/release-contains-live.sh` rechaza cualquier commit que no traiga esa versión,
+aunque no pueda leer GitHub. La versión publicada hoy es `v2026.11.10-1` (`cb1d740`, del martes 10 de noviembre);
+`v2026.11.11-1` (`053ddbd`, D-070) tiene etiqueta pero nunca se publicó.
+
 ## Volver a la versión anterior (rollback)
 
 - **Páginas:** repita "Publicar" eligiendo la **etiqueta anterior**. Es la misma operación con una versión

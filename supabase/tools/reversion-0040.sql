@@ -20,7 +20,8 @@
 --   están: Contabilidad sigue viendo esos pagos y sus facturas, y el libro sigue cuadrado. Un pago que todavía no se
 --   aplicó queda en la 1160 hasta que se vuelva a aplicar la 0040 (o el contador lo resuelva).
 -- Se niega si la 0040 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [40]; production-snapshot.sql, migrations_applied termina en 39
+-- Después: release-check.sql dice migrations_missing = [40, 41, 42, 43, 44, 45, 46, 47] (las posteriores se revierten
+--   antes, de la 0047 a la 0041); production-snapshot.sql, migrations_applied termina en 39
 --   y functions_changed = [].
 -- =====================================================================================================
 do $$

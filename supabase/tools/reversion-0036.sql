@@ -20,8 +20,10 @@
 -- Después: las TV nuevas siguen encendidas con los ajustes de su dirección (?tv=…) y la Pantalla B muestra solo la
 --   presentación de la marca, sin precios; pantallas.html no puede leer ni guardar nada hasta que se aplique otra vez la
 --   0036. Con la 0037 aplicada, primero supabase/tools/reversion-0037.sql (esta se niega antes). release-check.sql
---   mostrará [36, 37] en migrations_missing y las cinco funciones de las pantallas en functions_missing; es lo esperado. Aplicar otra vez
---   la 0036 devuelve todo con las TV y las diapositivas tal como quedaron.
+--   dice migrations_missing = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47] (las posteriores se revierten antes, de la
+--   más nueva a la más vieja: 0047 … 0037) y, en functions_missing, las cinco funciones de las pantallas junto con las de
+--   esas migraciones; es lo esperado. Aplicar otra vez la 0036 devuelve todo con las TV y las diapositivas tal como
+--   quedaron.
 -- =====================================================================================================
 do $$ begin
   if not exists (select 1 from canopy.migrations where version = 36) then

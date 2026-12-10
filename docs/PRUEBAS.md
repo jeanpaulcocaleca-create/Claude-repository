@@ -224,8 +224,11 @@ sobre producción. Una línea por archivo:
 - `tests/sql/490_descuentos_iva.test.sql`: el IVA y la contabilidad: la cortesía a ₡0 con su valor de lista (IVA 0,
   neto 0), la caja, los asientos, los reportes de IVA, la anulación y el reembolso; una venta sin verificar conserva su
   descuento real; la 0038 no toca ninguna regla fiscal.
-- `tests/sql/500_reversion_0038.test.sql`: `reversion-0038.sql` (las tres funciones anteriores idénticas, ningún dato
+- `tests/sql/500_reversion_0038.test.sql` (134 desde D-083): `reversion-0038.sql` (las tres funciones anteriores idénticas, ningún dato
   borrado, la 38 fuera del registro) y la 0038 aplicada otra vez (las cajas vuelven con sus puestos, llaves y cuentas).
+  Desde D-083 comprueba también que el encabezado de `reversion-0038.sql` dice el `migrations_missing` que da
+  `release-check.sql` (`[38 … 47]`); lo mismo la 450, la 470, la 520 y la 525 con los de la 0036, la 0037, la 0039 y
+  la 0040 (41, 74, 59 y 28 comprobaciones). Con los encabezados de antes, las cinco fallan.
 - `tests/sql/concurrency-descuentos.sh`: con dos conexiones a la vez, en una base propia: diez códigos equivocados
   simultáneos de una caja (se prueban exactamente tres); con los candados de los puestos ocupados, una caja detenida,
   un aparato sin registrar y otro puesto contestan igual; ningún bloqueo mutuo entre la ventana, `pin_lock_clear` y dos
@@ -378,7 +381,7 @@ sobre producción. Una línea por archivo (entre paréntesis, las comprobaciones
   pedido (sin 5103 falso; esa entrega se sigue pudiendo corregir y su factura lleva su corrección); una factura de dos
   pedidos pagada por completo deja a los dos «pagado», también cuando el pago de uno pasaba su parte, y un encargado no
   puede pagar otra vez; una entrega de la página anterior se lee en las presentaciones de su línea.
-- `tests/sql/520_reversion_0039.test.sql` (58): `reversion-0040.sql` y después `reversion-0039.sql`: cada una se niega
+- `tests/sql/520_reversion_0039.test.sql` (58; 59 desde D-083): `reversion-0040.sql` y después `reversion-0039.sql`: cada una se niega
   si su migración no está aplicada o si hay una posterior; juntas quitan las 79 funciones y los 9 disparadores nuevos,
   devuelven `supplier_invoice_save`, `supplier_payment_save` y `expense_pay` a sus textos exactos de la 0025, la 0029 y
   la 0035 y nada más, no borran datos (las siete tablas con sus
@@ -387,7 +390,7 @@ sobre producción. Una línea por archivo (entre paréntesis, las comprobaciones
   0039 y la 0040 se aplican otra vez como la primera vez, sin tocar ninguna fila de las tablas de siempre (solo copian a
   las tablas nuevas lo que la página publicada hizo mientras tanto, y nunca una presentación que el dueño cambió). Dos
   veces.
-- `tests/sql/525_reversion_0040.test.sql` (27): `reversion-0040.sql` sola: quita las 23 funciones y los dos disparadores de la 0040,
+- `tests/sql/525_reversion_0040.test.sql` (27; 28 desde D-083): `reversion-0040.sql` sola: quita las 23 funciones y los dos disparadores de la 0040,
   devuelve `supplier_invoice_save`, `supplier_payment_save` y `expense_pay` a sus textos de la 0025, la 0029 y la 0035 y
   nada más (las 56 de la 0039 siguen funcionando), no borra datos (los pagos registrados y aplicados, sus asientos, la cuenta
   1160, los mapeos y la regla ampliada quedan), Contabilidad sigue viendo los pagos aplicados; la 0040 se aplica otra vez
@@ -527,12 +530,13 @@ No son parte del ensayo: corren con `tests/run.sh` sobre la base de prueba local
   - No cambia ningún registro del negocio (las notas, sus ventas, el inventario), y las tablas siguen protegidas.
   - Con la 0041 revertida (la 0047, la 0046, la 0045, la 0044, la 0043 y la 0042 antes): `release-check.sql` da `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`, las seis funciones de las páginas y las siete de la 0046; Caja trata la venta como cualquier venta de un día pasado; Contabilidad la asienta.
   - La 0041 se aplica otra vez igual: empieza apagada y no registra hasta encenderla, y sigue sabiendo la nota registrada.
-- `tests/sql/550_ventas_papel_herramienta.test.sql` (41; 45 desde D-083): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, y dos ventas de Caja con un número de nota en «Nombre o mesa». Comprueba:
-  - una fila con una celda de JSON válido y sus seis partes en orden;
-  - «solo_lectura: on», la versión v2, la migración (la más nueva aplicada: la prueba la compara con la mayor de `canopy.migrations`) y el interruptor con su aprobación;
+- `tests/sql/550_ventas_papel_herramienta.test.sql` (41; 45 desde D-083): `supabase/tools/ventas-papel.sql`, tal como se entrega, dentro de una transacción de solo lectura. El escenario: la ventana encendida, cuatro notas (una anulada, una confirmada como otra venta que una parecida), dos negadas y una parecida sin confirmar, un día asentado antes de la última nota, dos ventas de Caja con un número de nota en «Nombre o mesa», y ventas de Caja que subieron tarde, después de registrar notas de su día. Comprueba:
+  - una fila con una celda de JSON válido y sus siete partes en orden (`info`, `dias`, `notas`, `caja_con_numero`, `caja_subida_despues`, `rechazadas`, `bitacora`);
+  - «solo_lectura: on», la versión v3, la migración (la más nueva aplicada: la prueba la compara con la mayor de `canopy.migrations`) y el interruptor con su aprobación;
   - por día: la caja, el papel por forma de pago, lo que falta en los libros (₡1 300 en 1120) y `al_dia`;
   - cada nota con su recibo, sus marcas y las parecidas confirmadas con su porqué, y la anulada con cuándo y por qué;
   - `caja_con_numero`: la nota que sería cada venta de Caja y si también entró del papel (`posible_doble`);
+  - `caja_subida_despues` (D-083): cada venta de Caja vigente de un día con notas que llegó al servidor después de la primera nota registrada de ese día, con su recibo y su marca «llegó tarde», cuándo se marcó y cuándo subió, y al lado las notas parecidas de ese día (mismo total y forma de pago a menos de una hora, o los mismos productos), con `posible_doble`; una venta subida antes de las notas no sale;
   - las negadas con su motivo en español y la venta que ya la tiene;
   - el correo de quien encendió, tapado; sin PIN;
   - ninguna tabla cambia (conteo y md5), y toda escritura, también `acct.post_day`, se rechaza.
@@ -800,7 +804,7 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
     - si la cuenta pudiera más.
   - Quitarla no deja nada.
   - Corre con el candado de la cuenta del servidor compartido (`-- cluster-lock`).
-- **`tests/sql/585_reversion_0044.test.sql` (16; 17 desde D-083):** la reversión y la vuelta a aplicar; después `migrations_missing` = `[44]`.
+- **`tests/sql/585_reversion_0044.test.sql` (16; 17 desde D-083):** la reversión y la vuelta a aplicar; después `migrations_missing` = `[44, 45, 46, 47]` (la 0047, la 0046 y la 0045 se revierten antes), el mismo que dice el encabezado de `reversion-0044.sql`.
   Desde la integración de las versiones 5 y 6 revierte antes la 0046 y la 0045, y desde la de la versión 7 también,
   primero, la 0047: `[44, 45, 46, 47]` y las siete funciones de la 0046.
 - **`tests/sql/440_pantallas.test.sql` (181):** acepta el `search_path` más seguro de `pantalla_sello`.
@@ -843,7 +847,7 @@ Entre paréntesis, las comprobaciones de la corrida completa del 9 de diciembre 
   - S8: un precio cambiado y devuelto mientras la TV baja el menú no se queda en pantalla («al día» con un precio que la base ya no tiene).
   - S8 también en la Pantalla B (una diapositiva de producto) y en el tablero viejo: cada página tiene su propia copia de la regla, y cambiarla en cualquiera de las dos hace fallar la prueba (comprobado).
   - `370_pantalla_menu` (34), `380_pantalla_promos` (31), `390_pantallas_admin` (27) y `445_fotos_publicas` (9) siguen pasando con el sello y la copia de cada foto juntos.
-- **lint 18** (`tests/tools/test-release-contains-live.sh`, 9 casos; 15 desde D-083, en repositorios de prueba desechables, sin red): la comprobación que el asistente corre antes de nombrar un commit para publicar (`tests/tools/release-contains-live.sh`) dice 0 solo si el commit contiene el de la versión publicada hoy, 1 si no (por ejemplo, la versión 0 sola después de publicada la versión 1) y 2 si no puede saberlo (sin `gh-pages`, un mensaje de publicación escrito a mano, un nombre que no es un commit).
+- **lint 18** (`tests/tools/test-release-contains-live.sh`, 9 casos; 15 desde D-083, en repositorios de prueba desechables, sin red): la comprobación que el asistente corre antes de nombrar un commit para publicar (`tests/tools/release-contains-live.sh`) dice 0 solo si el commit contiene el de la versión publicada hoy, 1 si no (por ejemplo, la versión 0 sola después de publicada la versión 1) y 2 si no puede saberlo (sin `gh-pages`, un mensaje de publicación escrito a mano, un nombre que no es un commit), salvo que no contenga una versión anotada como publicada en `tests/rehearsal/LIVE_PAGES` (una línea `live-release <etiqueta> <commit>`, D-083): entonces 1, aun sin `gh-pages`.
 - **lint 22** (`tests/pantallas/test-no-tocar.sh`, 10 casos, D-083, en un repositorio de prueba desechable): la línea
   «ok» de `tests/pantallas/no-tocar.sh` dice si `pages.yml` cambió frente a la versión publicada, y nunca lo contrario.
 - **lint 19:** la regla para volver al plan gratuito es un solo texto: el bloque entre `<!-- regla-volver` y `<!-- fin regla-volver -->` es idéntico en `docs/VOLVER-AL-PLAN-GRATUITO.md` (3.D) y `docs/ACTIVACION-AVISOS.md` (paso 6).
@@ -1302,6 +1306,29 @@ número provisional 48: ninguna prueba lo espera como migración del repositorio
     siempre); 480 a 483 tardaron 274 s (220 en la primera revisión: R7 38 s y R9 55 s); «no tocar», pasa;
   - el navegador sin cabeza que usa GitHub (Chrome for Testing 158.0.8127.88, con `CI`), un archivo a la vez: 470 (12),
     480 (5), 481 (4), 482 (3) y 483 (9), todas pasan (6 min 27 s);
+  - después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
+
+- **Cierre de las brechas de la auditoría (D-083)** (jueves 10 de diciembre, el árbol integrado de las tres ramas de
+  D-083 con los documentos; ninguna migración cambió, la 0041 sigue igual byte a byte a la de `64b7a52`):
+  - cada prueba nueva, comprobada contra el código de antes: `test-copiar-fotos.py` con el `copiar-fotos.py` de
+    `8b5469a` falla 21 de 52; el publicador con los archivos de `8b5469a` falla 35 de 206; la 550 sin la sección
+    `caja_subida_despues` falla 5; la 530 con 14 días en la herramienta falla 6; `concurrency-papel` sin el candado de
+    `_papel_registrar` falla 4; con los encabezados viejos de `reversion-0041` a `0046` fallan 6 pruebas, y con los de
+    `reversion-0036` a `0040` fallan las cinco (450, 470, 500, 520 y 525); lint 18 sin la guarda de la versión publicada
+    falla 3; lint 22 con la línea vieja de «no tocar» falla 10;
+  - corrida completa (`tests/run.sh`, Chromium completo, 78 min 57 s): lint; SQL 92 de 92 (450 41, 470 74, 500 134,
+    520 59, 525 28, 530 55, 545 26, 550 45, 565 20, 575 20, 585 17, 595 23, 605 31, 625 19, `concurrency-papel` 8);
+    respaldo; vigía 106, consumo 230, publicador 206 y copia de fotos 52; ensayo 0000–0047 (páginas en vivo 14 y 14,
+    café vacío 2); navegador 517 pasan y 2 fallan, solo `320_home_reviews` R2 y R3 (las de siempre: corrida sola
+    después, fallan igual, porque las páginas de reseñas no se alcanzan desde esta máquina); «no tocar», pasa, frente a
+    `v2026.11.10-1` (`cb1d740`);
+  - ninguna prueba del navegador cambió: siguen siendo 519.
+  - el navegador sin cabeza que usa GitHub (Chrome for Testing 158.0.8127.88, con `CI`), un archivo a la vez, las que
+    usan lo que cambió (el publicador, la copia de fotos, los encabezados de las reversiones): 300 (7), 445 (9), 480 (5),
+    481 (4), 482 (3) y 483 (9), todas pasan (10 min 2 s);
+  - solas, en una base ICU `en-US` (`tests/build-db.sh` cambiado un momento y devuelto con `git checkout`): 450 (41),
+    470 (74), 500 (134), 520 (59), 525 (28), 530 (55), 540 (128), 545 (26), 550 (45), 565 (20), 575 (20), 585 (17),
+    595 (23), 605 (31), 625 (19) y `concurrency-papel` (8), todas pasan;
   - después de los documentos, el lint, «no tocar» y `lang-check.js` pasan solos.
 
 ## Si algún día quiere un proyecto de pruebas permanente

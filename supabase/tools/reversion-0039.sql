@@ -16,7 +16,8 @@
 --   sus filas, las columnas nuevas de purchase_orders, purchase_lines, purchase_receipts y supplier_payments, sus reglas e
 --   índices quedan como están, sin uso. Las sesiones de turno abiertas dejan de servir (nadie las lee).
 -- Se niega si la 0039 no está aplicada o si hay una migración posterior aplicada (revierta esa primero).
--- Después: release-check.sql dice migrations_missing = [39, 40]; production-snapshot.sql, migrations_applied termina en
+-- Después: release-check.sql dice migrations_missing = [39, 40, 41, 42, 43, 44, 45, 46, 47] (las posteriores se revierten
+--   antes, de la 0047 a la 0040); production-snapshot.sql, migrations_applied termina en
 --   38 y functions_changed = [].
 -- =====================================================================================================
 do $$
