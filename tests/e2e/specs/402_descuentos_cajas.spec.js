@@ -150,7 +150,8 @@ function noCodeLeak(pg) {
   }
 }
 
-/* the POS on the café login, the register open, its 20-second retry and the live poll off */
+/* the POS on the café login, the register open, its 20-second retry off and the live poll of an older login.js too
+   (HG_CONSULTAS's rhythm still looks every 5 s: lib.holdReads) */
 async function posPage(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es', viewport: { width: 1180, height: 820 } }, opts || {});
   openRegister();

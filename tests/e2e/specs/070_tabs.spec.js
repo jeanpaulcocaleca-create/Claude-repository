@@ -44,7 +44,8 @@ async function rpc(name, args) {
 function gate() { let open; const wait = new Promise((r) => { open = r; }); return { wait, open }; }
 const CORS = { 'access-control-allow-origin': '*' };
 
-/* the till with the register open; its own 20 s retry is off (the tests drive every round), the live poll too */
+/* the till with the register open; its own 20 s retry is off (the tests drive every round), and so is the live poll of
+   an older login.js (liveTimer): HG_CONSULTAS's rhythm still looks every 5 s (lib.holdReads holds its reads) */
 async function till(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es' }, opts || {});
   openRegister();

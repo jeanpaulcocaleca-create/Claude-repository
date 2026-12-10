@@ -137,8 +137,9 @@ const storeKeys = (pg) => pg.evaluate(() => {
   return { local: k(localStorage), session: k(sessionStorage) };
 });
 
-/* the till: the POS signed in with the café login, the register open, its 20-second retry and live poll off (the test
-   decides when it sends), registered for discounts as a manager does it */
+/* the till: the POS signed in with the café login, the register open, its 20-second retry off (the test decides when it
+   sends) and the live poll of an older login.js too (HG_CONSULTAS's rhythm still looks every 5 s: lib.holdReads),
+   registered for discounts as a manager does it */
 async function till(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es', viewport: { width: 1180, height: 820 } }, opts || {});
   openRegister();
