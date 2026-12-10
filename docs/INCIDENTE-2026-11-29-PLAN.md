@@ -2,10 +2,11 @@
 
 Para el dueño del café y su contador.
 
-**Estado al miércoles 9 de diciembre de 2026.**
+**Estado al jueves 10 de diciembre de 2026.**
 
 - El 8 de diciembre usted autorizó construir, probar y documentar las versiones 0 a 7. Publicar, aplicar cambios de base fuera de una base de prueba local y tocar datos de producción siguen siendo permisos suyos, aparte.
-- Ya construidas y probadas en copias locales, sin publicar ni aplicar: la versión 0, las versiones 2 y 3, el respaldo en dos partes y la guardia del chat (registro D-072 a D-074). Las versiones 1 y 4 se construyen aparte.
+- Ya construidas y probadas en copias locales, sin publicar ni aplicar: las versiones 0 a 7, el respaldo en dos partes y la guardia del chat (registro D-072 a D-082). El jueves 10 de diciembre las pruebas completas de GitHub («Tests») pasaron en verde sobre todas juntas (`6c02d43`, corrida #265). Nada de eso corrió en producción ni en sus aparatos.
+- El sitio en uso es `v2026.11.10-1` (`cb1d740`): se publicó el martes 10 de noviembre a las 15:26 (la tarjeta de don Gabriel, D-069). La etiqueta `v2026.11.11-1` (las correcciones de la familia, D-070) existe y nunca se publicó. Todo commit que se le nombre en este plan la trae: apruébela o pida uno sin ella (E-46).
 - Una revisión independiente (8 y 9 de diciembre, D-075) corrigió este plan, sobre todo la sección 5. La regla para volver al plan gratuito está en `docs/VOLVER-AL-PLAN-GRATUITO.md`.
 
 Base de cada dato: **[medido]** en producción, solo lectura, el 29 de noviembre (esas lecturas iban contra la regla del repositorio: D-075; las próximas las hace usted); **[reproducido]** en copia local (×2: repetido por un segundo revisor); **[documentado]** por el proveedor; **[deducido]** sin comprobar. Los prototipos del 29 y 30 de noviembre se perdieron: lo que solo ellos mostraron dice **[reportado el 29–30 nov; se repite al construir]**. El detalle y las fuentes están en las entradas D-071 a D-075 del registro de decisiones.
@@ -112,7 +113,7 @@ No hace falta volver a subir fotos a mano: en Pro no urge y una regla manual ya 
 
 **El orden de sus pasos** (el mismo en cada guía y en `docs/MIGRACIONES.md`; D-075, D-076, D-077, D-078, D-079, D-081):
 
-1. **Versión 0, con el contador** (`docs/ACTIVACION-VENTAS-PAPEL.md`; A-19), con fecha: la declaración de IVA de noviembre (A-20). El contador revisa y aprueba; aplicar la 0041 no lo necesita (su interruptor queda apagado hasta su visto bueno). La 0041 va en la ventana del paso 5 o, si la versión 0 no puede esperar, sola antes (E-64, camino c); sus páginas se publican después de la 0041. Antes del primer cambio de base: el nivel de migraciones (E-60; la 0039 y la 0040 si faltan).
+1. **Versión 0, con el contador** (`docs/ACTIVACION-VENTAS-PAPEL.md`; A-19), con fecha: la declaración de IVA de noviembre (A-20). El contador revisa y aprueba; aplicar la 0041 no lo necesita (su interruptor queda apagado hasta su visto bueno). La 0041 va en la ventana del paso 5 o, si la versión 0 no puede esperar, sola antes (E-64, camino c); sus páginas se publican después de la 0041. Antes del primer cambio de base: el nivel de migraciones (E-60; la 0039 y la 0040 si faltan). *Calendario (agregado el jueves 10 de diciembre):* la declaración vence, se cree, el martes 15 de diciembre; no está confirmado (A-20). El commit de este paso, `64b7a52`, nunca corrió en GitHub: al etiquetarlo empiezan sus primeras pruebas completas («Tests»), unos 30 minutos según lo estimado, sin medir (su límite es 60). Publique solo con ellas en verde; la etiqueta no publica nada, así que puede ponerla antes de la ventana de la 0041. Ese commit trae todo lo publicado: el sitio en uso, `v2026.11.10-1`, con Proveedores (la 0039 y la 0040 antes de la 0041 si faltan, E-60). Trae también la página de don Gabriel de D-070, nunca publicada (E-46). Y su publicación baja 14 archivos de un servidor ajeno: si uno falla, no se publica nada (E-57). Detalle: `docs/ACTIVACION-VENTAS-PAPEL.md`, sección 6.
 2. **Versión 1 publicada** (`docs/ACTIVACION-CAJA-CONTINUA.md`; E-66), con «Enforce HTTPS» encendido antes, y abierta una vez en cada aparato con el sistema sano.
 3. **El respaldo en dos partes** instalado y en verde (`docs/ACTIVACION-RESPALDO-Y-CHAT.md`, parte A; E-55).
 4. **El vigía de caída** (`ops/vigia/INSTALAR.md`, paso 1 de `docs/ACTIVACION-AVISOS.md`; E-54). No depende de nada: puede ir antes, hoy mismo.
@@ -229,6 +230,18 @@ Cada publicación: etiquete **solo el commit que el asistente le nombre para ese
 | 6 Reloj | US$0 / 0 | Medio a grande | Planilla | Contador; cambio de base; publicar |
 | 7 Separación | US$0 / 0 | Medio | Páginas guardadas desde antes de la versión 7 dejan de leer el menú con el contrato (recargar las TV) | Repositorio o cuenta; dos cambios; publicar |
 
+**Lo que usted y el personal verán cambiar, versión por versión** (agregado el jueves 10 de diciembre; el detalle, en la guía de cada una). Probado solo en copias locales.
+
+- **En todas:** cada publicación trae también la página de don Gabriel con las correcciones de la familia (D-070), mientras no se publique antes o se pida un commit sin ella (E-46).
+- **Versión 0:** en el Reloj, «Horas y equipo» tiene la pestaña «Otra semana» para los encargados (semanas anteriores). En Contabilidad › Ingresos aparece la tarjeta «Ventas en papel y días tardíos» (para usted o el contador). La página «Ventas en papel» dice «Apagado» mientras el interruptor esté apagado; su enlace en Ventas aparece solo con el interruptor encendido.
+- **Versión 1:** con el sistema sano, casi nada: mensajes más claros en Caja, Cocina y Reloj. Se nota durante una falla: la Caja sigue vendiendo con lo guardado, la comanda sale en papel y el Reloj remite a la hoja de papel. Caja, Cocina y Reloj abren sin internet (solo con «https»), después de abrirlos una vez con el sistema sano.
+- **Versión 2:** el Gestor reduce cada foto al subirla. **De las fotos nuevas ya no se guarda el original** (E-61): guarde usted la foto original si la quiere. Aparece la tarjeta «Fotos del menú» con su botón. **El botón cambia, en la base de producción, la dirección de la foto de unos 37 productos.** Publicar después una versión anterior no lo deshace: solo «Deshacer la reducción» devuelve los originales, y solo en los productos cuya foto nadie cambió después. El menú QR, la portada y la página de habitaciones muestran una miniatura; en Pantallas, la foto de una diapositiva se sube de a lo sumo 900 KB.
+- **Versión 3:** las fotos de las páginas públicas y de las TV salen del propio sitio. El Gestor dice cuántas fotos esperan copia: una foto nueva sale de Supabase hasta la siguiente publicación.
+- **Versión 4:** en Inicio, la tarjeta del respaldo muestra la base y las fotos en dos líneas, y aparece la tarjeta «Consumo del plan gratuito».
+- **Versión 5 (con la 0045):** con el café abierto, Caja y Cocina miran tan seguido como hoy. **Con la pestaña escondida (otra pestaña al frente o la pantalla bloqueada), miran cada 30 s: el sonido de un pedido nuevo en la Caja o la Cocina puede llegar hasta 30 s tarde.** Con el café cerrado y 10 minutos sin nada nuevo, cada 60 s. En Inicio, dos ajustes nuevos: «Cajas y cocina con el café quieto» (apagado) y «Cajas y cocina: lectura de una llamada» (encendido).
+- **Versión 6:** sale apagada: el Reloj se ve como con la versión 1. En Inicio, el ajuste «Marcas guardadas en la tableta», que solo se enciende con la decisión del contador (A-17).
+- **Versión 7:** cuando no logra comunicarse con el café, la página de la habitación muestra un texto nuevo («No logramos comunicarnos con el café en este momento…»), **aunque «publico» esté vacío** (E-72). Con «publico» lleno, el menú, las TV y las fotos públicas salen de la copia publicada.
+
 ## 5. Volver al plan gratuito
 
 *Reescrita el 9 de diciembre después de la revisión independiente (D-075). La versión anterior pedía «un ciclo completo en Pro bajo el 50 %», estimaba «3 o 4 ciclos» y proponía trasladar el proyecto a otra organización. Las tres cosas se retiran: no tenían base técnica o tenían trampas.*
@@ -284,9 +297,13 @@ Nada de «tras los cambios» está medido. La base supone 150 ventas diarias.
 
 - **Pro:** US$25 por renovación mientras dure, más impuesto si Supabase lo cobra (la factura del 29 de noviembre lo muestra). Si el banco agrega IVA a servicios digitales del exterior, lo dice su contador (A-21). En cero: bajar cuando la hoja pase.
 - **Otro proyecto en una organización Pro:** unos US$10 al mes cada uno. En cero: un solo proyecto en la organización del café.
+- **Más que lo incluido en Pro:** una base más grande que la «Micro» que trae Pro, y los agregados («add-ons»: dirección IPv4 propia, recuperación a un momento exacto, dominio propio), se cobran aparte **aunque el tope de gasto esté encendido**: el tope no los cubre **[documentado por Supabase]**. Y si el tope de gasto está apagado, lo que pase de los cupos de Pro también se cobra. Nadie ha leído hoy esos ajustes (E-10, E-52). En cero: tope encendido, base «Micro», ningún agregado, un solo proyecto.
+- **GitHub, el repositorio principal:** debe seguir **público**. Así sus pruebas completas («Tests») no cuestan: cada corrida dura unos 80 minutos (78 medidos el jueves 10 de diciembre). Si fuera privado, unas 25 corridas gastarían los 2 000 minutos gratis del mes.
+- **GitHub, el repositorio aparte de la versión 7** (`canopy-publico`): debe seguir **público**. Privado, GitHub Pages pide un plan de pago, y sus unas 4 464 corridas al mes (cada una cuenta al menos un minuto) pasarían de los 2 000 minutos gratis (`docs/ACTIVACION-SITIO-PUBLICO.md`, paso 2).
+- **GitHub, los minutos del repositorio privado de respaldos:** unos 270 a 300 al mes, más las corridas a mano, de 2 000 gratis. La suma está en `docs/RESPALDOS.md`, «Costos».
 - **GitHub:** da 500 MB gratis para los archivos de las corridas; lo que pase se cobra a US$0,25 por GB al mes si hay una tarjeta registrada. En cero: el respaldo en dos partes. Lea Settings → Billing (E-48).
 - **Cloudflare R2,** si lo elige para la copia fuera de GitHub: gratis hasta 10 GB, pero pide una tarjeta. En cero: quedarse bajo 10 GB, o guardar la copia en su computadora.
-- **El servidor ajeno** que guarda diez fotos del menú, el logo y el video (E-57): su plan no se conoce. En cero: la versión 3 copia esas fotos al sitio.
+- **El servidor ajeno** que guarda diez fotos del menú, el logo y el video (E-57): su plan no se conoce. En cero: la versión 3 copia esas fotos al sitio. Aun así, cada publicación del sitio baja de ahí 14 archivos; si uno falla, no se publica nada (E-57).
 - **Cloudflare Pages,** si se elige para la versión 7: 500 publicaciones al mes gratis. En cero: publicar solo cuando algo cambia.
 - **Google, para el vigía:** gratis dentro de sus límites diarios. En cero: un correo por caída, las caídas cortas con tope y 20 destinatarios guardados para un 402 (`ops/vigia/INSTALAR.md`).
 

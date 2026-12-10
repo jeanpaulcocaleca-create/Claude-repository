@@ -166,9 +166,10 @@ Si algo sale distinto:
 
 ### A.5 Vuelta atrás
 
-1. Vuelva a subir los tres archivos anteriores, tal como están en la versión publicada `v2026.11.09-1` (en GitHub:
-   el repositorio de desarrollo → etiqueta `v2026.11.09-1` → `ops/backup/repositorio-respaldos/` → cada archivo →
-   **Raw** → guardar): `backup.sh`, `.github/workflows/respaldo.yml` y `README.md` (no cambiaron desde el 15 de octubre).
+1. Vuelva a subir los tres archivos anteriores, tal como están en la versión publicada `v2026.11.10-1` (en GitHub:
+   el repositorio de desarrollo → etiqueta `v2026.11.10-1` → `ops/backup/repositorio-respaldos/` → cada archivo →
+   **Raw** → guardar): `backup.sh`, `.github/workflows/respaldo.yml` y `README.md` (no cambiaron desde el 15 de octubre;
+   son iguales en `v2026.11.09-1`, que este paso nombraba antes).
 2. En `canopy-respaldos`, borre `.github/workflows/respaldo-fotos.yml` (o **Actions → Respaldo de fotos → Disable
    workflow**).
 3. Corra «Respaldo nocturno» y espere el verde. Vuelve a copiar base y fotos juntas, con la debilidad de antes (una foto
@@ -264,7 +265,8 @@ la guardia, su función y su índice; no borra ni cambia ninguna pregunta; la gu
 1. Cuándo cambiar los cuatro archivos (A) y cuándo aplicar la 0043 (B), con uno de los caminos de B.1.
 2. Cada cuántos días se baja de nuevo cada foto (`FOTOS_RENOVAR_DIAS`, 7 si no dice nada).
 3. Si una copia de fotos incompleta debe escribirle cada noche (hoy: sí, la corrida queda en rojo).
-4. Dónde vive una copia fuera de GitHub (almacenamiento externo E-17/E-12, o su computadora).
+4. Dónde vive una copia fuera de GitHub (almacenamiento externo E-17/E-12, o su computadora). Cloudflare R2 pide una
+   tarjeta registrada aunque se quede en lo gratis (`docs/RESPALDOS.md`, «Costos»).
 5. Qué hacer con el registro de preguntas cuando se acerque a 20 000.
 6. Si su computadora debe retirar los archivos de fotos viejos (hoy los guarda todos: unos 150 MB por mes).
 7. Si desaparecen fotos de Storage de a poco (menos de una de cada cinco por noche), hoy solo queda un aviso en el

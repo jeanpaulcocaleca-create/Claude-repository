@@ -89,7 +89,10 @@ asistentes de IA (con permisos de administrador de su cuenta). Las reglas (`CLAU
 publicar. Para que sea **imposible**:
 
 1. Cree un repositorio **privado** nuevo, por ejemplo `canopy-produccion`, y **no lo conecte** a sesiones de
-   IA.
+   IA. *Costo (agregado el jueves 10 de diciembre de 2026):* GitHub Pages desde un repositorio privado pide un plan
+   de pago de GitHub **[documentado por GitHub]**, y sus corridas gastan los 2 000 minutos gratis de los repositorios
+   privados de la cuenta (`docs/RESPALDOS.md`, «Costos»). Sin pagar: hágalo **público** (la publicación de hoy no usa
+   ningún secreto propio; lo que lo protege es no conectarlo a sesiones de IA).
 2. Muévale el dominio `hanginggardencafe.com` (Settings → Pages). Desde ahí se publica una etiqueta del
    repositorio de desarrollo con un botón.
 3. Este repositorio queda para desarrollo y pruebas (`staging.hanginggardencafe.com`).

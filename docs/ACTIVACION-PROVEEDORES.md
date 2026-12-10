@@ -5,6 +5,13 @@ Esta guía la sigue el dueño, paso a paso. Claude preparó y probó todo en des
 reglas del repositorio (`CLAUDE.md`) no me dejan publicar, crear etiquetas `v*` ni tocar la base de producción. Pégueme
 cada resultado que pide la guía y yo lo compruebo antes de que siga.
 
+> **Al jueves 10 de diciembre de 2026 (D-083).** Las páginas de Proveedores están publicadas desde el domingo 8 de
+> noviembre (`v2026.11.08-1`; lo anota D-068). El sitio en uso hoy es `v2026.11.10-1` (`cb1d740`), que las trae. Si la 0039 y la
+> 0040 ya están aplicadas en producción no consta (E-51, E-60). Lo que esta guía llama «la versión publicada hoy»
+> (`v2026.11.04-1`, `77a5fb1`) y su vuelta atrás 6.1 son de antes: **no vuelva a publicar `v2026.11.04-1`**, que
+> quitaría todo lo publicado después. Para el plan del corte solo sirve aquí la etapa 3, la de la base (la 0039 y la
+> 0040, si faltan, antes de la 0041: E-60). Pregunte al asistente antes de seguirla.
+
 **Qué se activa:** la página nueva **Proveedores**, que reúne lo que hacían Inventario → «Pedidos» e Inventario →
 «Proveedores» y agrega lo que faltaba: el catálogo de cada proveedor, pedir con casillas, el documento del pedido
 (Copiar, PDF, Imprimir), recibir por **cualquier persona en turno sin otro PIN por entrega** («Recibe en este aparato»:

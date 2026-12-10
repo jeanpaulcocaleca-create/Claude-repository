@@ -82,6 +82,7 @@ El diagnóstico de cada TV tiene una línea nueva, «Copia publicada»: en uso, 
    Publica solo lo que las páginas ya muestran a cualquiera: el menú con sus precios, los datos de las TV y las fotos.
    - No hay ningún secreto: usa la llave pública de `website/config.js`.
    - Ese repositorio no tiene código del café ni datos privados.
+   - Debe ser y seguir **público**. Privado costaría dinero (paso 2, punto 1).
    - Decidir si acepta esta excepción es **suyo**.
 2. **Dónde publicar.** GitHub Pages (recomendado: no necesita otra cuenta) o Cloudflare Pages. La comparación está en
    `ops/publicador/README.md`.
@@ -151,7 +152,14 @@ Después, `supabase/tools/release-check.sql`: `migrations_missing` debe quedar v
 ### Paso 2 · Crear el lugar aparte y copiar los archivos
 
 1. En GitHub, con la cuenta del café, cree un repositorio **público** nuevo, por ejemplo `canopy-publico`. Sin plantilla,
-   con un README.
+   con un README. **Déjelo siempre público.** Público, GitHub no cobra ni las corridas ni GitHub Pages. Privado, costaría
+   dinero por dos lados **[documentado por GitHub; confírmelo en sus páginas el día que lo cree]**:
+   - en una cuenta gratuita, GitHub Pages no publica desde un repositorio privado: haría falta un plan de pago;
+   - el publicador corre 6 veces por hora, unas 4 464 veces al mes, y GitHub cuenta cada corrida como un minuto por lo
+     menos. Los repositorios privados tienen 2 000 minutos gratis al mes, compartidos con su repositorio de respaldos
+     (`docs/RESPALDOS.md`, «Costos»). Se pasaría en menos de dos semanas: con tarjeta y presupuesto, GitHub cobra; sin
+     ellos, el publicador se detiene.
+   Esto vale también si elige Cloudflare Pages: el publicador corre igual en este repositorio de GitHub.
 2. Copie en la **raíz** de ese repositorio estos archivos, **tal como están en el commit que el asistente le nombre para
    este paso** (el asistente puede dejárselos listos en una carpeta; ese día también confirma que las dos acciones de
    GitHub fijadas en `publicar.yml` por su SHA son las de sus versiones publicadas: usted no tiene que comprobarlo):
@@ -351,7 +359,7 @@ lo mismo con él y sin él.
   | Portada | Muestra su menú escrito |
   | Página de la habitación | Muestra la habitación sin el menú |
   | Tablero viejo ya abierto | **Sigue mostrando lo último que dibujó, con esos precios**, hasta que se recargue: nunca tuvo la regla de frescura |
-  | Pantalla A ya abierta | Pierde los precios por su regla de frescura: la de la versión publicada hoy (v2026.11.09-1) en minutos aunque el menú no cambie; la de las versiones 4 a 6, cuando cambia el menú |
+  | Pantalla A ya abierta | Pierde los precios por su regla de frescura: la de la versión publicada hoy (v2026.11.10-1) en minutos aunque el menú no cambie; la de las versiones 4 a 6, cuando cambia el menú |
   | Pantalla B | No se afecta (solo usa funciones) |
 
   **Por eso el paso 8: recargar todas las TV antes del contrato.**

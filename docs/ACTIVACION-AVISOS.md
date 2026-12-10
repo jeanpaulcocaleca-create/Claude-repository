@@ -189,7 +189,7 @@ sí mismo antes de terminar y se niega si no fuera así (prueba SQL 583).
 
 Como siempre (`docs/PUBLICAR.md`): la versión trae `website/home.html`, `website/lang.js`, `website/pantalla-menu.html`,
 `website/pantalla-promos.html` y `website/tv.html`. Etiquete **solo el commit que el asistente le nombre para esta
-versión**: un commit de la rama de integración trae también las demás versiones de esa rama (hoy de la 0 a la 6; vea
+versión**: un commit de la rama de integración trae también las demás versiones de esa rama (hoy de la 0 a la 7; vea
 `docs/CHECKLIST.md`), cada una con su paso en el orden de todo (arriba); publicarlo antes de tiempo pondría en uso, por ejemplo, las fotos livianas antes de su decisión 6.
 Y debe traer todo lo ya publicado (la versión 1 y las demás que ya estén en uso): sin ellas, publicarlo las quitaría.
 Revise con el asistente la lista de lo que trae la etiqueta antes de publicar. Después:

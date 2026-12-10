@@ -100,7 +100,7 @@ Esta guía es el paso 5: la versión 2 y su botón, y la 0042 en la ventana de l
 2. **Publicar la versión 2** con su etiqueta (docs/PUBLICAR.md), solo después de su decisión 6 (E-61). Antes de
    publicar, guarde el sitio de hoy (`sitio-AAAA-MM-DD`). Desde ese momento cada foto nueva sube reducida. Etiquete el
    commit que el asistente le nombre para este paso: un commit de la rama de integración trae también las demás
-   versiones de esa rama (hoy de la 0 a la 6; vea `docs/CHECKLIST.md`), que tienen su propio paso en el orden; y debe traer lo ya publicado (la versión 1 del paso 2, y la 0 si
+   versiones de esa rama (hoy de la 0 a la 7; vea `docs/CHECKLIST.md`), que tienen su propio paso en el orden; y debe traer lo ya publicado (la versión 1 del paso 2, y la 0 si
    ya salió): sin eso, publicarlo lo quitaría. Revise con el asistente la lista de lo que trae la etiqueta.
 3. **Antes del botón: el respaldo en dos partes instalado y en verde** (plan, «En paralelo»: «Debe estar antes del botón
    de la versión 2»). El botón agrega unas 74 fotos (unos 13 MB) y sus líneas de registro al depósito; el respaldo de

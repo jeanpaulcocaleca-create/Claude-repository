@@ -532,11 +532,30 @@ con su contador. Los respaldos anuales y la base misma cubren ese período.
 
 | Concepto | Costo |
 |---|---|
-| GitHub Actions en el repositorio privado: dos corridas por noche de 1–3 min cada una, unos 150 minutos al mes de los 2 000 gratis. Las copias de 14 días ocupan el espacio de artefactos (500 MB gratis): 14 copias de la base más las de fotos, que traen solo lo nuevo (todas las fotos una vez por semana, unos 34 MB hoy). Hoy, con el respaldo de antes (todas las fotos cada noche), probablemente ya se pasa de los 500 MB (D-075): lea el uso en Settings → Billing (E-48). Sin tarjeta registrada GitHub no cobra, pero pasado el espacio no guarda copias nuevas: con el respaldo de antes la corrida queda en rojo en el paso «Guardar la copia cifrada…» aunque la tarjeta de Inicio diga que el respaldo está al día (esa versión anota la fila antes de guardar el archivo). Revise cada mañana que la corrida de anoche tenga «respaldo-cifrado» en Artifacts; si no, avise ese mismo día (el respaldo en dos partes ocupa menos y anota la fila solo después de guardar el archivo). Si se acabaran los minutos, GitHub detiene las corridas. La caché de las fotos ocupa unos pocos KB de los 10 GB gratis | $0 |
+| GitHub Actions en el repositorio privado: dos corridas por noche de 1–3 min cada una, unos 150 minutos al mes de los 2 000 gratis (con los demás trabajos, unos 270 a 300: la suma, abajo). Las copias de 14 días ocupan el espacio de artefactos (500 MB gratis): 14 copias de la base más las de fotos, que traen solo lo nuevo (todas las fotos una vez por semana, unos 34 MB hoy). Hoy, con el respaldo de antes (todas las fotos cada noche), probablemente ya se pasa de los 500 MB (D-075): lea el uso en Settings → Billing (E-48). Sin tarjeta registrada GitHub no cobra, pero pasado el espacio no guarda copias nuevas: con el respaldo de antes la corrida queda en rojo en el paso «Guardar la copia cifrada…» aunque la tarjeta de Inicio diga que el respaldo está al día (esa versión anota la fila antes de guardar el archivo). Revise cada mañana que la corrida de anoche tenga «respaldo-cifrado» en Artifacts; si no, avise ese mismo día (el respaldo en dos partes ocupa menos y anota la fila solo después de guardar el archivo). Si se acabaran los minutos, GitHub detiene las corridas. La caché de las fotos ocupa unos pocos KB de los 10 GB gratis | $0 |
 | Cloudflare R2 (dentro de los 10 GB gratis; pide una tarjeta, y lo que pase de 10 GB se cobra) | $0 |
 | age, rclone, PostgreSQL | $0 (gratuitos) |
 | Supabase Free: no da copias propias (por eso este respaldo); tiene cupos mensuales que, al pasarse, cortan todo (D-071); pausa un proyecto tras una semana sin uso (Supabase no dice qué cuenta como uso) | $0 |
 | Supabase Pro (hoy, como puente desde el 29 de noviembre: agrega copias propias de Supabase por 7 días, sin las fotos; volver al plan gratuito: `docs/VOLVER-AL-PLAN-GRATUITO.md`) | US$25 por renovación, más impuesto si lo hay |
+
+**Los minutos de GitHub Actions del repositorio privado, sumados** (agregado el jueves 10 de diciembre de 2026).
+GitHub redondea cada trabajo al minuto entero **[documentado por GitHub]**.
+
+| Trabajo en `canopy-respaldos` | Minutos al mes |
+|---|---|
+| «Respaldo nocturno» y «Respaldo de fotos» (dos corridas por noche) | unos 150 |
+| «Lectura de consumo» (`consumo.yml`, de la versión 4, cuando la instale: cuatro corridas al día) | unos 120 |
+| «Ensayo en pruebas», cada vez que usted lo corre | hasta 45 por corrida |
+| «Comprobar la conexión (sin respaldo)», cada vez que usted lo corre | hasta 10 por corrida |
+| **Total** | **unos 270 a 300, más las corridas a mano, de 2 000 gratis** |
+
+- Los 2 000 minutos gratis son de la cuenta, no de un repositorio: los gasta también cualquier otro repositorio
+  privado de la misma cuenta.
+- Si se acaban, GitHub detiene las corridas (sin tarjeta, o con el presupuesto de Actions en US$0): el respaldo deja
+  de correr hasta el mes siguiente. Con tarjeta y un presupuesto mayor, cobra.
+- Los repositorios públicos no gastan estos minutos. Por eso el de desarrollo (sus pruebas completas duran unos 80
+  minutos por corrida) y el aparte de la versión 7 (`canopy-publico`, unas 4 464 corridas al mes) deben seguir
+  **públicos** (`docs/INCIDENTE-2026-11-29-PLAN.md`, sección 5, «Costos posibles»).
 
 ## Seguridad
 

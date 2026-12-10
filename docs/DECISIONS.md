@@ -3833,6 +3833,11 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   The tests' fixture, not the POS: a separate change.
 - **Not done (owner):** approving the card from the screenshots, then publishing (E-45). No migration, nothing in the
   database, no staff page touched.
+- **Later (read-only checks on GitHub, filed 2026-12-10 in D-083):** the owner published this card on Tue 2026-11-10 at
+  21:26 UTC (15:26 Costa Rica) as `v2026.11.10-1` on `cb1d740` («Publish website» #61, gh-pages `66cb289`, «Tests» #245
+  green on the tag; the site before it saved as `sitio-2026-11-10` → `3ed4b85`). E-45 is done, and `v2026.11.10-1`, not
+  the baseline named above (`c5e9590`), is the live release; `tests/pantallas/BASE` and `tests/rehearsal/LIVE_PAGES`
+  move to `cb1d740` in D-083.
 
 ## D-070 · 2026-11-11 · The family's seven corrections to the tribute to don Gabriel (`/gabriel-barboza`): three orchids with his name, Atwood, the first garden, the current names, the garden's figures; what the sources confirm and what is the family's (nothing published, no migration)
 
@@ -3955,6 +3960,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   at 33 widths.
 - **Not done (owner):** approving the corrections and the family's statements from the screenshots (E-46), then
   publishing. No migration, nothing in the database, no staff page, the POS, inventory, accounting or suppliers touched.
+- **Later (read-only checks on GitHub, filed 2026-12-10 in D-083):** a tag `v2026.11.11-1` names `053ddbd` («Tests» #248
+  green on it), never published: the live release is `v2026.11.10-1` (`cb1d740`, D-069). Every later release commit of
+  this branch carries `053ddbd`, so publishing any of them publishes these corrections (E-46 (5)).
 
 ## D-071 · 2026-11-29 · The outage of late November: Supabase answered 402 to the café's project once the cached-egress quota was exhausted (the menu photos are the only source known); why the design let a photo quota stop the café; the recovery guide and its read-only report; the consolidated plan, proposed and not authorised (nothing published, no migration, nothing changed in production)
 
@@ -5589,7 +5597,8 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   copy migrated to 0046 (14 of 14). LIVE_PAGES is also the «build from before the release rules» that
   `release-contains-live.sh` lets through unchecked, so pointing it at the current build would switch that check off;
   and BASE moves only in the commit whose decision records the owner's publish. Both wait for the owner to confirm
-  what was published on 2026-11-10 and 11 (an open question in the report).
+  what was published on 2026-11-10 and 11 (an open question in the report). *(Later, D-083: GitHub's own records,
+  read only, show the owner's «Publish website» #61 of `v2026.11.10-1`; both pointers move to `cb1d740`.)*
 - **Superseded, explicitly** (the earlier texts stay as written):
   - D-079's *entrada* («the PIN punch opens a new ordinary shift»): it is kept as a confirmed kept clock-in.
   - D-079's «only what each punch would have done before the call»: and only what the list showed (`p_vistos`).
@@ -5806,10 +5815,12 @@ Major technical decisions, newest last. Each one says what was decided, why, and
   the checklist row now list; spec 470 reads `#kpMode` (and the «Fuera» status) until lang.js has translated it, as
   the reviewer's own run showed a single early read failing; the «Pantalla A ya abierta» row now separates the
   published version's rule (its prices go in minutes, menu changed or not: c5e9590 confirms them only by re-reading
-  the tables) from versions 4 to 6 (only when the menu changes); test 625 proves that 0047 refuses without 0046 and
-  changes nothing. **Left:** `tests/rehearsal/LIVE_PAGES` stays pinned to v2026.11.04-1 (the gh-pages commit of
-  v2026.11.09-1 is not in this checkout, and nothing may be fetched from the café's sites); the optional K4 in spec
-  482 with c5e9590's Screen A was not added (the row's wording rests on that file's code, read here).
+  the tables; later: the live release is `v2026.11.10-1`, `cb1d740`, whose TV pages are `c5e9590`'s, since it
+  changed only the home page and its strings in `lang.js`) from versions 4 to 6 (only when the menu changes); test 625
+  proves that 0047 refuses without 0046 and changes nothing. **Left:** `tests/rehearsal/LIVE_PAGES` stays pinned to
+  v2026.11.04-1 (the gh-pages commit of v2026.11.09-1 is not in this checkout, and nothing may be fetched from the
+  café's sites; later, D-083: it also names `cb1d740`, the live release, in a «live-release» line); the optional K4 in
+  spec 482 with c5e9590's Screen A was not added (the row's wording rests on that file's code, read here).
 - **Reviewer 3's findings:** D-081 no longer lists 485 among the chained reversal tests (480 and 485 changed only
   their `anon_can_run` expectation); the guide has a section named exactly «Si el publicador se detiene», which the
   vigía's e-mails cite; `ACTIVACION-CONSULTAS.md` gives `migrations_missing` = `[47]` with 0046 applied until step 9;
@@ -5945,7 +5956,9 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     MIGRACIONES, the plan and E-72 say fifteen (the order's paragraph is still identical in all eight guides).
   - **CI time:** 480 to 483 took 274 s in this round's full run (220 s at the first review: R7 38 s, R9 55 s); the
     estimate is about 80 of the 90 minutes, measured on no GitHub run; `ci.yml`'s comment says so, and that a SQL step
-    reaching 590 between 06:00 and 06:11 UTC waits up to 11 minutes more.
+    reaching 590 between 06:00 and 06:11 UTC waits up to 11 minutes more. *(Measured later the same day, no longer an
+    estimate: «Tests» took 78 min 25 s on 6c02d43 (run #265, 48508719205, green) and 78 min 41 s on f8ae3ff (run #263,
+    48482502891): about 11 minutes under the limit. D-083 raises the limit to 120 minutes.)*
   - **Verified:** every mutation above, each failing as said; alone, on an ICU `en-US` database (`build-db.sh` edited
     for the run and restored with `git checkout`): 620 (146), 625 (18), 630 (48), 635 (21), 590 (227), 595 (22), 600
     (262), 605 (30) and `concurrency-consultas` (23); the full `tests/run.sh` (2026-12-10, full Chromium, 80 min 43 s):
