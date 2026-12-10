@@ -2,7 +2,9 @@
 """Canopy OS · the publisher of the public site (ops/publicador/publicar.py, version 7 «Sitio público separado»), against a
 small stand-in for Supabase in this process (no network, no account): what it writes and in which order, that it writes
 nothing when nothing changed (but a heartbeat), that it fails closed (a bad shape, wrong counts, a sudden drop, an older
-read, an error, no answer: nothing written, the last good copy kept, exit 3), the photos (whole, only from the project's
+read, an error: nothing written, the last good copy kept, exit 3), Supabase not answering with a copy published (D-083,
+on a simulated clock: red only when the outage starts, when the copy passes 8 hours and once a day; green in between,
+saying the copy is kept; its own failures red every time), the photos (whole, only from the project's
 public Storage, the previous copy kept when one fails, a refused one remembered and not asked for again before its time,
 one too big by its Content-Length never downloaded), the tiny question before the read (rpc/sitio_vivo with the stamp of
 the last publication: unchanged, the read is skipped), the key (never a secret one), and the GitHub workflow file.
@@ -10,8 +12,12 @@ the last publication: unchanged, the read is skipped), the key (never a secret o
 The same script against the real database functions (rpc/sitio_publicacion of migration 0047) and the pages reading what
 it wrote: browser spec tests/e2e/specs/480_sitio_publico.spec.js."""
 import base64
+import contextlib
 import copy
+import datetime
 import hashlib
+import importlib.util
+import io
 import http.server
 import json
 import os
@@ -19,8 +25,10 @@ import re
 import shutil
 import subprocess
 import sys
+import socket
 import tempfile
 import threading
+import time
 import urllib.parse
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -59,9 +67,10 @@ def png(n):
 
 # ---------------------------------------------------------------- the stand-in
 class Estado:
-    publicacion = None        # the answer of rpc/sitio_publicacion (dict), or an int (that status), or 'cuelga'
+    publicacion = None        # the answer of rpc/sitio_publicacion (dict), or an int (that status), or 'cuelga' (no answer
+                              # within the client's time), or 'basura' (200 with a page that is not JSON)
     vivo = None               # the answer of rpc/sitio_vivo?p_pagina=publicador: None = as the database would give it (from
-                              # publicacion), or an int (that status)
+                              # publicacion), or an int (that status), or 'cuelga' / 'basura' as above
     fotos = {}                # '/storage/v1/object/public/<bucket>/<path>' -> bytes, or an int (that status), or ('redirige', url),
                               # or ('tipo', Content-Type, bytes), or ('largo', Content-Length it claims)
     pedidos = []
@@ -85,18 +94,35 @@ class Manejador(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
+    def especial(self, p):
+        """an int (that status), 'cuelga' (silent past the client's time) or 'basura' (200, not JSON): answered here"""
+        if p == 'cuelga':
+            time.sleep(2.5)
+            try:
+                self.responder(503, b'{}')
+            except OSError:
+                pass
+            return True
+        if p == 'basura':
+            self.responder(200, b'<html>no es la base</html>', 'text/html')
+            return True
+        if isinstance(p, int):
+            self.responder(p, b'{"message":"falla de prueba"}')
+            return True
+        return False
+
     def do_GET(self):
         Estado.pedidos.append((self.path, self.headers.get('apikey')))
         if self.path.startswith('/rest/v1/rpc/sitio_publicacion'):
             p = Estado.publicacion
-            if isinstance(p, int):
-                return self.responder(p, b'{"message":"falla de prueba"}')
+            if self.especial(p):
+                return
             return self.responder(200, json.dumps(p).encode())
         if self.path.startswith('/rest/v1/rpc/sitio_vivo'):
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             p = Estado.vivo if Estado.vivo is not None else Estado.publicacion
-            if isinstance(p, int):
-                return self.responder(p, b'{"message":"falla de prueba"}')
+            if self.especial(p):
+                return
             if q.get('p_pagina') != ['publicador']:
                 return self.responder(400, b'{"message":"pagina"}')
             if q.get('p_h') == [p['sello']]:
@@ -378,9 +404,12 @@ try:
     rechazo('P7 a sudden drop (10 products to 6)', lectura(productos=6, ahora='2026-12-09T22:00:00+00:00'), r'baja repentina.*productos: 10 → 6')
     rechazo('P8 everything sold out at once', lectura(ahora='2026-12-09T22:00:00+00:00', agotados=range(10)), r'todo agotado a la vez')
     rechazo('P9 a read older than the published one', lectura(ahora='2026-12-09T20:00:00+00:00'), r'más vieja que la publicada')
-    rechazo('P10 the database answers 503 (to the tiny question first)', 503, r'no se pudo preguntar a la base si algo cambió \(503')
+    # (P10, the database not answering, is no longer «exit 3 every run»: see P24, Supabase silent, on a simulated clock)
+    rechazo('P10 the database answers 404 to the tiny question (its function missing: not an outage)', 404,
+            r'no se pudo preguntar a la base si algo cambió \(404')
     Estado.vivo = {'v': 1, 'now': '2026-12-09T22:00:00+00:00', 'sello': '0' * 64}
-    rechazo('P10 … or only to the whole read', 503, r'no se pudo leer la publicación \(503')
+    rechazo('P10 … or 401 only to the whole read (the key refused: not an outage)', 401, r'no se pudo leer la publicación \(401')
+    rechazo('P10 … or 200 with a page that is not JSON', 'basura', r'no se pudo leer la publicación')
     Estado.vivo = None
     bad = lectura(ahora='2026-12-09T22:00:00+00:00')
     bad['pantallas']['promos-1'] = parte(dict(json.loads(bad['pantallas']['promos-1']['texto']), now='2026-12-09T22:00:00+00:00'))
@@ -667,6 +696,183 @@ try:
        'P15 a first run during an outage writes nothing and says there is no copy yet', out)
     shutil.rmtree(os.path.dirname(s2), ignore_errors=True)
 
+    # P24 Supabase silent with a copy published (D-083), on a simulated clock: the publisher runs in this process with its
+    #     clock (ahora_utc) set by the test, every 10 minutes as the schedule runs it. Red (exit 4) only when the outage
+    #     starts, when the copy passes 8 hours and once a day; green (exit 0) in between, saying the copy is kept; its own
+    #     failures red every time; the memory only in manifiesto.json, with the same reading time and files -------------
+    spec = importlib.util.spec_from_file_location('publicar_con_reloj', SCRIPT)
+    PUBR = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(PUBR)
+    RELOJ = [None]
+    PUBR.ahora_utc = lambda: RELOJ[0]
+    _cargar = PUBR.cargar_copiar_fotos
+
+    def _cf_rapido():
+        m = _cargar()
+        m.ESPERA = 1                       # «cuelga» answers after 2.5 s: a timeout here, as 30 s would be in a real run
+        return m
+    PUBR.cargar_copiar_fotos = _cf_rapido
+
+    def t(x):
+        return datetime.datetime.fromisoformat(x)
+
+    def vuelta(salida, cuando, *extra, origen='origen.json'):
+        """one run of the schedule at that moment (UTC): (exit code, its summary)"""
+        RELOJ[0] = cuando if isinstance(cuando, datetime.datetime) else t(cuando)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                code = PUBR.main(['--origen', os.path.join(salida, '..', origen), '--salida', salida, '--latido', '6'] + list(extra))
+            except SystemExit as e:                # argparse
+                code = e.code
+        return code, out.getvalue()
+
+    def cada_10(salida, desde, hasta, *extra):
+        """every run of the schedule from desde to hasta (both included): [(moment, exit code, summary)]"""
+        out, x = [], t(desde)
+        while x <= t(hasta):
+            code, txt = vuelta(salida, x, *extra)
+            out.append((x, code, txt))
+            x += datetime.timedelta(minutes=10)
+        return out
+
+    def sin_corte(m):
+        return {k: v for k, v in m.items() if k != 'corte'}
+
+    s9 = nuevo()
+    Estado.publicacion, Estado.vivo, Estado.fotos = lectura(ahora='2026-12-10T14:00:00+00:00'), None, fotos_base()
+    code, out = correr(s9)
+    eq(code, 0, 'P24 a copy published (read at 14:00 UTC, 08:00 in Costa Rica)')
+    m0 = man(s9)
+    COPIA = 'se mantiene la copia publicada de jueves 10 de diciembre de 2026, 08:00 (hora de Costa Rica)'
+
+    # the outage starts: the database answers 503 to the tiny question
+    Estado.publicacion = 503
+    antes = todo(s9)
+    code, out = vuelta(s9, '2026-12-10T14:10:00+00:00')
+    eq(code, 4, 'P24 the first run of the outage is red (exit 4: one GitHub e-mail)')
+    ok('**Supabase no responde:**' in out and '503' in out and 'Esta vuelta queda en rojo' in out
+       and 'jueves 10 de diciembre de 2026, 08:00 (hora de Costa Rica)' in out and 'pase de 8 horas' in out,
+       'P24 … says why, that the copy of 08:00 stays, and when the next red runs come', out)
+    m1 = man(s9)
+    eq(sin_corte(m1), m0, 'P24 the manifest keeps the same reading time, files and stamps (the pages and the watch see the same copy)')
+    eq((m1.get('corte') or {}).get('desde'), '2026-12-10T14:10:00+00:00', 'P24 … and remembers since when Supabase is silent')
+    eq((m1.get('corte') or {}).get('avisado'), '2026-12-10T14:10:00+00:00', 'P24 … and the red run')
+    ok('503' in str((m1.get('corte') or {}).get('motivo')), 'P24 … and why', m1.get('corte'))
+    despues = todo(s9)
+    eq(sorted(k for k in despues if despues[k] != antes.get(k)), ['manifiesto.json'], 'P24 only manifiesto.json written')
+
+    # every 10 minutes until the copy is 8 hours old: green, nothing written
+    antes = todo(s9)
+    corrida = cada_10(s9, '2026-12-10T14:20:00+00:00', '2026-12-10T21:50:00+00:00')
+    eq([c for _, c, _ in corrida], [0] * 46, 'P24 the 46 runs until the copy passes 8 hours are green (no e-mail every 10 minutes)')
+    ok(all(('**Supabase no responde:** ' + COPIA + '.') in x for _, _, x in corrida),
+       'P24 … each says «Supabase no responde: se mantiene la copia publicada de <hora>»', corrida[0][2])
+    ok('viernes' not in corrida[0][2] and 'jueves 10 de diciembre de 2026, 16:00 (hora de Costa Rica)' in corrida[0][2],
+       'P24 … and when the next red run comes (when the copy passes 8 hours: 16:00 in Costa Rica)', corrida[0][2])
+    eq(todo(s9), antes, 'P24 … and writes nothing (no commit, no deploy)')
+
+    # the copy passes 8 hours (the outage watch's rule): one more red run
+    code, out = vuelta(s9, '2026-12-10T22:00:00+00:00')
+    eq(code, 4, 'P24 the run when the copy passes 8 hours is red')
+    ok('ya pasó de 8 horas' in out and 'Sin respuesta desde jueves 10 de diciembre de 2026, 08:10' in out, 'P24 … and says so', out)
+    eq((man(s9).get('corte') or {}).get('desde'), '2026-12-10T14:10:00+00:00', 'P24 … the outage keeps its start')
+    eq((man(s9).get('corte') or {}).get('avisado'), '2026-12-10T22:00:00+00:00', 'P24 … and remembers this red run')
+
+    # a day of green runs, then one red run a day
+    corrida = cada_10(s9, '2026-12-10T22:10:00+00:00', '2026-12-11T21:50:00+00:00')
+    eq(sorted(set(c for _, c, _ in corrida)), [0], 'P24 the next %d runs (a day) are green' % len(corrida))
+    code, out = vuelta(s9, '2026-12-11T22:00:00+00:00')
+    ok(code == 4 and '**Supabase sigue sin responder:**' in out and 'Aviso de cada día' in out, 'P24 a day after the last red run: one more', out)
+
+    # every way Supabase may not answer is the same (green now: already warned today)
+    falto = socket.socket()
+    falto.bind(('127.0.0.1', 0))
+    puerto = falto.getsockname()[1]
+    falto.close()
+    with open(os.path.join(s9, '..', 'origen-caido.json'), 'w') as f:
+        json.dump({'url': 'http://127.0.0.1:%d' % puerto, 'clave': ANON}, f)
+    casos = [('402 (the incident\'s restriction)', 402, None), ('429', 429, None), ('500', 500, None), ('504', 504, None),
+             ('no answer in time', 'cuelga', None), ('503 only to the whole read', 503, {'v': 1, 'now': '2026-12-11T22:00:00+00:00', 'sello': '0' * 64})]
+    antes = todo(s9)
+    for i, (label, pub, vivo) in enumerate(casos):
+        Estado.publicacion, Estado.vivo = pub, vivo
+        code, out = vuelta(s9, t('2026-12-11T22:10:00+00:00') + datetime.timedelta(minutes=10 * i))
+        ok(code == 0 and '**Supabase no responde:** ' + COPIA in out, 'P24 Supabase silent, ' + label + ': green, the copy kept', out)
+    Estado.vivo = None
+    code, out = vuelta(s9, '2026-12-11T23:20:00+00:00', origen='origen-caido.json')
+    ok(code == 0 and '**Supabase no responde:** ' + COPIA in out, 'P24 Supabase silent, no connection at all: green, the copy kept', out)
+    eq(todo(s9), antes, 'P24 … none of them wrote anything')
+
+    # the publisher's OWN failures stay red on every run, outage or not, and write nothing
+    for label, pub, vivo, patron in [
+            ('a 404 (its function missing)', 404, None, r'\(404'),
+            ('a 401 (the key refused)', 401, None, r'\(401'),
+            ('an answer that is not JSON', 'basura', {'v': 1, 'now': '2026-12-11T23:30:00+00:00', 'sello': '0' * 64}, r'no se pudo leer la publicación'),
+            ('a forged answer (a text that is not what its stamp says)', 'forjada', None, r'no corresponde a su contenido')]:
+        if pub == 'forjada':
+            pub = lectura(ahora='2026-12-11T23:30:00+00:00', precio=2600)
+            pub['menu']['texto'] = pub['menu']['texto'].replace('2600', '1')
+        Estado.publicacion, Estado.vivo = pub, vivo
+        for k in range(2):
+            code, out = vuelta(s9, t('2026-12-11T23:30:00+00:00') + datetime.timedelta(minutes=10 * k))
+            ok(code == 3 and '**NO se publicó:**' in out and re.search(patron, out), 'P24 %s: red (exit 3), run %d' % (label, k + 1), out)
+        eq(todo(s9), antes, 'P24 %s: nothing written' % label)
+    Estado.vivo = None
+    Estado.publicacion = lectura(ahora='2026-12-11T23:40:00+00:00')
+    falla = PUBR.validar
+
+    def rota(*x):
+        raise RuntimeError('un error inesperado de prueba')
+    PUBR.validar = rota
+    try:
+        vuelta(s9, '2026-12-11T23:40:00+00:00')
+        ok(False, 'P24 an unexpected error is never taken for an outage (exit 1, red)')
+    except RuntimeError:
+        ok(True, 'P24 an unexpected error is never taken for an outage (exit 1, red)')
+    PUBR.validar = falla
+    eq(todo(s9), antes, 'P24 … nothing written')
+
+    # Supabase answers again with the same menu: the tiny question says «igual», but the manifest is written to close it
+    Estado.publicacion = lectura(ahora='2026-12-11T23:50:00+00:00')
+    code, out = vuelta(s9, '2026-12-11T23:50:00+00:00')
+    m2 = man(s9)
+    ok(code == 0 and '**Supabase volvió a responder**' in out and 'jueves 10 de diciembre de 2026, 08:10' in out,
+       'P24 Supabase answers again: green, said so', out)
+    eq((m2['leido_en'], m2['archivos']), ('2026-12-11T23:50:00+00:00', m0['archivos']), 'P24 … the copy is current again (new reading time, same files)')
+    eq(m2.get('corte'), {'desde': '2026-12-10T14:10:00+00:00', 'avisado': '2026-12-11T22:00:00+00:00',
+                         'motivo': (m1.get('corte') or {}).get('motivo'), 'hasta': '2026-12-11T23:50:00+00:00'},
+       'P24 … the outage closed, kept while its last red run is less than a day old')
+    code, out = vuelta(s9, '2026-12-12T00:00:00+00:00')
+    ok(code == 0 and '**Sin cambios:**' in out and 'No se escribió nada' in out, 'P24 … and the next run is a plain «Sin cambios» again', out)
+
+    # it fails again within the day (an outage that comes and goes): no new e-mail, until the copy passes 8 hours
+    Estado.publicacion = 503
+    corrida = cada_10(s9, '2026-12-12T00:10:00+00:00', '2026-12-12T07:40:00+00:00')
+    eq(sorted(set(c for _, c, _ in corrida)), [0], 'P24 Supabase silent again within a day of the last red run: green')
+    code, out = vuelta(s9, '2026-12-12T07:50:00+00:00')
+    ok(code == 4 and 'ya pasó de 8 horas' in out, 'P24 … red once the copy (read 23:50) passes 8 hours', out)
+    eq((man(s9).get('corte') or {}).get('desde'), '2026-12-12T07:50:00+00:00', 'P24 … a new outage, from this run on')
+
+    # back with a change: published, the outage closed; forgotten once its last red run is more than a day old
+    Estado.publicacion = lectura(ahora='2026-12-12T08:00:00+00:00', precio=2700)
+    code, out = vuelta(s9, '2026-12-12T08:00:00+00:00')
+    ok(code == 0 and '**Supabase volvió a responder**' in out and '**Publicado:**' in out, 'P24 back with a change: published', out)
+    eq((man(s9).get('corte') or {}).get('hasta'), '2026-12-12T08:00:00+00:00', 'P24 … the outage closed')
+    Estado.publicacion = lectura(ahora='2026-12-13T09:00:00+00:00', precio=2800)
+    code, out = vuelta(s9, '2026-12-13T09:00:00+00:00')
+    ok(code == 0 and 'corte' not in man(s9), 'P24 more than a day after its red run, the closed outage is forgotten', man(s9).get('corte'))
+
+    # with Cloudflare (--latido 12) the copy's warning comes at 14 hours, as the outage watch's PUBLICADO_HORAS there
+    Estado.publicacion = 503
+    code, out = vuelta(s9, '2026-12-13T09:10:00+00:00', '--latido', '12')
+    eq(code, 4, 'P24 --latido 12: the first run of the outage is red')
+    corrida = cada_10(s9, '2026-12-13T09:20:00+00:00', '2026-12-13T22:50:00+00:00', '--latido', '12')
+    eq(sorted(set(c for _, c, _ in corrida)), [0], 'P24 --latido 12: green past 8 hours (the copy is rewritten every 12)')
+    code, out = vuelta(s9, '2026-12-13T23:00:00+00:00', '--latido', '12')
+    ok(code == 4 and 'ya pasó de 14 horas' in out, 'P24 --latido 12: red when the copy passes 14 hours', out)
+    shutil.rmtree(os.path.dirname(s9), ignore_errors=True)
+
     # P16 the GitHub workflow file: every 10 minutes, the public key only, fails visibly, never in the café's repository ----
     yml = open(os.path.join(RAIZ, 'ops', 'publicador', 'github', 'publicar.yml'), encoding='utf-8').read()
     ok(re.search(r"cron: '4,14,24,34,44,54 \* \* \* \*'", yml), 'P16 scheduled every 10 minutes')
@@ -682,6 +888,17 @@ try:
        'P16 … also after a refused read, never where the guard stopped the job')
     ok('git ls-remote --exit-code --heads origin gh-pages' in yml and 'if [ "$rc" -ne 2 ]' in yml and '2>/dev/null; then git archive' not in yml,
        'P16 a copy that exists but cannot be read stops the run (never taken for «no copy yet», which skips the drop check)')
+    ok(re.search(r"- name: Leer, revisar y escribir \(falla cerrado\)\n\s*id: leer\n", yml) and 'set +e' in yml
+       and 'echo "codigo=$codigo" >> "$GITHUB_OUTPUT"' in yml and 'if [ "$codigo" -ne 0 ] && [ "$codigo" -ne 4 ]; then exit "$codigo"; fi' in yml,
+       'P16 the read: exit 4 (Supabase silent, time to warn) lets the outage\'s memory be published; any other failure stops the run red there')
+    ok('--latido 6 \\\n' in yml and '--aviso-horas' not in yml,
+       'P16 one more warning when the copy passes --latido + 2 hours (8; 14 with --latido 12: the outage watch\'s rule)')
+    pasos = re.findall(r'\n      - (?:name|uses): ([^\n]+)', yml)
+    aviso = [i for i, x in enumerate(pasos) if x.startswith("'Aviso: Supabase no responde")]
+    publica = [i for i, x in enumerate(pasos) if x.startswith('Publicar en la rama gh-pages')]
+    ok(aviso and publica and aviso[0] > publica[0], 'P16 the red warning comes after the publish step (the memory is published first)', pasos)
+    ok(re.search(r"'Aviso: Supabase no responde[^\n]*\n(?:\s*#[^\n]*\n)*\s*if: steps\.leer\.outputs\.codigo == '4'\n\s*run: \|\n\s*echo \"::error::[^\n]*\n\s*exit 1\n", yml),
+       'P16 … and turns the run red only on exit 4')
     for u in re.findall(r'uses: (\S+)', yml):
         ok(re.search(r'@[0-9a-f]{40}$', u), 'P16 each action pinned to a commit: ' + u)
 finally:

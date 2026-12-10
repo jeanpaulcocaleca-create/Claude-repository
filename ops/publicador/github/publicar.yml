@@ -12,7 +12,11 @@
 #     output directory /. In this file only --latido changes (6 → 12 hours: 500 builds a month).
 # A refused or failed read publishes nothing and turns the run red (GitHub e-mails whoever set up the schedule); the
 # pages never show a stale price meanwhile: they compare every published part with the live database (sitio_menu on the
-# public pages, sitio_vivo on the TVs). The
+# public pages, sitio_vivo on the TVs). Supabase not answering (no connection, timed out, 402, 429, 5xx) is not a fault
+# of the publisher: the copy stays, and only three kinds of run turn red, one e-mail each (D-083): the first of the
+# outage, the one when the copy passes --latido + 2 hours (8; 14 with Cloudflare), and one a day after that; the runs between are green and their summary
+# says «Supabase no responde: se mantiene la copia publicada de <hora>». publicar.py exits 4 on those red runs, after
+# writing the outage's memory into manifiesto.json: this file publishes it first and turns the run red at the end. The
 # copy published now (gh-pages) is read first to compare with: if it exists but cannot be read, the run stops red too
 # (never «no copy yet», which would skip the sudden-drop check).
 # GitHub switches a schedule off after 60 days without activity in the repository: a weekly commit of latido.txt keeps
@@ -66,9 +70,16 @@ jobs:
           cp publico/manifiesto.json /tmp/antes.json 2>/dev/null || echo '{}' > /tmp/antes.json
 
       - name: Leer, revisar y escribir (falla cerrado)
+        id: leer
+        # 0 published, nothing changed, or Supabase still silent and already warned; 4 Supabase silent and time to warn
+        # (the outage's memory is published by the next steps, then «Aviso» turns the run red); anything else: red here
         run: |
+          set +e
           python3 publicar.py --origen origen.json --salida publico --resumen "$GITHUB_STEP_SUMMARY" --latido 6 \
             ${{ github.event.inputs.aceptar_baja == 'true' && '--aceptar-baja' || '' }}
+          codigo=$?
+          echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
+          if [ "$codigo" -ne 0 ] && [ "$codigo" -ne 4 ]; then exit "$codigo"; fi
 
       - name: ¿Hay algo nuevo que publicar?
         id: nuevo
@@ -83,6 +94,13 @@ jobs:
           publish_dir: ./publico
           force_orphan: true
           commit_message: Copia publicada del menú y las fotos
+
+      - name: 'Aviso: Supabase no responde (al empezar, al pasar la copia de 8 horas y una vez por día)'
+        # after the outage's memory is published: the next runs read it and stay green until the next warning is due
+        if: steps.leer.outputs.codigo == '4'
+        run: |
+          echo "::error::Supabase no responde: se mantiene la copia publicada (vea el resumen). Las próximas vueltas quedan en verde hasta el próximo aviso."
+          exit 1
 
       - name: Latido semanal (GitHub apaga un horario tras 60 días sin actividad)
         # also after a refused read (a refusal that lasts would otherwise let GitHub switch the schedule off), never where
