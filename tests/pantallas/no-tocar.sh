@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canopy OS · «no tocar» v3 (docs/PANTALLAS.md, the owner's condition 2 of 2026-10-31; since D-065 the POS discounts).
+# Canopy OS · «no tocar» v3 (docs/PANTALLAS.md, the owner's condition 2 of 2026-10-31; since D-067 Proveedores).
 # The café's pages (website/: Caja, Cocina, Contabilidad, menú QR, TV, pantallas, …), the database migrations and the
 # publishing workflow stay byte for byte those of the last release the owner published (tests/pantallas/BASE); a
 # version under construction only ADDS the files in NEW below and CHANGES the files in CHANGED below. It proves:
@@ -17,11 +17,61 @@
 set -euo pipefail
 export LC_ALL=C GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# the POS discounts (D-065): the only new file they may add (migration 0038) and the only files of BASE they may change
-# (the POS window, its texts, the sales report, the approvals log, Home's settings labels, the accountant's package);
-# the customer screens' files, published with v2026.11.03-1, are back under the byte-for-byte rule
-NEW=(supabase/migrations/0038_descuentos_caja.sql)
-CHANGED=(website/pos.html website/lang.js website/sales.html website/time.html website/home.html website/contabilidad.js)
+# Since v2026.11.10-1 (cb1d740) the home page's card for the tribute to Gabriel Barboza Villalobos (D-069) is published; his
+# family's corrections to the tribute page (D-070, 053ddbd, tagged v2026.11.11-1 but never published) are not: no new
+# file; the only files of BASE it may change are the home page, its Spanish strings and the tribute page's text. His
+# portrait and the sitemap, published with v2026.11.09-1 (D-068), stay byte for byte
+NEW=()
+CHANGED=(website/index.html website/lang.js website/gabriel-barboza.html)
+# Version 0 of the plan after the November outage (sales noted on paper, recorded with their real date): migration 0041
+NEW+=(supabase/migrations/0041_ventas_papel.sql website/papel.html)
+CHANGED+=(website/config.js website/sales.html website/time.html website/contabilidad.js)
+# Version 2 «Fotos livianas» (docs/ACTIVACION-FOTOS.md): the Menu Manager reduces every photo before it uploads it and the
+# owner's button reduces the saved ones (fotos.js, fotos-reducir.js); the QR menu, the home page and the room page show
+# the thumbnails; Pantallas steps its photos under the bucket's new limit, migration 0042
+NEW+=(website/fotos.js website/fotos-reducir.js supabase/migrations/0042_fotos_tope.sql)
+CHANGED+=(website/admin.html website/m.html website/room.html website/pantallas.js)
+# Version 3 «Fotos públicas fuera de la cuota de las cajas» (docs/ACTIVACION-FOTOS.md): pages.yml copies the public photos
+# into the site with their list (fotos-lista.js, empty in the repository); the old TV board and both TV pages use the copies
+CHANGED+=(website/tv.html website/pantalla-menu.html website/pantalla-promos.html .github/workflows/pages.yml)
+NEW+=(website/fotos-lista.js)
+# The plan after the November outage, the backup in two parts and the guard on the home page's question log: migration 0043
+NEW+=(supabase/migrations/0043_chat_preguntas_guardia.sql)
+# Version 1, «La Caja sigue vendiendo» (continuity of the tills without Supabase and without connection): supabase-js
+# served from the site itself (every page that loads it), the sign-in kept through a refusal (login.js), the POS,
+# kitchen and time clock that keep working or say plainly they cannot, the contingency page and the offline start
+NEW+=(website/vendor/supabase-js-2.49.1/supabase.js website/vendor/supabase-js-2.49.1/591.supabase.js
+      website/vendor/supabase-js-2.49.1/LICENSE website/contingencia.html)
+CHANGED+=(website/accounting.html website/admin.html website/contabilidad.html website/home.html website/insights.html
+          website/inventory.html website/kitchen.html website/pantallas.html website/pos.html website/proveedores.html
+          website/reset.html website/room.html website/sales.html website/time.html website/login.js)
+# Version 1, «La Caja sigue vendiendo», its own commit: the offline start of the staff pages (the service worker sw.js,
+# registered by version.js on a published build over https; the kill switch sw-off.txt is NOT a file of this version)
+NEW+=(website/sw.js)
+CHANGED+=(website/version.js)
+# Version 4 «Avisos y respaldo a la vista» (docs/ACTIVACION-AVISOS.md): migration 0044 (the usage reading and its record,
+# the home page's warnings, the TVs' «¿cambió algo?» stamp); the home page shows the backup in two parts and the usage
+# card; both TV pages and the old TV board ask the stamp before downloading (lang.js, tv.html and both TV pages are
+# already on the lists above; home.html is on version 1's list too)
+NEW+=(supabase/migrations/0044_avisos_consumo.sql)
+CHANGED+=(website/home.html)
+# Version 5 «Menos consultas en cajas y cocina» (docs/ACTIVACION-CONSULTAS.md): one read-only call per look that answers
+# «igual» or the list (migration 0045), the rhythm of the looks at the end of login.js (no new page file: the offline
+# start keeps login.js), the till and the kitchen, and the owner's settings consultas_quieto and consultas_en_vivo (the
+# off switch, D-080) on Home with their Spanish strings
+NEW+=(supabase/migrations/0045_menos_consultas.sql)
+CHANGED+=(website/pos.html website/kitchen.html website/login.js website/home.html website/lang.js)
+# Version 6, «Marcas guardadas en la tableta» (docs/ACTIVACION-MARCAS-GUARDADAS.md; ships OFF): migration 0046; the time
+# clock keeps a punch on the tablet when the switch is on, each person confirms it with their PIN, a manager reviews it in
+# the approvals log; Home records the accountant's confirmation with its date; the payroll's period view lists them
+NEW+=(supabase/migrations/0046_marcas_guardadas.sql)
+CHANGED+=(website/time.html website/home.html website/accounting.html website/lang.js)
+# Version 7 «Sitio público separado» (docs/ACTIVACION-SITIO-PUBLICO.md): migration 0047 (the fixed-shape public reads and
+# the tiny live read); the home page, the QR menu, the room page, the old TV board and both TV pages read the copy the
+# publisher (ops/publicador) puts in a separate place, when config.js names it (sitio.js; empty = today's reads); the photo
+# list follows (fotos.js). All those pages, config.js and lang.js are already on the lists above. The contract
+# (supabase/contrato/0048_sitio_contrato.sql) waits outside supabase/migrations until the owner decides
+NEW+=(supabase/migrations/0047_sitio_publico.sql website/sitio.js)
 PATHS=(website supabase/migrations .github/workflows/pages.yml)
 fail() { echo "  FAIL  no tocar: $*"; exit 1; }
 
@@ -127,4 +177,9 @@ if [ "$rc" -ne 0 ] || [ -s "$W/bad" ] || [ "$np" -ne 1 ]; then
   sed 's/^/        /' "$W/bad"
   exit 1
 fi
-echo "  ok    no tocar: website/ ($ns archivos), supabase/migrations/ ($nm) y pages.yml idénticos byte a byte a la versión publicada $TAG ($B7, $tag_es) en el árbol y en el índice; $nn archivo(s) nuevo(s) y $nc cambiado(s), todos de las listas de esta versión · website/ ($ns files), supabase/migrations/ ($nm) and pages.yml byte for byte the published release $TAG ($B7, $tag_en) in the working tree and the index; $nn new file(s) and $nc changed, all on the lists of this version"
+# what the line says of pages.yml is what it is: changed (it is on CHANGED) or the same bytes, in the tree or the index
+PY=.github/workflows/pages.yml
+if [ "$(g rev-parse "$BASE:$PY")" = "$(g hash-object --no-filters "$TOP/$PY")" ] && [ "$(g rev-parse "$BASE:$PY")" = "$(g rev-parse ":$PY")" ]; then
+  py_es="pages.yml idéntico"; py_en="pages.yml the same"
+else py_es="pages.yml cambiado, está en la lista"; py_en="pages.yml changed, it is on the list"; fi
+echo "  ok    no tocar: frente a la versión publicada $TAG ($B7, $tag_es), en el árbol y en el índice: de website/ ($ns archivos), supabase/migrations/ ($nm) y pages.yml, $nc cambiado(s) y $nn nuevo(s), todos de las listas de esta versión ($py_es); lo demás, idéntico byte a byte · against the published release $TAG ($B7, $tag_en), in the working tree and the index: of website/ ($ns files), supabase/migrations/ ($nm) and pages.yml, $nc changed and $nn new, all on the lists of this version ($py_en); the rest byte for byte the same"

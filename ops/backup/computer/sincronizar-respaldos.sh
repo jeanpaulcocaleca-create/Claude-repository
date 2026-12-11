@@ -70,11 +70,14 @@ ls "$DEST/archivo" 2>/dev/null | grep -E '^canopy-respaldo-[0-9]{8}-[0-9]{4}Z\.t
   rm -f "$DEST/archivo/$old" "$DEST/archivo/$old.sha256"; say "retirado (política de guardado) $old"
 done
 
-# 4) estado
-newest="$(ls "$DEST/archivo" 2>/dev/null | grep -E '\.tar\.age$' | sort | tail -1)"
-count="$(ls "$DEST/archivo" 2>/dev/null | grep -cE '\.tar\.age$')"
+# 4) estado: el respaldo de la BASE (canopy-respaldo-…) decide; los archivos de fotos (canopy-fotos-…, una cadena: el más
+#    nuevo y los de la última semana; aquí no se retira ninguno) van en su propia línea
+newest="$(ls "$DEST/archivo" 2>/dev/null | grep -E '^canopy-respaldo-[0-9]{8}-[0-9]{4}Z\.tar\.age$' | sort | tail -1)"
+count="$(ls "$DEST/archivo" 2>/dev/null | grep -cE '^canopy-respaldo-[0-9]{8}-[0-9]{4}Z\.tar\.age$')"
+fotos_newest="$(ls "$DEST/archivo" 2>/dev/null | grep -E '^canopy-fotos-[0-9]{8}-[0-9]{4,6}Z\.tar\.age$' | sort | tail -1)"
+fotos_count="$(ls "$DEST/archivo" 2>/dev/null | grep -cE '^canopy-fotos-[0-9]{8}-[0-9]{4,6}Z\.tar\.age$')"
 if [ -z "$newest" ]; then
-  problems+=("todavía no hay ningún respaldo en esta computadora")
+  problems+=("todavía no hay ningún respaldo de la base en esta computadora")
 else
   s="${newest:16:13}"   # YYYYMMDD-HHMM
   ts="$(date -u -d "${s:0:8} ${s:9:2}:${s:11:2}" +%s 2>/dev/null || date -u -j -f '%Y%m%d %H%M' "${s:0:8} ${s:9:4}" +%s)"
@@ -83,8 +86,9 @@ else
 fi
 {
   echo "Respaldos del café · revisado $(date '+%Y-%m-%d %H:%M')"
-  echo "Respaldos guardados en esta computadora: $count"
+  echo "Respaldos de la base guardados en esta computadora: $count"
   echo "Más nuevo: ${newest:-ninguno}"
+  echo "Archivos de fotos: $fotos_count (más nuevo: ${fotos_newest:-ninguno})"
   if [ ${#problems[@]} -eq 0 ]; then echo "Estado: BIEN"; else echo "Estado: ATENCIÓN"; printf ' - %s\n' "${problems[@]}"; fi
 } > "$DEST/ESTADO.txt"
 if [ ${#problems[@]} -gt 0 ]; then notify "${problems[0]}"; say "ATENCIÓN: ${problems[*]}"; exit 1; fi

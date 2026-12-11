@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="hg-build" content="__BUILD__">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Paper sales · Hanging Garden</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M20 35h50v25a20 20 0 01-20 20H40a20 20 0 01-20-20zM70 40h8a10 10 0 010 20h-8' fill='none' stroke='%231E4B33' stroke-width='7'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Figtree:wght@400;600;700&family=Spline+Sans+Mono:wght@400&display=swap">
+<script src="config.js"></script>
+<script src="version.js" defer></script>
+<script src="keypad.js" defer></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
+<script src="login.js"></script>
+<!-- Sales noted on paper during an outage, recorded with their real day and hour (migration 0041, version 0 of the plan
+     after the November 2026 outage; docs/ACTIVACION-VENTAS-PAPEL.md). Same tokens and components as Sales. -->
+<style>
+:root{
+  --canvas:#F6F1E2; --panel:#FCF8EC; --ink:#26392C; --accent:#1E4B33;
+  --accent-soft:#7FA381; --muted:#C9CFB6; --gold:#B98A35; --sec:#54634F; --bad:#A8402F; --ok:#4A7A4E;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:'Figtree',system-ui,sans-serif;font-size:16px;line-height:1.5}
+h1,h2,h3{font-family:'Playfair Display',Georgia,serif;font-weight:400;margin:0}
+.mono{font-family:'Spline Sans Mono',monospace;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer;border:none;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;min-height:40px;padding:.45em 1em}
+button.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--muted)}
+button.small{min-height:34px;padding:.25em .8em;font-size:.88rem}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none !important}
+.wrap{max-width:980px;margin:0 auto;padding:1.2rem 1rem 4rem}
+.login{max-width:380px;margin:14vh auto 0;text-align:center;background:var(--panel);border-radius:16px;padding:1.4rem}
+.login label{display:block;text-align:left;font-size:.85rem;color:var(--sec);margin:.9rem 0 .25rem}
+.login input{font:inherit;border:1.5px solid var(--muted);border-radius:10px;padding:.5em .7em;width:100%}
+.login button{width:100%;margin-top:1.2rem}
+.err{color:var(--bad);font-size:.9rem;min-height:1.2em;margin:.6rem 0 0}
+.err.ok{color:var(--ok)}
+.hint{color:var(--sec);font-size:.9rem;margin:0}
+.btnlink{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.5em 1em;border-radius:10px;border:1.5px solid var(--muted);color:var(--accent);text-decoration:none;font-weight:600}
+.pagenav{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:0 0 .9rem;font-size:.8rem}
+.pagenav a,.pagenav .here{padding:.3em .85em;border-radius:99px;text-decoration:none;color:var(--sec);border:1.5px solid transparent}
+.pagenav a:hover{color:var(--accent);border-color:var(--muted)}
+.pagenav .here{background:var(--panel);color:var(--ink);font-weight:600;border-color:var(--muted)}
+header.top{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin-bottom:1.1rem}
+header.top h1{font-size:1.4rem;margin-right:auto}
+.pill{font-size:.75rem;padding:.15em .6em;border-radius:99px;background:var(--canvas);color:var(--sec);white-space:nowrap}
+.pill.on{background:var(--ok);color:#fff}
+.pill.warn{background:#F3E3C2;color:#6B4A0E}
+.pill.bad{background:#F2D6CF;color:var(--bad)}
+.card{background:var(--panel);border-radius:16px;padding:1.1rem 1.2rem;margin-bottom:1rem}
+.card h2{font-size:1.05rem;margin-bottom:.7rem}
+.card h3{font-family:'Figtree',system-ui,sans-serif;font-size:.9rem;font-weight:600;margin:1rem 0 .4rem}
+.gate{max-width:420px}
+label.f{display:block;font-size:.85rem;color:var(--sec);margin:.8rem 0 .25rem}
+select,input[type=text],input[type=time],input[type=number],input[inputmode]{font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--muted);border-radius:10px;padding:.5em .7em;width:100%;min-height:40px}
+.gate button{margin-top:1rem;width:100%}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th{text-align:left;color:var(--sec);font-weight:600;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;padding:.4rem .5rem;border-bottom:1.5px solid var(--muted)}
+td{padding:.45rem .5rem;border-bottom:1px dotted var(--muted);vertical-align:top}
+td.r,th.r{text-align:right}
+tr.on td{background:#EEF0E1}
+tr.void td{opacity:.55}
+tr.void td.strike{text-decoration:line-through}
+.sub{display:block;font-size:.8rem;color:var(--sec)}
+.flag{display:block;font-size:.8rem;color:var(--bad)}
+.tbox{overflow-x:auto}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:.4rem 1.2rem}
+.row{display:flex;gap:.5rem;align-items:end;flex-wrap:wrap}
+.row > div{min-width:0}
+.row .grow{flex:1 1 220px}
+.num-row{display:flex;align-items:center;gap:.3rem}
+.num-row .pre{font-family:'Spline Sans Mono',monospace;font-size:1.05rem;padding:.5em .2em .5em .4em;color:var(--sec)}
+.methods{display:flex;gap:.4rem;flex-wrap:wrap}
+.methods label{display:inline-flex;align-items:center;gap:.4rem;border:1.5px solid var(--muted);border-radius:10px;padding:.45em .9em;min-height:40px;cursor:pointer;background:#fff}
+.methods input{accent-color:var(--accent);width:auto;min-height:0}
+.lines td{vertical-align:middle}
+.total{font-family:'Spline Sans Mono',monospace;font-size:1.3rem;margin:.6rem 0 0}
+.answer{border-radius:12px;padding:.8rem 1rem;margin:.8rem 0 0;border:1.5px solid var(--muted);background:#fff}
+.answer.ok{border-color:var(--ok)}
+.answer.bad{border-color:var(--bad)}
+.answer.warn{border-color:var(--gold)}
+.answer p{margin:.2rem 0}
+.answer ul{margin:.3rem 0 .3rem 1.1rem;padding:0}
+.cmp td.diff{font-weight:600}
+.cmp td.diff.ok{color:var(--ok)}
+.cmp td.diff.bad{color:var(--bad)}
+.days td button{min-height:32px}
+.tick{width:22px;height:22px;accent-color:var(--accent)}
+@media(max-width:560px){th,td{padding:.35rem .3rem}}
+/* PIN boxes are plain boxes drawn as dots (keypad.js), never password boxes */
+input[data-pin]{-webkit-text-security:disc}
+@media print{.pagenav,header.top button,#noteCard,.hg-lang{display:none !important}}
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login" hidden>
+  <h1>Paper sales</h1>
+  <p class="hint">Hanging Garden Café</p>
+  <form id="loginForm">
+    <label for="em">Email</label>
+    <input id="em" type="email" autocomplete="username" required>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <p class="err" id="loginErr"></p>
+  </form>
+  <form id="codeForm" hidden>
+    <label for="codeIn">Code from your phone app</label>
+    <input id="codeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+    <button type="submit">Confirm</button>
+    <p class="err" id="codeErr"></p>
+  </form>
+</div>
+
+<div id="noView" class="login" hidden>
+  <h1>Paper sales</h1>
+  <p class="hint" id="noWhy" style="margin-top:.8rem">This page opens with the café login and a manager's PIN.</p>
+  <div style="display:flex;gap:.6rem;margin-top:1.2rem;flex-wrap:wrap;justify-content:center">
+    <a class="ghost btnlink" href="sales.html">Sales</a>
+    <button class="ghost" id="noOut" type="button">Sign out</button>
+  </div>
+</div>
+
+<div id="appView" class="wrap" hidden>
+  <nav class="pagenav" aria-label="Café pages">
+    <a href="pos.html">POS</a>
+    <a href="sales.html">Sales</a>
+    <span class="here">Paper sales</span>
+    <a href="time.html">Time clock</a>
+  </nav>
+  <header class="top">
+    <h1>Paper sales</h1>
+    <span class="pill" id="mgrPill" hidden></span>
+    <button class="ghost" id="lockBtn" type="button" hidden>Lock now</button>
+    <button class="ghost" id="outBtn" type="button">Sign out</button>
+  </header>
+
+  <!-- the switch, in plain words: off means nothing can be recorded and says who turns it on -->
+  <div class="card" id="swCard">
+    <h2>Paper sales with their real date</h2>
+    <p class="hint">For the sales noted on paper while the system was down. Each note is recorded once, on its own day and hour, never in the POS. The kitchen does not see it.</p>
+    <div id="swState" style="margin-top:.7rem"></div>
+  </div>
+
+  <div class="card gate" id="gate" hidden>
+    <h2>A manager opens this page</h2>
+    <p class="hint">Type a manager's PIN. Every note is approved with it and written to the approvals log. The page locks itself after 10 minutes without use, and always 15 minutes after the PIN.</p>
+    <form id="gateForm">
+      <label class="f" for="gateMgr">Manager</label>
+      <select id="gateMgr"></select>
+      <label class="f" for="gatePin">PIN</label>
+      <input id="gatePin" type="text" data-pin inputmode="numeric" autocomplete="off" maxlength="8" required data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other">
+      <button type="submit">Open</button>
+      <p class="err" id="gateErr" role="status"></p>
+    </form>
+  </div>
+
+  <div id="main" hidden>
+    <div class="card">
+      <h2>The days allowed</h2>
+      <p class="hint">What the system already has for each day, apart from what came from paper. Pick a day to record its notes.</p>
+      <div class="tbox"><table class="days">
+        <thead><tr><th>Day</th><th>Register</th><th>Books</th><th class="r">In the system</th><th class="r">From paper</th><th></th></tr></thead>
+        <tbody id="daysBody"></tbody>
+      </table></div>
+    </div>
+
+    <div id="dayView" hidden>
+      <div class="card">
+        <h2 id="dayTitle"></h2>
+        <p class="hint" id="dayNote"></p>
+        <h3>Cover sheet of the day</h3>
+        <p class="hint">Type the totals of the day's cover sheet (the one the accountant approved). The page compares them with the notes recorded.</p>
+        <div class="tbox"><table class="cmp">
+          <thead><tr><th>Method</th><th class="r">Cover sheet</th><th class="r">Notes recorded</th><th class="r">Difference</th></tr></thead>
+          <tbody id="cmpBody"></tbody>
+        </table></div>
+      </div>
+
+      <div class="card" id="noteCard">
+        <h2>One note</h2>
+        <form id="noteForm" autocomplete="off">
+          <div class="row">
+            <div style="flex:0 1 200px">
+              <label class="f" for="nNum">Note number</label>
+              <div class="num-row"><span class="pre" id="nPre" data-no-translate>P00-</span><input id="nNum" type="text" inputmode="text" maxlength="6" placeholder="001" required></div>
+            </div>
+            <div style="flex:0 1 140px">
+              <label class="f" for="nTime">Hour on the note</label>
+              <input id="nTime" type="time" required>
+            </div>
+            <div class="grow">
+              <label class="f" for="nCashier">Who took the money (on the note)</label>
+              <select id="nCashier"></select>
+            </div>
+            <div class="grow">
+              <label class="f" for="nBy">Who types it</label>
+              <select id="nBy"></select>
+            </div>
+          </div>
+          <label class="f">How it was paid</label>
+          <div class="methods" role="radiogroup">
+            <label><input type="radio" name="nMethod" value="cash_crc"> <span>Cash ₡</span></label>
+            <label><input type="radio" name="nMethod" value="card"> <span>Card</span></label>
+            <label><input type="radio" name="nMethod" value="sinpe"> <span>SINPE</span></label>
+          </div>
+          <h3>Products</h3>
+          <div class="row">
+            <div class="grow">
+              <label class="f" for="pItem">Product</label>
+              <select id="pItem"></select>
+            </div>
+            <div style="flex:0 1 90px">
+              <label class="f" for="pQty">Quantity</label>
+              <input id="pQty" type="number" min="1" max="50" value="1" data-keypad="qty">
+            </div>
+            <div style="flex:0 1 140px">
+              <label class="f" for="pPrice">Price on the note (₡)</label>
+              <input id="pPrice" type="number" min="1" max="1000000" data-keypad="amount">
+            </div>
+            <div><button type="button" class="ghost" id="pAdd">Add</button></div>
+          </div>
+          <div class="tbox"><table class="lines">
+            <thead><tr><th>Product</th><th class="r">Quantity</th><th class="r">Price</th><th class="r">Amount</th><th></th></tr></thead>
+            <tbody id="linesBody"></tbody>
+          </table></div>
+          <p class="total" id="nTotal">₡0</p>
+          <button type="submit" id="nSave" style="margin-top:.8rem">Record this note</button>
+          <p class="err" id="nErr" role="status"></p>
+        </form>
+        <div id="answer" role="status"></div>
+      </div>
+
+      <div class="card">
+        <h2>Notes recorded for this day</h2>
+        <div class="tbox"><table>
+          <thead><tr><th>Number</th><th>Hour</th><th>Paid by</th><th class="r">Total</th><th>Who took it · approved by</th><th>Receipt</th><th></th></tr></thead>
+          <tbody id="notesBody"></tbody>
+        </table></div>
+        <p class="err" id="voidErr" role="status"></p>
+      </div>
+
+      <div class="card">
+        <h2>Sales of this day already in the system</h2>
+        <p class="hint">Tick each one against the paper: a note that is already here is not recorded again. The ticks stay only on this device.</p>
+        <div class="tbox"><table>
+          <thead><tr><th></th><th>Hour</th><th>Receipt</th><th>Items</th><th>Paid by</th><th>Device · name</th><th class="r">Total</th></tr></thead>
+          <tbody id="salesBody"></tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var db = window.supabase.createClient(HG_CONFIG.url, HG_CONFIG.key, window.HG_LOGIN ? HG_LOGIN.options() : undefined);
+function $(id){ return document.getElementById(id); }
+function fmt(n){ return '₡' + Number(n || 0).toLocaleString('fr-FR'); }
+var PAY = {cash_crc: 'Cash ₡', cash_usd: 'Cash $', card: 'Card', sinpe: 'SINPE', other: 'Other'};
+var EN_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], EN_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function dayLabel(d){ var x = new Date(d + 'T12:00:00Z'); return EN_DAY[x.getUTCDay()] + ' ' + x.getUTCDate() + ' ' + EN_MON[x.getUTCMonth()]; }   /* Tue 24 Nov */
+function shortDay(d){ return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; }
+/* a piece of a sentence: T is English text (lang.js shows it in Spanish), V a value shown as it is */
+function T(s){ return document.createTextNode(s); }
+function V(s){ var e = document.createElement('span'); e.setAttribute('data-no-translate', ''); e.textContent = s == null ? '' : String(s); return e; }
+function el(tag, cls, kids){ var e = document.createElement(tag); if (cls) e.className = cls; (kids || []).forEach(function(k){ if (k == null) return; e.appendChild(typeof k === 'string' ? T(k) : k); }); return e; }
+function line(kids){ var p = el('p', '', []); kids.forEach(function(k, i){ if (i) p.appendChild(T(' ')); p.appendChild(typeof k === 'string' ? T(k) : k); }); return p; }
+
+/* what the server's answers mean (English source; lang.js) */
+var ERR = {
+  bad_pin: 'That PIN is not right.', locked: 'Too many wrong PINs. Wait 10 minutes, or another manager removes the lock in the Time clock.',
+  not_manager: 'That person is not a manager.', inactive: 'That person is not active on the team.', unknown_staff: 'Pick the manager.',
+  no_account: 'This page opens with the café login.', switch_off: 'Paper sales are switched off.',
+  outside_window: 'That day is not one of the days allowed.', not_past: 'Only days before today can be recorded here. Today\'s sales go through the POS.',
+  number_day_mismatch: 'The note number must carry its day: P24 is only for the 24th.', bad_number: 'Write the note number (for example 001).',
+  bad_time: 'Write the hour on the note.', register_open: 'That day\'s register is still open. Close it first (form 1 of the recovery guide); then record its notes.',
+  bad_method: 'Pick how it was paid.', no_lines: 'Add the products of the note.', too_many: 'At most 40 lines in one note.',
+  bad_line: 'Check the quantities and the prices (whole colones, more than 0).', unknown_item: 'A product is not on the menu any more. Refresh the page.',
+  bad_total: 'Check the total.', total_mismatch: 'The total changed. Check the lines and try again.', unknown_cashier: 'Pick who took the money again.',
+  pin_expired: 'The PIN opens this page for 15 minutes. Type it again.',
+  bad_payload: 'Could not save. Refresh the page and try again.', missing_reason: 'Write why the note is voided.',
+  already_voided: 'That note was already voided.', refunded: 'That sale was refunded: it is not voided.', not_found: 'That note was not found. Refresh the page.'
+};
+function errOf(r){
+  if (r && r.error) return /Could not find the function|schema cache/i.test(r.error.message || '')
+    ? 'The database needs migration 0041 (docs/ACTIVACION-VENTAS-PAPEL.md).' : 'Could not reach the system. Check the connection and try again.';
+  var d = (r && r.data) || {};
+  return ERR[d.error] || 'Could not save. Try again.';
+}
+
+/* ---------- sign-in: the café login (or the owner's) ---------- */
+var SW = null, MGR = null, PIN = '', PIN_AT = 0, DAYS = [], DAY = null, MENU = [], STAFF = [], LINES = [], IDLE = null, HARD = null;
+var PIN_MINUTES = 15;   /* the PIN approves notes for at most 15 minutes from when it was typed, as the other PIN pages (access.js) */
+async function codeNeeded(){
+  try { var r = await db.auth.mfa.getAuthenticatorAssuranceLevel(); return !r.error && !!r.data && r.data.nextLevel === 'aal2' && r.data.currentLevel !== 'aal2'; }
+  catch (e){ return false; }
+}
+async function refreshAuth(){
+  var s = await db.auth.getSession(), authed = !!(s.data && s.data.session);
+  var needCode = authed && await codeNeeded();
+  $('loginView').hidden = authed && !needCode; $('loginForm').hidden = needCode; $('codeForm').hidden = !needCode;
+  $('appView').hidden = true; $('noView').hidden = true;
+  if (needCode){ $('codeIn').focus(); return; }
+  if (!authed){ lock(); return; }
+  var k = await db.rpc('account_kind');
+  var kind = k.error ? null : k.data;
+  if (!/^(cafe|owner)/.test(kind || '')){
+    $('noWhy').textContent = kind === 'accountant' || kind === 'accountant_needs_code'
+      ? 'This page is for the café: a manager records the notes. The accountant switches it on and posts the days in Accounting.'
+      : 'This login is not connected to the café yet.';
+    $('noView').hidden = false; return;
+  }
+  $('appView').hidden = false;
+  await loadSwitch();
+}
+$('loginForm').addEventListener('submit', async function(e){ e.preventDefault(); var res = await HG_LOGIN.signIn(db); if (res.ok) refreshAuth(); });
+$('codeForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  var f = await db.auth.mfa.listFactors(), totp = f.data && f.data.totp && f.data.totp[0];
+  var r = totp ? await db.auth.mfa.challengeAndVerify({factorId: totp.id, code: $('codeIn').value.trim()}) : {error: {}};
+  $('codeIn').value = '';
+  if (r.error){ $('codeErr').textContent = 'That code did not work. Codes change every 30 seconds, try the newest one.'; return; }
+  refreshAuth();
+});
+async function signOut(){ lock(); await db.auth.signOut({scope: 'local'}); refreshAuth(); }
+$('outBtn').addEventListener('click', signOut);
+$('noOut').addEventListener('click', signOut);
+
+/* ---------- the switch ---------- */
+async function loadSwitch(){
+  var host = $('swState'); host.textContent = '';
+  var r = await db.rpc('papel_interruptor_estado');
+  if (r.error || !r.data || !r.data.ok){ host.appendChild(el('p', 'err', [errOf(r)])); $('gate').hidden = true; $('main').hidden = true; return; }
+  SW = r.data;
+  if (!SW.on){
+    host.appendChild(line([el('span', 'pill', ['Off']), 'Nothing can be recorded.']));
+    host.appendChild(el('p', 'hint', ['To switch it on, the owner (with the phone code) or the accountant goes to Accounting › Income › Paper sales, writes the accountant\'s name, the date of the approval and the days allowed.']));
+    lock(); $('gate').hidden = true; return;
+  }
+  host.appendChild(line([el('span', 'pill on', ['On']), 'Days allowed:', V(shortDay(SW.from) + ' → ' + shortDay(SW.to)), '·', 'approved by the accountant', V(SW.accountant), '·', V(shortDay(SW.approved_on))]));
+  if (MGR && PIN){ $('gate').hidden = true; $('main').hidden = false; return loadDays(); }
+  openGate('');
+}
+
+/* ---------- the manager's PIN: kept only in this page's memory, forgotten after 10 minutes without use and always
+   15 minutes after it was typed (however much the page is used), so a PIN typed once never approves notes all day ---------- */
+async function openGate(msg){
+  $('main').hidden = true; $('gate').hidden = false; $('mgrPill').hidden = true; $('lockBtn').hidden = true;
+  /* the message and an empty PIN box first, the list of managers once it loads (a PIN typed meanwhile is kept) */
+  var sel = $('gateMgr'); sel.textContent = '';
+  $('gateErr').textContent = msg || ''; $('gatePin').value = '';
+  /* everyone, also who has left since: a note's cashier may have; only active managers open the page */
+  var r = await db.from('staff').select('id,name,role,active').order('name');
+  STAFF = r.data || [];
+  sel.textContent = '';
+  STAFF.filter(function(s){ return s.active && (s.role === 'manager' || s.role === 'owner'); }).forEach(function(s){ var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
+}
+function lock(){
+  MGR = null; PIN = ''; PIN_AT = 0; DAY = null; clearTimeout(IDLE); clearTimeout(HARD);
+  $('main').hidden = true; $('dayView').hidden = true; $('mgrPill').hidden = true; $('lockBtn').hidden = true;
+}
+function pinExpired(){ return !!PIN && Date.now() - PIN_AT >= PIN_MINUTES * 60000; }
+function lockExpired(){ lock(); openGate('The PIN opens this page for 15 minutes. Type it again.'); }
+function touchIdle(){
+  if (!PIN) return;
+  if (pinExpired()){ lockExpired(); return; }
+  clearTimeout(IDLE); IDLE = setTimeout(function(){ lock(); openGate('Locked after 10 minutes without use. Type the PIN again.'); }, 10 * 60000);
+}
+['pointerdown', 'keydown', 'touchstart'].forEach(function(ev){ document.addEventListener(ev, touchIdle, {passive: true}); });
+$('lockBtn').addEventListener('click', function(){ lock(); openGate(''); });
+$('gateForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  var id = $('gateMgr').value, pin = $('gatePin').value.trim();
+  $('gatePin').value = '';
+  if (!id){ $('gateErr').textContent = ERR.unknown_staff; return; }
+  var r = await db.rpc('papel_dia', {p_staff_id: id, p_pin: pin, p_day: null});
+  if (r.error || !r.data || !r.data.ok){
+    if (r.data && r.data.error === 'switch_off') return loadSwitch();
+    $('gateErr').textContent = errOf(r); return;
+  }
+  MGR = {id: id, name: r.data.manager}; PIN = pin; PIN_AT = Date.now(); touchIdle();
+  clearTimeout(HARD); HARD = setTimeout(lockExpired, PIN_MINUTES * 60000);
+  $('gate').hidden = true; $('main').hidden = false;
+  $('mgrPill').hidden = false; $('mgrPill').textContent = ''; $('mgrPill').appendChild(T('open with the PIN of')); $('mgrPill').appendChild(T(' ')); $('mgrPill').appendChild(V(MGR.name));
+  $('lockBtn').hidden = false;
+  showDays(r.data.days || []);
+  await loadMenu();
+});
+/* every call carries the manager and the PIN; a wrong or locked PIN, or the switch turned off meanwhile, closes the page */
+async function call(name, args){
+  if (pinExpired() || !PIN){ lockExpired(); return {data: {ok: false, error: 'pin_expired'}}; }
+  touchIdle();
+  var r = await db.rpc(name, Object.assign({p_staff_id: MGR && MGR.id, p_pin: PIN}, args));
+  var e = r.data && r.data.error;
+  if (e === 'bad_pin' || e === 'locked' || e === 'not_manager' || e === 'inactive'){ lock(); openGate(errOf(r)); }
+  else if (e === 'switch_off'){ lock(); loadSwitch(); }
+  return r;
+}
+
+/* ---------- the days of the window ---------- */
+async function loadDays(){
+  var r = await call('papel_dia', {p_day: DAY});
+  if (r.error){ $('nErr').textContent = errOf(r); return; }
+  if (!r.data || !r.data.ok) return;
+  showDays(r.data.days || []);
+  if (DAY) showDay(r.data);
+}
+var REG = {none: 'no register', open: 'register open', closed: 'register closed'};
+function showDays(days){
+  DAYS = days;
+  var body = $('daysBody'); body.textContent = '';
+  days.forEach(function(d){
+    var tr = el('tr', d.day === DAY ? 'on' : '', []);
+    tr.appendChild(el('td', 'mono', [dayLabel(d.day)]));
+    tr.appendChild(el('td', '', [el('span', 'pill' + (d.register === 'open' ? ' warn' : ''), [REG[d.register] || d.register])]));
+    /* posted = the books hold what the day has now; to post = something arrived after it was posted (a note, a late sale);
+       before the books = a day before the books' first day (it lives in the opening entry) */
+    tr.appendChild(el('td', '', [el('span', 'pill' + (Number(d.entries) > 0 && d.books_ok === false ? ' warn' : ''),
+      [d.before_ledger ? 'before the books' : Number(d.entries) === 0 ? (d.books_ok ? 'nothing to post' : 'not posted') : d.books_ok === false ? 'to post' : 'posted'])]));
+    tr.appendChild(el('td', 'r mono', [V(d.system.count + ' · ' + fmt(d.system.total))]));
+    tr.appendChild(el('td', 'r mono', [V(d.paper.count + ' · ' + fmt(d.paper.total))]));
+    var b = el('button', 'ghost small', ['Open the day']); b.type = 'button'; b.dataset.day = d.day;
+    b.addEventListener('click', function(){ DAY = d.day; resetNote(); loadDays(); });
+    tr.appendChild(el('td', 'r', [b]));
+    body.appendChild(tr);
+  });
+}
+function showDay(data){
+  var d = DAYS.filter(function(x){ return x.day === DAY; })[0];
+  if (!d) return;
+  $('dayView').hidden = false;
+  $('dayTitle').textContent = ''; $('dayTitle').appendChild(T(dayLabel(d.day)));
+  var note = $('dayNote'); note.textContent = '';
+  if (d.register === 'open') note.appendChild(el('span', 'flag', [ERR.register_open]));
+  else if (d.register === 'closed') note.appendChild(T('Its register was closed: the notes count on this day, apart from that close (their money is in the envelopes), and enter the books when the accountant posts the day.'));
+  else note.appendChild(T('This day had no register: the notes count on this day and enter the books when the accountant posts it.'));
+  $('nPre').textContent = 'P' + d.day.slice(8, 10) + '-';
+  $('noteCard').hidden = d.register === 'open';
+  showCompare(d);
+  showNotes(data.notes || []);
+  showSales(data.sales || []);
+}
+
+/* the cover sheet of the day against the notes recorded (typed here, kept only on this device) */
+function sheetKey(){ return 'hg-papel-hoja-' + DAY; }
+function sheet(){ try { return JSON.parse(localStorage.getItem(sheetKey()) || '{}') || {}; } catch (e){ return {}; } }
+function showCompare(d){
+  var body = $('cmpBody'); body.textContent = '';
+  var sh = sheet();
+  ['cash_crc', 'card', 'sinpe'].forEach(function(m){
+    var tr = el('tr', '', []);
+    tr.appendChild(el('td', '', [PAY[m]]));
+    var inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.setAttribute('data-keypad', 'amount'); inp.setAttribute('aria-label', PAY[m]); inp.style.maxWidth = '160px';
+    inp.value = sh[m] == null ? '' : sh[m];
+    var tdIn = el('td', 'r', [inp]); tr.appendChild(tdIn);
+    var got = Number(d.paper[m]) || 0;
+    tr.appendChild(el('td', 'r mono', [V(fmt(got))]));
+    var diff = el('td', 'r mono diff', []); tr.appendChild(diff);
+    function upd(){
+      diff.textContent = ''; diff.className = 'r mono diff';
+      if (inp.value === ''){ diff.appendChild(T('—')); return; }
+      var dv = got - Number(inp.value);
+      diff.classList.add(dv === 0 ? 'ok' : 'bad');
+      if (dv === 0) diff.appendChild(T('matches')); else diff.appendChild(V((dv > 0 ? '+' : '−') + fmt(Math.abs(dv))));
+    }
+    inp.addEventListener('input', function(){ var s2 = sheet(); s2[m] = inp.value === '' ? null : Number(inp.value); try { localStorage.setItem(sheetKey(), JSON.stringify(s2)); } catch (e){} upd(); });
+    upd();
+    body.appendChild(tr);
+  });
+}
+
+/* ---------- the notes of the day, and voiding one typed wrong ---------- */
+function showNotes(notes){
+  var body = $('notesBody'); body.textContent = '';
+  if (!notes.length){ var tr0 = el('tr', '', [el('td', 'hint', ['No note recorded for this day yet.'])]); tr0.firstChild.colSpan = 7; body.appendChild(tr0); return; }
+  notes.forEach(function(n){
+    var tr = el('tr', n.voided ? 'void' : '', []);
+    tr.appendChild(el('td', 'mono strike', [V(n.number)]));
+    tr.appendChild(el('td', 'mono', [V(n.time)]));
+    tr.appendChild(el('td', '', [PAY[n.payment_method] || n.payment_method]));
+    tr.appendChild(el('td', 'r mono strike', [V(fmt(n.total_crc))]));
+    var who = el('td', '', [V(n.cashier || '—'), ' · ', V(n.approved_by)]);
+    (n.lines || []).forEach(function(l){ who.appendChild(el('span', 'sub', [V(l.qty + '× ' + l.name + ' · ' + fmt(l.price_crc))])); });
+    if (n.voided) who.appendChild(el('span', 'flag', [V(n.void_reason || '')]));
+    if (Number(n.stock_already_counted) > 0) who.appendChild(el('span', 'sub', ['A later count had already found part of its stock gone: an adjustment gave it back.']));
+    tr.appendChild(who);
+    tr.appendChild(el('td', 'mono', [V(n.receipt_no)]));
+    var act = el('td', 'r', []);
+    if (!n.voided){
+      var b = el('button', 'ghost small', ['Void']); b.type = 'button';
+      b.addEventListener('click', async function(){
+        var why = prompt('Why is this note voided? (The number stays used: record the corrected note with a letter, for example P24-001B.)');
+        if (why === null || pinExpired()){ if (pinExpired()) lockExpired(); return; }
+        b.disabled = true;
+        var r = await call('papel_anular', {p_number: n.number, p_reason: why});
+        b.disabled = false;
+        if (r.error || !r.data || !r.data.ok){ $('voidErr').textContent = errOf(r); return; }
+        $('voidErr').textContent = ''; loadDays();
+      });
+      act.appendChild(b);
+    }
+    tr.appendChild(act);
+    body.appendChild(tr);
+  });
+}
+/* the day's sales already in the system, for the tick-off against the paper (ticks kept on this device) */
+function ticks(){ try { return JSON.parse(localStorage.getItem('hg-papel-cotejo-' + DAY) || '{}') || {}; } catch (e){ return {}; } }
+function showSales(sales){
+  var body = $('salesBody'); body.textContent = '';
+  if (!sales.length){ var tr0 = el('tr', '', [el('td', 'hint', ['The system has no sale of this day.'])]); tr0.firstChild.colSpan = 7; body.appendChild(tr0); return; }
+  var tk = ticks();
+  sales.forEach(function(s){
+    var tr = el('tr', s.voided ? 'void' : '', []);
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'tick'; cb.checked = !!tk[s.order_id]; cb.setAttribute('aria-label', 'Checked against the paper');
+    cb.addEventListener('change', function(){ var t2 = ticks(); if (cb.checked) t2[s.order_id] = 1; else delete t2[s.order_id]; try { localStorage.setItem('hg-papel-cotejo-' + DAY, JSON.stringify(t2)); } catch (e){} });
+    tr.appendChild(el('td', '', [cb]));
+    tr.appendChild(el('td', 'mono', [V(s.time)]));
+    tr.appendChild(el('td', 'mono', [V(s.receipt_no)]));
+    var it = el('td', 'strike', [V(s.items || '')]);
+    if (s.voided) it.appendChild(el('span', 'flag', ['Voided']));
+    if (s.paper) it.appendChild(el('span', 'sub', ['From paper', ' · ', V(s.paper)]));
+    tr.appendChild(it);
+    tr.appendChild(el('td', '', [PAY[s.payment_method] || s.payment_method]));
+    tr.appendChild(el('td', '', [V([s.station, s.label].filter(Boolean).join(' · '))]));
+    tr.appendChild(el('td', 'r mono strike', [V(fmt(s.total_crc))]));
+    body.appendChild(tr);
+  });
+}
+
+/* ---------- one note ---------- */
+async function loadMenu(){
+  var c = await db.from('menu_categories').select('id,name').order('name');
+  var m = await db.from('menu_items').select('id,name,price_crc,category_id').order('name');
+  var cats = {}; (c.data || []).forEach(function(x){ cats[x.id] = x.name; });
+  MENU = (m.data || []).filter(function(x){ return x.price_crc > 0; });
+  var sel = $('pItem'); sel.textContent = '';
+  var first = document.createElement('option'); first.value = ''; first.textContent = 'Pick a product'; sel.appendChild(first);
+  var groups = {};
+  MENU.forEach(function(x){ var g = cats[x.category_id] || 'Other'; (groups[g] = groups[g] || []).push(x); });
+  Object.keys(groups).sort().forEach(function(g){
+    var og = document.createElement('optgroup'); og.label = g; og.setAttribute('data-no-translate', '');
+    groups[g].forEach(function(x){ var o = document.createElement('option'); o.value = x.id; o.textContent = x.name + ' · ' + fmt(x.price_crc); o.setAttribute('data-no-translate', ''); og.appendChild(o); });
+    sel.appendChild(og);
+  });
+  var cs = $('nCashier'), by = $('nBy'); cs.textContent = ''; by.textContent = '';
+  var nk = document.createElement('option'); nk.value = ''; nk.textContent = 'Not on the note'; cs.appendChild(nk);
+  /* who took the money: anyone of the team, also who has left since (marked); who types it: active people only */
+  STAFF.forEach(function(s){
+    var o = document.createElement('option'); o.value = s.id;
+    if (s.active) o.textContent = s.name; else { o.appendChild(V(s.name)); o.appendChild(T(' ')); o.appendChild(T('(no longer on the team)')); }
+    cs.appendChild(o);
+    if (s.active){ var o2 = document.createElement('option'); o2.value = s.id; o2.textContent = s.name; by.appendChild(o2); }
+  });
+  if (MGR) by.value = MGR.id;
+}
+$('pItem').addEventListener('change', function(){ var x = MENU.filter(function(i){ return i.id === $('pItem').value; })[0]; $('pPrice').value = x ? x.price_crc : ''; });
+$('pAdd').addEventListener('click', function(){
+  var x = MENU.filter(function(i){ return i.id === $('pItem').value; })[0];
+  var q = parseInt($('pQty').value, 10), p = parseInt($('pPrice').value, 10);
+  if (!x){ $('nErr').textContent = 'Pick a product.'; return; }
+  if (!(q >= 1 && q <= 50) || !(p >= 1)){ $('nErr').textContent = ERR.bad_line; return; }
+  $('nErr').textContent = '';
+  LINES.push({menu_item_id: x.id, name: x.name, qty: q, price_crc: p});
+  $('pItem').value = ''; $('pQty').value = 1; $('pPrice').value = '';
+  drawLines();
+});
+function total(){ return LINES.reduce(function(t, l){ return t + l.qty * l.price_crc; }, 0); }
+function drawLines(){
+  var body = $('linesBody'); body.textContent = '';
+  LINES.forEach(function(l, i){
+    var tr = el('tr', '', [el('td', '', [V(l.name)]), el('td', 'r mono', [V(l.qty)]), el('td', 'r mono', [V(fmt(l.price_crc))]), el('td', 'r mono', [V(fmt(l.qty * l.price_crc))])]);
+    var b = el('button', 'ghost small', ['Remove']); b.type = 'button';
+    b.addEventListener('click', function(){ LINES.splice(i, 1); drawLines(); });
+    tr.appendChild(el('td', 'r', [b]));
+    body.appendChild(tr);
+  });
+  $('nTotal').textContent = fmt(total());
+}
+function resetNote(keepAnswer){
+  LINES = []; drawLines();
+  $('nNum').value = ''; $('nTime').value = ''; $('nCashier').value = '';
+  document.querySelectorAll('input[name=nMethod]').forEach(function(r){ r.checked = false; });
+  $('nErr').textContent = '';
+  if (!keepAnswer) $('answer').textContent = '';
+}
+/* why a sale looks like the note (the server says it) */
+var WHY = {system: 'A sale of the system that day, same total and payment, less than an hour apart',
+  same_number: 'Another note with this number and another letter',
+  paper: 'Another note of that day, same total and payment, less than an hour apart',
+  typed_later: 'A POS sale typed later with the same products, total and payment',
+  label: 'A POS sale with this note number in its name or table'};
+function brief(x){ return x ? [V(shortDay(x.day) + ' ' + (x.time || '')), ' · ', 'receipt', ' ', V(x.receipt_no), ' · ', V(fmt(x.total_crc)), ' · ', PAY[x.payment_method] || x.payment_method || '', x.items ? ' · ' : null, x.items ? V(x.items) : null] : []; }
+async function send(confirmSimilar){
+  var m = document.querySelector('input[name=nMethod]:checked');
+  var nota = {number: $('nPre').textContent + $('nNum').value.trim(), day: DAY, time: $('nTime').value, payment_method: m ? m.value : '',
+              cashier_id: $('nCashier').value || null, entered_by_id: $('nBy').value || null, total_crc: total(),
+              station: (function(){ try { var v = JSON.parse(localStorage.getItem('hg-pos-station') || 'null'); return v && v.name ? String(v.name) : 'Papel'; } catch (e){ return 'Papel'; } })(),
+              lines: LINES.map(function(l){ return {menu_item_id: l.menu_item_id, qty: l.qty, price_crc: l.price_crc}; })};
+  if (confirmSimilar) nota.confirm_similar = true;
+  if (!$('nNum').value.trim()){ $('nErr').textContent = ERR.bad_number; return; }
+  if (!nota.time){ $('nErr').textContent = ERR.bad_time; return; }
+  if (!m){ $('nErr').textContent = ERR.bad_method; return; }
+  if (!LINES.length){ $('nErr').textContent = ERR.no_lines; return; }
+  $('nErr').textContent = ''; $('nSave').disabled = true;
+  var r = await call('papel_registrar', {p_nota: nota});
+  $('nSave').disabled = false;
+  var a = $('answer'); a.textContent = '';
+  var box = el('div', 'answer', []);
+  var d = r.data || {};
+  if (!r.error && d.ok){
+    box.classList.add('ok');
+    box.appendChild(line([el('b', '', ['Recorded']), V(d.number), '·', 'receipt', V(d.receipt_no), '·', V(fmt(d.total_crc)), '·', PAY[d.payment_method] || '']));
+    box.appendChild(el('p', 'hint', ['It counts on its own day and hour. The kitchen does not see it.']));
+    (d.stock_already_counted || []).forEach(function(k){ box.appendChild(el('p', 'hint', ['A count saved on', ' ', V(shortDay(k.count_day)), ' ', 'had already found it gone: an adjustment dated today gives it back to stock, so it is not taken twice', ' · ', V(k.item)])); });
+    a.appendChild(box); resetNote(true); loadDays(); return;
+  }
+  if (d.error === 'already'){
+    box.classList.add(d.same ? 'ok' : 'bad');
+    box.appendChild(el('p', '', [el('b', '', [d.same ? 'This note was already recorded. Nothing was recorded twice.' : 'This number is already used by another note.'])]));
+    box.appendChild(el('p', 'hint', brief(d.existing)));
+    if (!d.same) box.appendChild(el('p', 'hint', ['Check the paper. If it is this same note typed wrong before, void the recorded one first (Notes recorded › Void) and then record the corrected note with a letter (P24-001B). If it is another note that carried the same number, record it with a letter.']));
+    a.appendChild(box);
+    /* the same note, already in: nothing is left to do with it, so the form is cleared for the next one */
+    if (d.same) resetNote(true);
+    return;
+  }
+  if (d.error === 'typed_in_caja'){
+    box.classList.add('bad');
+    box.appendChild(el('p', '', [el('b', '', ['This note was already typed in the POS with its number.'])]));
+    box.appendChild(el('p', 'hint', brief(d.existing)));
+    box.appendChild(el('p', 'hint', ['Its money already counts on the day it was typed. It is not recorded again here unless the accountant decides it and that POS sale is refunded first.']));
+    a.appendChild(box); return;
+  }
+  if (d.error === 'similar'){
+    box.classList.add('warn');
+    box.appendChild(el('p', '', [el('b', '', ['These sales look like this note. Check them against the paper before recording it.'])]));
+    var ul = el('ul', '', []);
+    (d.similar || []).forEach(function(x){
+      var li = el('li', '', [el('b', '', [WHY[x.why] || WHY.system]), ' · '].concat(brief(x)).concat([x.station ? ' · ' : null, x.station ? V(x.station) : null]));
+      if (x.paper) li.appendChild(el('span', 'sub', ['Paper note', ' ', V(x.paper)]));
+      if (x.label) li.appendChild(el('span', 'sub', ['Name or table', ' ', V('«' + x.label + '»')]));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    box.appendChild(el('p', 'hint', ['If one of them is this same note (a till kept it and uploaded it, it was typed in the POS, or it is already recorded under another number), do not record it: if it is a paper note typed wrong, void that one first. If it is another sale, record it.']));
+    var go = el('button', 'ghost small', ['It is another sale: record it']); go.type = 'button';
+    go.addEventListener('click', function(){ send(true); });
+    box.appendChild(go);
+    a.appendChild(box); return;
+  }
+  box.classList.add('bad'); box.appendChild(el('p', '', [errOf(r)])); a.appendChild(box);
+}
+$('noteForm').addEventListener('submit', function(e){ e.preventDefault(); send(false); });
+
+/* a new version reloads the page only between notes (version.js): never with lines typed or a note on its way */
+window.HG_SAFE_TO_RELOAD = function(){ return !LINES.length && !$('nSave').disabled && !$('nNum').value; };
+db.auth.onAuthStateChange(function(ev){ if (ev === 'SIGNED_OUT') refreshAuth(); });
+refreshAuth();
+</script>
+<script src="lang.js"></script>
+</body>
+</html>

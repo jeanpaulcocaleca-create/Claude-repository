@@ -1532,7 +1532,8 @@ select test.ok(prosrc ~ '(is_cafe|is_owner|is_true_owner|sales_open|inventory_op
 select test.eq((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype and p.prosecdef
                    and has_function_privilege('anon', p.oid, 'execute')),
-               'canopy_schema_version order_status pantalla_datos place_room_order room_lookup', '10 anon_can_run unchanged: the same five names');
+               'canopy_schema_version order_status pantalla_datos pantalla_sello place_room_order room_lookup sitio_menu sitio_menu_habitacion sitio_pantalla sitio_publicacion sitio_tablero sitio_vivo',
+               '10 anon_can_run unchanged: the same five names (and 0044''s TV stamp, 0047''s fixed-shape public reads)');
 select test.eq((select count(*)::int from regexp_matches((select prosrc from pg_proc where oid = 'public._staff_by_code(text)'::regprocedure), 'crypt\(', 'g')), 1,
                '10 _staff_by_code makes exactly one bcrypt pass (one crypt)');
 select test.ok(test.src485(:'aut') !~ '_verify_pin' and test.src485(:'aut') !~ 'access_unlock' and test.src485(:'aut') !~ 'failed_pins'

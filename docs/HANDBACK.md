@@ -249,6 +249,13 @@ who confirmed it and the document, or OFF.
 
 ## 10. Operating costs
 
+> **Historical (2026-10-12); the costs below are no longer current.** Since 2026-11-29 the café is on Supabase Pro,
+> contracted as an emergency bridge after the outage: US$25 per renewal plus tax if any (D-071, E-10). Current costs
+> and how to keep each at zero: `docs/INCIDENTE-2026-11-29-PLAN.md`, section 5, «Costos posibles», and
+> `docs/RESPALDOS.md`, «Costos» (with the GitHub Actions minutes of the private backup repository, added up). GitHub
+> Actions and Pages are free only while the development repository stays public. Cloudflare R2 asks for a card on
+> file even within its free 10 GB. *(Note added 2026-12-10, D-083.)*
+
 | Item | Cost |
 |---|---|
 | GitHub Pages, GitHub Actions (tests, backups) | US$0 |

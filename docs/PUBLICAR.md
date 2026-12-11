@@ -66,6 +66,16 @@ Si el trabajo no parte de una etiqueta `v…`, o la casilla no dice PUBLICAR, se
 prueba automática revisa que lo publicado sea una versión aprobada (`tests/tools/live-site-check.sh`) y se pone
 en rojo si alguna vez no lo es.
 
+**Después de publicar, avise al asistente** con la etiqueta (*agregado el jueves 10 de diciembre de 2026, D-083*). El
+asistente anota esa versión como publicada: una línea `live-release <etiqueta> <commit>` en
+`tests/rehearsal/LIVE_PAGES`, y la etiqueta y el commit en `tests/pantallas/BASE`. En el mismo cambio mueve la línea
+`live-build` de ese archivo al commit nuevo de gh-pages que dejó la publicación: es el sitio que el ensayo de las
+migraciones prueba contra la base nueva (*agregado en la enmienda a D-083*; `tests/lint.sh` y el ensayo se niegan si
+`live-build` no es la publicación de la última `live-release`). Desde ahí, antes de nombrarle el commit del paso
+siguiente, `tests/tools/release-contains-live.sh` rechaza cualquier commit que no traiga esa versión, aunque no pueda
+leer GitHub. La versión publicada hoy es `v2026.11.10-1` (`cb1d740`, del martes 10 de noviembre; su gh-pages es
+`66cb289`); `v2026.11.11-1` (`053ddbd`, D-070) tiene etiqueta pero nunca se publicó.
+
 ## Volver a la versión anterior (rollback)
 
 - **Páginas:** repita "Publicar" eligiendo la **etiqueta anterior**. Es la misma operación con una versión
@@ -89,7 +99,10 @@ asistentes de IA (con permisos de administrador de su cuenta). Las reglas (`CLAU
 publicar. Para que sea **imposible**:
 
 1. Cree un repositorio **privado** nuevo, por ejemplo `canopy-produccion`, y **no lo conecte** a sesiones de
-   IA.
+   IA. *Costo (agregado el jueves 10 de diciembre de 2026):* GitHub Pages desde un repositorio privado pide un plan
+   de pago de GitHub **[documentado por GitHub]**, y sus corridas gastan los 2 000 minutos gratis de los repositorios
+   privados de la cuenta (`docs/RESPALDOS.md`, «Costos»). Sin pagar: hágalo **público** (la publicación de hoy no usa
+   ningún secreto propio; lo que lo protege es no conectarlo a sesiones de IA).
 2. Muévale el dominio `hanginggardencafe.com` (Settings → Pages). Desde ahí se publica una etiqueta del
    repositorio de desarrollo con un botón.
 3. Este repositorio queda para desarrollo y pruebas (`staging.hanginggardencafe.com`).

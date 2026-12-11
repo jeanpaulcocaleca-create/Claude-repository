@@ -10,7 +10,7 @@
    owner 7391 (tests/db/90_seed.sql). */
 'use strict';
 const assert = require('assert');
-const { page, goto, until, sql, sqlJson, openRegister, registerTill, guiaOn, STAFF, PINS } = require('../lib');
+const { page, goto, until, holdReads, sentWhileHeld, sql, sqlJson, openRegister, registerTill, guiaOn, STAFF, PINS } = require('../lib');
 const gw = require('../gateway');
 
 const API = 'http://127.0.0.1:' + (Number(process.env.E2E_SITE_PORT || 8090) + 1000);
@@ -113,10 +113,16 @@ async function toasts(pg) {
 const seen = (pg) => pg.evaluate(() => window.__seen.slice());
 const toastSeen = (pg, s, ms) => until(async () => (await seen(pg)).includes(s), ms || 8000, 'the message «' + s + '»');
 const calls = (pg, fn) => pg.rpcs.filter((c) => c.fn === fn);
-async function quiet(pg) { let calm = 0; await until(() => { calm = pg.inflight === 0 ? calm + 1 : 0; return calm >= 3; }, 10000, 'no request in flight'); }
+/* no request of the page in flight, three polls in a row; with letReads (lib.holdReads), the reads it holds do not count:
+   they wait for the test */
+async function quiet(pg, letReads) {
+  let calm = 0;
+  await until(() => { calm = pg.inflight - (letReads ? letReads.held.length : 0) === 0 ? calm + 1 : 0; return calm >= 3; }, 10000, 'no request in flight');
+}
 
 /* the till (Spanish) with the register open, registered for discounts as a manager does it; its own 20 s retry and the
-   live poll off (the tests drive every round), as in 070 */
+   live poll of an older login.js off (the tests drive every round), as in 070; HG_CONSULTAS's rhythm still looks every
+   5 s (lib.holdReads) */
 async function till(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es', viewport: { width: 1180, height: 820 } }, opts || {});
   openRegister();
@@ -407,11 +413,16 @@ module.exports.tests = [
       await openBill(pg, 6);
       await empleadoOnBill(pg, 6, 'marta', 'ana');
       const a6 = approvals(`bill_id = '${id(6)}'`)[0];
+      /* this device has read the bill with the discount and nothing paid, and reads no orders until its × is answered
+         (lib.holdReads) */
+      const letReads = await holdReads(pg);
       await payAmount(6, 1000);
       const nq6 = calls(pg, 'descuento_quitar_cuenta').length;
       const answered = pg.waitForResponse((r) => /rpc\/descuento_quitar_cuenta/.test(r.url()));
       await pg.click('#tabDiscX');
+      await sentWhileHeld(letReads, 'descuento_quitar_cuenta');
       const ans = await (await answered).json();
+      await letReads();
       const noPin = calls(pg, 'descuento_quitar_cuenta').slice(nq6);
       assert.ok(noPin.length === 1 && noPin[0].body.p_manager_pin == null, 'the removal went without a PIN (the page saw nothing paid)');
       assert.ok(!ans.ok, 'the server refuses it without a PIN: ' + JSON.stringify(ans));
@@ -686,24 +697,32 @@ module.exports.tests = [
         if (r.request().method() !== 'POST' || drop <= 0 || !b.p_pin) return r.fallback();
         drop--; await r.fetch(); return r.abort('failed');
       });
+      /* the server puts the discount on bill n and the till never hears it. From before that call the till reads no orders
+         until the test lets it (lib.holdReads): a look of the till meanwhile (HG_CONSULTAS's rhythm, every 5 s) would see
+         the bill's new total and reload it with the discount, and the page would rightly not offer «Descuento» on it */
       const lostOn = async (n, emp) => {
         await openBill(pg, n);
         await discWindow(pg);
+        const letReads = await holdReads(pg);
         drop = 2;
         await empleado(pg, emp, 'ana');
         await untilText(pg, '#discErr', exactly(ES.lost), 15000);
         assert.ok(await pg.evaluate(() => navigator.onLine), 'the browser still says online: no «online» event will come');
-        await quiet(pg);
-        return calls(pg, 'descuento_autorizar').pop().body.p_request_id;
+        await quiet(pg, letReads);
+        return { req: calls(pg, 'descuento_autorizar').pop().body.p_request_id, letReads };
       };
 
-      /* (a) Luis on bill 10; Cancel; the window opened again on the same bill */
-      const req10 = await lostOn(10, 'luis');
+      /* (a) Luis on bill 10; Cancel; the window opened again on the same bill: the till still has bill 10 without the
+         discount until the replay of that tap has gone */
+      const { req: req10, letReads: let10 } = await lostOn(10, 'luis');
       const a10 = approvals(`bill_id = '${id(10)}'`)[0];
       await pg.click('#discCancel');
-      await quiet(pg);
+      await quiet(pg, let10);
       const n0 = pg.rpcs.length;
+      const tries10 = let10.sent.filter((f) => f === 'descuento_autorizar').length;
       await pg.click('#tabDisc');
+      await sentWhileHeld(let10, 'descuento_autorizar', tries10 + 1);
+      await let10();
       await toastSeen(pg, ES.stayed);
       await pg.waitForSelector('#discModal', { state: 'hidden', timeout: 8000 });
       await quiet(pg);
@@ -722,8 +741,11 @@ module.exports.tests = [
       await until(async () => norm(await text(pg, '#tabTotals')).includes('Descuento₡2400·Empleado'), 8000, 'the bill reloaded with it');
       await pg.click('#tabClose');
 
-      /* (b) Marta on bill 11; the window stays open and the codes are typed again: the replay goes before any new call */
-      const req11 = await lostOn(11, 'marta');
+      /* (b) Marta on bill 11; the window stays open and the codes are typed again: the replay goes before any new call.
+         «Autorizar» asks the replay first whatever the bill shows, so the till's reads go at once (a look that reloads
+         bill 11 with the discount meanwhile changes nothing here) */
+      const { req: req11, letReads: let11 } = await lostOn(11, 'marta');
+      await let11();
       const a11 = approvals(`bill_id = '${id(11)}'`)[0];
       const n1 = pg.rpcs.length;
       await empleado(pg, 'marta', 'ana');

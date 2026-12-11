@@ -19,7 +19,14 @@ jobs:
     # a push to a branch of this repository already runs the suite: the pull_request event runs it only for a fork
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # the run of 25bc645 took 35 minutes; versions 1 and 4 add about 20 minutes of browser tests locally (about 14 to 16
+    # on GitHub, about 50 in all) and versions 5 and 6 add more. Measured on GitHub: a210cb2 (versions 0 to 6) took 75
+    # minutes (browser tests 65.5); with version 7, f8ae3ff took 78m41s (run #263, red: its browser tests failed) and
+    # 6c02d43 took 78m25s (run #265, green). A SQL step that reaches 590 between 06:00 and 06:11 UTC waits up to 11
+    # minutes more (D-082's second review): 78m41s plus 11 is about 90, the old limit, so a slow runner in that window
+    # would end in a cancelled, red run. 120 leaves about 30 minutes over the slowest measured run and that wait
+    # (D-083). Split the job, with a measured run, before it nears 120.
+    timeout-minutes: 120
     services:
       postgres:
         image: postgres:17
@@ -65,6 +72,8 @@ jobs:
         run: bash tests/run-sql.sh
       - name: Backup pipeline
         run: bash tests/backup/test-backup-pipeline.sh
+      - name: Operations (the outage watch under stand-ins for Google; the usage reading job; the public site's publisher)
+        run: bash tests/ops/run.sh
       - name: Migration rehearsal (production as it is today, every migration, the live pages; the one-time reset, then the pages on the empty café)
         env:
           REHEARSAL_OUT: ${{ runner.temp }}/rehearsal

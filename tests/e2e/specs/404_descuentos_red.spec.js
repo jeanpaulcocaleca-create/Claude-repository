@@ -159,8 +159,9 @@ const seenToasts = (pg) => pg.evaluate(() => (window.__seen || []).map((s) => s.
 const toastSeen = (pg, s, ms) => until(async () => (await seenToasts(pg)).includes(s), ms || 8000, 'the message «' + s + '»')
   .catch(async (e) => { e.message += ' (seen: ' + JSON.stringify(await seenToasts(pg)) + ')'; throw e; });
 
-/* the till: the POS signed in with the café login (Spanish), the register open, its 20-second queue retry and live poll off
-   (the test decides when it sends), registered for discounts as a manager does it (lib.registerTill) */
+/* the till: the POS signed in with the café login (Spanish), the register open, its 20-second queue retry off (the test
+   decides when it sends) and the live poll of an older login.js too (HG_CONSULTAS's rhythm still looks every 5 s:
+   lib.holdReads), registered for discounts as a manager does it (lib.registerTill) */
 async function till(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es', viewport: { width: 1180, height: 820 }, station: { name: 'Caja', main: true } }, opts || {});
   openRegister();

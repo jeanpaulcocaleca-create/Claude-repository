@@ -892,7 +892,8 @@ select test.ok((select starts_with(test.first480(prosrc), 'if not public._insigh
 select test.eq((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype and p.prosecdef
                    and has_function_privilege('anon', p.oid, 'execute')),
-               'canopy_schema_version order_status pantalla_datos place_room_order room_lookup', '12 what a visitor runs is unchanged (the same five)');
+               'canopy_schema_version order_status pantalla_datos pantalla_sello place_room_order room_lookup sitio_menu sitio_menu_habitacion sitio_pantalla sitio_publicacion sitio_tablero sitio_vivo',
+               '12 what a visitor runs is unchanged (the same five, the TVs'' stamp of 0044 and 0047''s fixed-shape public reads)');
 select test.eq((select string_agg(p.oid::regprocedure::text || ':' || p.prosecdef || ':' || has_function_privilege('anon', p.oid, 'execute') || ':'
                                   || has_function_privilege('authenticated', p.oid, 'execute'), ' ' order by p.oid::regprocedure::text) from pg_proc p
                  where p.oid in ('public.approve_discount(uuid, text, text, int, int, text, text)'::regprocedure,
@@ -971,6 +972,16 @@ select test.eq(test.pins480(jsonb_build_array(:'l1'::jsonb, :'lb1'::jsonb, :'e1'
 -- the database before 0038 (the reversal keeps every row and column), the café's old discounts made with the old
 -- functions, then 0038 again
 \o /dev/null
+-- 0047 (version 7), 0046 (version 6), 0045 (version 5) and 0044 (version 4) come after: reverted first, newest first
+\ir ../../supabase/tools/reversion-0047.sql
+\ir ../../supabase/tools/reversion-0046.sql
+\ir ../../supabase/tools/reversion-0045.sql
+\ir ../../supabase/tools/reversion-0044.sql
+\ir ../../supabase/tools/reversion-0043.sql
+\ir ../../supabase/tools/reversion-0042.sql
+\ir ../../supabase/tools/reversion-0041.sql
+\ir ../../supabase/tools/reversion-0040.sql
+\ir ../../supabase/tools/reversion-0039.sql
 \ir ../../supabase/tools/reversion-0038.sql
 \o
 select test.eq(public.canopy_schema_version(), 37, '14 (fixture) the reversal: the database is at 37, the old functions back');

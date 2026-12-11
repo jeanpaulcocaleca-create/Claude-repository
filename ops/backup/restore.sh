@@ -132,6 +132,13 @@ pg_restore -l "$PACK/app.dump" | grep -v -E 'SCHEMA - public |COMMENT - SCHEMA p
 psql -X -q -v ON_ERROR_STOP=1 "$TARGET" -c "$DEFAULTS_OFF" >/dev/null
 pg_restore --no-owner --exit-on-error --single-transaction -L "$WORK/toc.list" -d "$TARGET" "$PACK/app.dump"
 psql -X -q -v ON_ERROR_STOP=1 "$TARGET" -c "$DEFAULTS_ON" >/dev/null
+# version 7's contract (supabase/contrato/0048_sitio_contrato.sql), when the copy has it: new tables of public are not
+# readable without a session. DEFAULTS_ON just gave that back; its note in the copy says it was closed: closed again
+psql -X -q -v ON_ERROR_STOP=1 "$TARGET" -c "do \$\$ declare cerrado boolean := false; begin
+  if to_regclass('canopy.sitio_contrato_antes') is not null then
+    execute 'select exists (select 1 from canopy.sitio_contrato_antes where cosa = ''defecto:postgres'')' into cerrado;
+  end if;
+  if cerrado then alter default privileges in schema public revoke select on tables from anon; end if; end \$\$;" >/dev/null
 
 echo "5/6 Comparando filas y contenido…"
 COUNT_SQL="select coalesce(jsonb_object_agg(t, n), '{}'::jsonb) from (
@@ -168,12 +175,14 @@ if [ -d "$PACK/storage" ] && [ -n "$(find "$PACK/storage" -type f | head -1)" ];
   echo "    Esa carpeta NO está cifrada (puede traer facturas de gastos): bórrela cuando haya subido las fotos, y antes de"
   echo "    copiar la carpeta de respaldos a la memoria USB."
 else
-  echo "6/6 Este respaldo no trae fotos del menú."
+  echo "6/6 Este respaldo no trae fotos del menú: desde el respaldo en dos partes van, con las facturas de gastos, en los"
+  echo "    archivos canopy-fotos-… (ops/backup/restore-fotos.sh <carpeta con esos archivos> <llave>)."
 fi
 cat <<'TXT'
 
 Restauración terminada. Falta, a mano (docs/RESPALDOS.md → "Después de restaurar"):
-  · Subir las fotos del menú (la carpeta menu-photos dentro de la carpeta de fotos de arriba) al bucket menu-photos.
+  · Subir las fotos del menú (la carpeta menu-photos dentro de la carpeta de fotos de arriba, o la que deja
+    ops/backup/restore-fotos.sh) al bucket menu-photos.
   · Volver a poner los secretos de Vault (token del BCCR y otros), que nunca van en el respaldo.
   · Revisar Authentication → URL Configuration y volver a inscribir el código del teléfono (2FA).
   · Si el proyecto es nuevo: cambiar la dirección en website/config.js y publicar con aprobación del dueño.

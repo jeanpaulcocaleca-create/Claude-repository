@@ -7,7 +7,7 @@
 'use strict';
 const assert = require('assert');
 const { spawn } = require('child_process');
-const { page, goto, until, settle, sql, openRegister, STAFF, PINS } = require('../lib');
+const { page, goto, until, holdReads, sentWhileHeld, settle, sql, openRegister, STAFF, PINS } = require('../lib');
 const gw = require('../gateway');
 
 const API = 'http://127.0.0.1:' + (Number(process.env.E2E_SITE_PORT || 8090) + 1000);
@@ -33,7 +33,8 @@ async function rpc(name, args) {
   if (!r.ok) throw new Error(name + ' ' + r.status + ' ' + JSON.stringify(body));
   return body;
 }
-/* the till with the register open; its own 20 s retry is off: the test decides when it sends */
+/* the till with the register open; its own 20 s retry is off: the test decides when it sends. clearInterval(liveTimer)
+   stops only the live poll of an older login.js: HG_CONSULTAS's rhythm still looks every 5 s (lib.holdReads) */
 async function till(browser) {
   openRegister();
   const pg = await page(browser, { login: 'cafe', lang: 'en' });
@@ -165,12 +166,16 @@ module.exports.tests = [
         await d.waitForSelector('#tabModal:not([hidden])');
         await until(async () => (await d.locator('#tabLines .tline').count()) === 2, 8000, 'the bill');
       }
-      // device one takes a smoothie off
+      // device one takes a smoothie off; device two, which read the bill with three, reads no orders until its own take-off
+      // is answered (its look every 5 s would show it device one's change, and it would rightly take off one of two)
+      const letReads = await holdReads(two);
       await one.locator('#tabLines .tline', { hasText: 'T Batido' }).locator('button.rm').click();
       await until(() => moves(`order_id = '${BILL}' and qty > 0`) === 'Fresa e2e:120@4 Leche e2e:100@1', 8000, 'what it took comes back: 120 g at ₡4 (not 200 g at ₡10)');
       // device two still shows the old bill: refused, nothing more comes back
       await two.locator('#tabLines .tline', { hasText: 'T Batido' }).locator('button.rm').click();
+      await sentWhileHeld(letReads, 'tab_remove_item');
       await until(async () => /The bill changed on another device/.test((await two.textContent('#tabErr')) || ''), 8000, 'the other device is told');
+      await letReads();
       assert.strictEqual(moves(`order_id = '${BILL}' and qty > 0`), 'Fresa e2e:120@4 Leche e2e:100@1', 'and nothing else came back');
       assert.strictEqual(sql(`select qty from order_items where id = '${LINE}'`), '2', 'two smoothies left');
       // one smoothie paid by item, then the bill is voided by a manager
