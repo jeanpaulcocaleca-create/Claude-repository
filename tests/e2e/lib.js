@@ -137,21 +137,26 @@ async function holdReads(pg) {
   let open, on = false;
   const gate = new Promise((r) => { open = r; });
   const held = [], sent = [];
+  const reqs = [];   // the held requests themselves, in held's order
+  const drop = (q) => { const i = reqs.indexOf(q); if (i >= 0) { reqs.splice(i, 1); held.splice(i, 1); } };
   const re = new RegExp('^' + API.replace(/\./g, '\\.') + '/rest/v1/(orders\\?|rpc/(caja|cocina)_en_vivo(\\?|$))');
   const h = async (r) => {
     const q = r.request();
     if (!on || !(/_en_vivo/.test(q.url()) ? q.method() === 'POST' : ['GET', 'HEAD'].includes(q.method()))) return r.fallback();
-    const u = q.url().slice(API.length + 9); held.push(u);
+    reqs.push(q); held.push(q.url().slice(API.length + 9));
     await gate;
-    held.splice(held.indexOf(u), 1);
-    return r.fallback();
+    drop(q);
+    return r.fallback().catch(() => {});   // the page may have given the request up meanwhile
   };
   const rec = (q) => { const m = q.url().match(/\/rest\/v1\/rpc\/([a-z_0-9]+)/); if (m) sent.push(m[1]); };
+  // a held read the page gives up (login.js aborts a REST request after 30 s) is no longer held: .held counts only reads
+  // still on their way, so a test that leaves them out of its in-flight count does not leave out a request that is over
+  const gone = (q) => drop(q);
   await pg.route(re, h);
   let calm = 0;
   await until(() => { calm = pg.apiInflight === 0 ? calm + 1 : 0; return calm >= 3; }, 10000, 'no request of the page in flight');
-  on = true; pg.on('request', rec);
-  const release = async () => { open(); pg.off('request', rec); await pg.unroute(re, h); };
+  on = true; pg.on('request', rec); pg.on('requestfailed', gone);
+  const release = async () => { open(); pg.off('request', rec); pg.off('requestfailed', gone); await pg.unroute(re, h); };
   release.held = held; release.sent = sent;
   return release;
 }
