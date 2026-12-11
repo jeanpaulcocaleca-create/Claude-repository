@@ -155,13 +155,15 @@ async function holdReads(pg) {
   release.held = held; release.sent = sent;
   return release;
 }
-/* the page calls the database function fn within 10 s of holdReads; if not, the failure names the reads still held, one
-   of which the page may be waiting for, rather than a bare timeout further on */
-const sentWhileHeld = (letReads, fn) => until(() => {
-  if (letReads.sent.includes(fn)) return true;
+/* the page calls the database function fn within 10 s (n: its n-th call of fn since holdReads, the first by default); if
+   not, the failure names the reads still held, one of which the page may be waiting for, rather than a bare timeout further
+   on */
+const sentWhileHeld = (letReads, fn, n) => until(() => {
+  const got = letReads.sent.filter((f) => f === fn).length;
+  if (got >= (n || 1)) return true;
   const show = (u) => { try { return decodeURIComponent(u).slice(0, 100); } catch (e) { return u.slice(0, 100); } };
-  throw new Error('nothing sent; reads held: ' + (letReads.held.map(show).join(' · ') || 'none'));
-}, 10000, 'the page to send ' + fn);
+  throw new Error((got ? got + ' sent' : 'nothing sent') + '; reads held: ' + (letReads.held.map(show).join(' · ') || 'none'));
+}, 10000, 'the page to send ' + fn + (n > 1 ? ' (its call ' + n + ' since the hold)' : ''));
 
 /* before a test goes offline: the page's own requests answered. The POS checks the sign-in, its settings, the register
    and the people two or three times as it opens (once at load, once per sign-in event). A check the test cuts off by

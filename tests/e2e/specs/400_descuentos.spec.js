@@ -613,7 +613,9 @@ module.exports.tests = [
       await see(pg, '#discSub', 'Pedido ₡3 500');
       assert.strictEqual(await pinValue(pg), '', 'the box is emptied at the step change');
       await pg.waitForTimeout(300);
-      assert.deepStrictEqual(pg.rpcs.slice(before).map((r) => r.fn), [], 'Empleado makes no request at step 1');
+      /* the till's own look (HG_CONSULTAS's rhythm: rpc/caja_en_vivo every 5 s) may land in this step: it is not the step's
+         request, and noCodeLeak below checks that it carries no code, like every other request */
+      assert.deepStrictEqual(pg.rpcs.slice(before).filter((r) => r.fn !== 'caja_en_vivo').map((r) => r.fn), [], 'Empleado makes no request at step 1');
       assert.strictEqual(await empKept(pg), PINS.luis, 'the employee code is kept in memory only');
       await noCodeKept(pg);
       // another category: the employee code is gone (Local's call carries no employee code)

@@ -71,11 +71,14 @@ module.exports.tests = [
       const card = (await ticket(k, B1).textContent()).replace(/\s+/g, ' ');
       assert.ok(/2×\s*T Sandwich/.test(card) && !/T Latte/.test(card), 'the kitchen shows only the new round: ' + card);
 
-      /* a third add lands while the cook still sees round 2: it joins round 2; a screen one round behind cannot mark it Ready */
+      /* a third add lands while the cook still sees round 2: it joins round 2; a screen one round behind cannot mark it Ready.
+         The screen is set to round 1 with the server's kitchen_rev as it is now, so that only the round can refuse its Ready
+         (a stale kitchen_rev, the other check, is the next test's) */
       const add2 = await rpc('tab_add_items', { p_order_id: B1, p_items: [{ menu_item_id: SANDWICH, qty: 1 }] });
       assert.ok(add2.ok && add2.round === 2, 'added while preparing joins round 2: ' + JSON.stringify(add2));
       await freeze(k);
-      await k.evaluate(() => { lastRows.forEach((o) => { if (o.pickup_number === 7) o.kitchen_round = 1; }); render(); });
+      const rev = Number(sql(`select kitchen_rev from orders where id = '${B1}'`));
+      await k.evaluate((v) => { lastRows.forEach((o) => { if (o.pickup_number === 7) { o.kitchen_round = 1; o.kitchen_rev = v; } }); render(); }, rev);
       await ticket(k, B1).locator('button').click();
       await until(() => k.alerts.length > 0, 8000, 'the cook is told');
       assert.match(k.alerts[0], /Se acaba de añadir algo/, 'stale Ready refused with a clear message');
