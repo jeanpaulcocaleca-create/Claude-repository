@@ -63,7 +63,7 @@ module.exports.tests = [
           }
         }
       }
-      assert.strictEqual(pins, 20, 'every PIN box was checked (19 on the pages, the time clock team editor and its approvals log included, and the PIN screen)');
+      assert.strictEqual(pins, 23, 'every PIN box was checked (22 on the pages: the time clock team editor and its approvals log, Proveedores\' receiver, payment and void boxes, and the paper sales gate (0041), included; and the PIN screen)');
 
       const pg = await page(browser, { login: 'cafe', lang: 'es' });
       await homeGate(pg);
