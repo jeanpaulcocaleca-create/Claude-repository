@@ -110,7 +110,8 @@ priv_sql() { awk '/^PRIV_SQL="/ { f = 1 } f { print } f && /q"$/ { exit }' "$1" 
 python3 "$(dirname "$0")/tools/workflow-contexts.py" .github/workflows/*.yml ops/backup/repositorio-respaldos/.github/workflows/*.yml \
   || bad "a workflow uses a context where GitHub does not allow it (see above)"
 # 13) scripts from the internet: only these libraries, pinned to one version, from these CDNs
-ALLOWED_SCRIPTS='^https://(cdn\.jsdelivr\.net/npm/@supabase/supabase-js@2\.49\.1/dist/umd/supabase\.min\.js|cdnjs\.cloudflare\.com/ajax/libs/qrcode-generator/1\.4\.4/qrcode\.min\.js)$'
+#     (supabase-js is no longer one of them: since version 1 the site serves it itself, see 17)
+ALLOWED_SCRIPTS='^https://(cdnjs\.cloudflare\.com/ajax/libs/qrcode-generator/1\.4\.4/qrcode\.min\.js)$'
 for u in $(grep -hoE "https://(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)/[^\"' <>]+" website/*.html website/*.js | sort -u); do
   echo "$u" | grep -Eq "$ALLOWED_SCRIPTS" || bad "a script from the internet is not in the pinned allowlist (tests/lint.sh 13): $u"
 done
@@ -144,5 +145,42 @@ for o in $(grep -oE 'jsonb_agg\([^;]*order by [a-z_.]+( collate "C")?' supabase/
   case "$o" in order~by~version|order~by~v|*collate~\"C\") ;;
     *) bad "supabase/tools/release-check.sql sorts a list by the server's language: ${o//\~/ } needs collate \"C\" (tests/lint.sh 16)";; esac
 done
+# 17) supabase-js 2.49.1 comes from the site itself (website/vendor/), byte for byte the npm package's UMD files, and no
+#     page loads it from the internet (version 1, «La Caja sigue vendiendo»: a page opens without jsDelivr)
+node "$(dirname "$0")/tools/vendor-check.js" || bad "website/vendor/supabase-js-2.49.1 (tests/lint.sh 17)"
+# 18) every publish carries what is already published (plan §4): the check the assistant runs before naming a commit
+#     to tag (tests/tools/release-contains-live.sh) works, tested on a throw-away repository with a local stand-in for GitHub
+bash "$(dirname "$0")/tools/test-release-contains-live.sh" >/dev/null || bad "tests/tools/release-contains-live.sh (run tests/tools/test-release-contains-live.sh)"
+# 19) the return-to-Free rule is one text: the block between <!-- regla-volver … --> and <!-- fin regla-volver --> is the
+#     same, byte for byte, in the companion and in the version 4 guide (review 2026-12-09: one said «ya calibradas»)
+regla() { awk '/^<!-- regla-volver:/ { f = 1 } f { print } /^<!-- fin regla-volver -->$/ { exit }' "$1"; }
+[ -n "$(regla docs/VOLVER-AL-PLAN-GRATUITO.md)" ] && [ "$(regla docs/VOLVER-AL-PLAN-GRATUITO.md)" = "$(regla docs/ACTIVACION-AVISOS.md)" ] \
+  || bad "the return-to-Free block differs between docs/VOLVER-AL-PLAN-GRATUITO.md and docs/ACTIVACION-AVISOS.md (tests/lint.sh 19)"
+# 20) no committed symbolic link under the tested code, and none to an absolute path anywhere: a worktree links
+#     tests/e2e/node_modules and tests/e2e/.bin from the main clone, and a «git add -A» once committed both (integration
+#     review 2026-12-09): on GitHub they point nowhere, run.js cannot make .bin and the rehearsal and browser steps fail
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  while IFS=$'\t' read -r meta path; do
+    obj="$(echo "$meta" | awk '{print $2}')"; tgt="$(git cat-file -p "$obj" 2>/dev/null || true)"
+    case "$path" in tests/*|website/*|supabase/*|ops/*|docs/*|.github/*)
+      bad "$path is a committed symbolic link (to $tgt): untrack it with git rm --cached (tests/lint.sh 20)";;
+      *) case "$tgt" in /*) bad "$path is a committed link to an absolute path ($tgt) (tests/lint.sh 20)";; esac;;
+    esac
+  done < <(git ls-files -s | awk '$1 == "120000"')
+fi
+# 21) no placeholder left in what the owner and the next reader read: a filled-in-later marker (@@NAME@@ or
+#     SOMETHING_PLACEHOLDER) in docs/ or ops/ means a result or a commit was never written (review 2026-12-10: four
+#     were left in D-081, the checklist and PRUEBAS.md)
+if grep -rnE '@@[A-Z_]+@@|[A-Z]+_PLACEHOLDER' docs ops 2>/dev/null; then
+  bad "a placeholder (@@NAME@@ or …_PLACEHOLDER) is left in docs/ or ops/ (tests/lint.sh 21)"
+fi
+# 22) the «no tocar» guard (tests/pantallas/no-tocar.sh) works and its «ok» line says what is true of pages.yml (D-083:
+#     it said «pages.yml idénticos byte a byte» while pages.yml was changed), tested on a throw-away repository
+bash "$(dirname "$0")/pantallas/test-no-tocar.sh" >/dev/null || bad "tests/pantallas/no-tocar.sh (run tests/pantallas/test-no-tocar.sh)"
+# 23) the rehearsal runs the pages the café uses today: tests/rehearsal/LIVE_PAGES's «live-build» line is the gh-pages
+#     commit of its newest «live-release» (round D-083's review: the rehearsal still ran v2026.11.04-1 after v2026.11.10-1
+#     was published), tested on a throw-away repository and on this repository's own file; and live-pages.sh --dry-run
+#     names that very line when asked for nothing, and refuses any other commit then (review of D-083's fixes)
+bash "$(dirname "$0")/rehearsal/test-live-build-check.sh" >/dev/null || bad "tests/rehearsal/LIVE_PAGES (run tests/rehearsal/test-live-build-check.sh)"
 [ "$fail" -eq 0 ] && echo "  ok    lint"
 exit "$fail"

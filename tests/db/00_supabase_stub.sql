@@ -62,7 +62,9 @@ grant execute on function auth.uid(), auth.jwt(), auth.role() to anon, authentic
 create schema if not exists storage;
 create table if not exists storage.buckets (
   id text primary key, name text not null, public boolean not null default false,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- as on Supabase: the bucket's own limit per file (bytes) and the file types it accepts (null: none; migration 0042)
+  file_size_limit bigint, allowed_mime_types text[]
 );
 create table if not exists storage.objects (
   id uuid primary key default gen_random_uuid(),

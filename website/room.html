@@ -6,12 +6,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Order from your room · Hanging Garden Café</title>
 <meta name="robots" content="noindex">
-<link rel="icon" href="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/afe2442a-8427-4bb2-93c6-434deea1333f.png">
+<link rel="icon" href="assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Figtree:wght@400;600;700&family=Spline+Sans+Mono:wght@400;600&family=Dancing+Script:wght@600&display=swap">
+<script src="fotos-lista.js"></script>
+<script src="fotos.js"></script>
 <script src="config.js"></script>
+<script src="sitio.js"></script>
 <script src="version.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
 <style>
 :root{
   --bg:#0A1A10; --panel:#FCF8EC; --canvas:#F3EFE0; --ink:#26392C; --accent:#1E4B33; --accent-hover:#143726;
@@ -19,7 +22,7 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Figtree',system-ui,sans-serif;font-size:16px;line-height:1.5;min-height:100dvh;
-  background-image:linear-gradient(rgba(10,26,16,.82),rgba(10,26,16,.92)),url('https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/cdf000bc-33ff-4d98-b457-c1726e4e4512.jpg');background-size:cover;background-attachment:fixed;background-position:center}
+  background-image:linear-gradient(rgba(10,26,16,.82),rgba(10,26,16,.92)),url('assets/canopy.jpg');background-size:cover;background-attachment:fixed;background-position:center}
 h1,h2,h3{font-family:'Playfair Display',Georgia,serif;font-weight:600;margin:0}
 button{font:inherit;cursor:pointer;border:none;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;min-height:46px;padding:.5em 1.1em}
 button:hover{background:var(--accent-hover)}
@@ -79,7 +82,7 @@ label{display:block;font-size:.85rem;color:var(--sec);margin:.9rem 0 .25rem}
 <body>
 <div class="wrap">
   <div class="hero">
-    <img src="https://d2ol7oe51mr4n9.cloudfront.net/user_3H6COw6NT5LgBi3taquUkfS2Dxz/afe2442a-8427-4bb2-93c6-434deea1333f.png" alt="">
+    <img src="assets/logo.png" alt="">
     <h1>Hanging Garden Café</h1>
     <div class="room" id="roomLine"></div>
     <div class="sub" id="subLine"></div>
@@ -87,6 +90,8 @@ label{display:block;font-size:.85rem;color:var(--sec);margin:.9rem 0 .25rem}
   <div class="lang"><button id="langEn" class="on">English</button><button id="langEs">Español</button></div>
 
   <div id="badView" class="card" hidden><h2 data-t="bad_title"></h2><p data-t="bad_body"></p></div>
+  <div id="downView" class="card" hidden><h2 data-t="down_title"></h2><p data-t="down_body"></p>
+    <div class="center"><button class="ghost" id="retryBtn" data-t="retry"></button></div></div>
 
   <div id="menuView" hidden>
     <div id="closedBox" class="closed" hidden style="margin-bottom:1rem"></div>
@@ -155,6 +160,7 @@ var TOKEN_KEY = 'hg-room-order-' + CODE;
 
 var T = {
   en: {bad_title:'This card is not valid', bad_body:'Please ask at the café and we will sort it out.',
+       down_title:'We cannot reach the café right now', down_body:'So we could not check your card. Please try again in a minute, or order at the counter.', retry:'Try again',
        room:'Room {n}', sub:'Order from your room, pay at the window when you pick up.',
        closed:'Room ordering is open from {o} to {c}. See you then!', closed_off:'Room ordering is paused right now. Please come to the counter.',
        review_title:'Your order', total:'Total', pay_note:'You pay at the window when your order is ready. Cash, card or SINPE.',
@@ -170,6 +176,7 @@ var T = {
        e_closed:'Room ordering is closed right now.', e_item_unavailable:'One of the items just sold out. Please review your order.',
        e_generic:'Could not send the order. Check your connection and try again.', sending:'Sending…'},
   es: {bad_title:'Esta tarjeta no es válida', bad_body:'Consulte en el café y lo resolvemos.',
+       down_title:'No logramos comunicarnos con el café en este momento', down_body:'Por eso no pudimos comprobar su tarjeta. Intente de nuevo en un minuto o pida en el mostrador.', retry:'Intentar de nuevo',
        room:'Habitación {n}', sub:'Pida desde su habitación y pague en la ventanilla al recoger.',
        closed:'Los pedidos desde la habitación están abiertos de {o} a {c}. ¡Nos vemos!', closed_off:'Los pedidos desde la habitación están en pausa. Acérquese al mostrador.',
        review_title:'Su pedido', total:'Total', pay_note:'Paga en la ventanilla cuando su pedido esté listo. Efectivo, tarjeta o SINPE.',
@@ -204,7 +211,7 @@ document.getElementById('langEs').addEventListener('click', function(){ lang = '
 var room = null, cart = {}, menu = [], lastStatus = null, statusTimer = null;
 
 function show(id){
-  ['badView','menuView','reviewView','statusView'].forEach(function(v){ document.getElementById(v).hidden = v !== id; });
+  ['badView','downView','menuView','reviewView','statusView'].forEach(function(v){ document.getElementById(v).hidden = v !== id; });
   document.getElementById('cartBar').hidden = id !== 'menuView' || !Object.keys(cart).length;
 }
 
@@ -213,7 +220,11 @@ async function start(){
   applyLang();
   if (!CODE){ show('badView'); return; }
   var r = await db.rpc('room_lookup', {p_code: CODE});
-  if (r.error || !r.data || !r.data.ok){ show('badView'); return; }
+  /* version 7: only room_lookup's own answer says a card is not valid ({ok: false}, as data); any refusal or silence of
+     the café's system (no network, 5xx, the 402 of a restricted project, 429, 401/403) is not a bad card: the outage
+     view, which says the card could not be checked (it is checked again when the system answers) */
+  if (r.data && r.data.ok === false){ show('badView'); return; }
+  if (r.error || !r.data || r.data.ok !== true){ show('downView'); return; }
   room = r.data;
   applyLang();
   var tok = null; try{ tok = localStorage.getItem(TOKEN_KEY); }catch(e){}
@@ -229,11 +240,29 @@ function renderClosed(){
 }
 
 /* ---------- menu ---------- */
-async function loadMenu(){
+/* version 7 (sitio.js): with the published place set, its copy when the live read confirms it, else the room's own
+   fixed-shape function (the card checked again by room_lookup; its code sent in a POST body, never in an address); a
+   copy the database did not confirm is not used here, since an order needs the database anyway, and the tables are
+   never read. Without the place (empty, today, or 0047 not there): the read below, as before; once the tables are
+   closed to visitors (the contract), the same menu from the room's function */
+async function readMenu(){
+  if (window.HG_SITIO && HG_SITIO.activo){
+    var s = await HG_SITIO.menu({codigo: CODE, forma: 'habitacion'});
+    if (s) return s.confirmado && s.menu ? s.menu : null;   /* with the place set: never the tables */
+  }
   var r = await db.from('menu_categories')
     .select('name,sort,menu_items(id,name,description,price_crc,photo_url,available,sort)').order('sort');
-  if (r.error) return;
-  menu = r.data.filter(function(c){ return !SKIP_CATS[c.name]; });
+  if (!r.error) return r.data;
+  if ((r.status === 401 || r.status === 403) && window.HG_SITIO){
+    var f = await HG_SITIO.funcion('sitio_menu_habitacion', {p_code: CODE, p_forma: 'habitacion'}, {post: true});
+    if (f.ok && f.body && Array.isArray(f.body.menu)) return f.body.menu;
+  }
+  return null;
+}
+async function loadMenu(){
+  var data = await readMenu();
+  if (!data) return;
+  menu = data.filter(function(c){ return !SKIP_CATS[c.name]; });
   var root = document.getElementById('cats'); root.textContent = '';
   menu.forEach(function(cat){
     var items = (cat.menu_items || []).filter(function(i){ return i.available; })
@@ -243,8 +272,15 @@ async function loadMenu(){
     var h = document.createElement('h2'); h.textContent = cat.name; card.appendChild(h);
     items.forEach(function(it){
       var row = document.createElement('div'); row.className = 'it';
-      if (it.photo_url){ var im = document.createElement('img'); im.src = it.photo_url; im.alt = ''; im.loading = 'lazy'; row.appendChild(im); }
-      else { var sp = document.createElement('span'); sp.className = 'noph'; row.appendChild(sp); }
+      /* the thumbnail when there is one, lazy before its address (version 2, fotos.js); a photo that fails: the empty square */
+      var noph = function(){ var sp = document.createElement('span'); sp.className = 'noph'; return sp; };
+      if (it.photo_url){
+        var im = document.createElement('img'); im.alt = '';
+        if (window.HG_FOTOS) HG_FOTOS.poner(im, it.photo_url, {ancho: 62, falla: function(x){ if (x.parentNode) x.parentNode.replaceChild(noph(), x); }});
+        else { im.loading = 'lazy'; im.src = it.photo_url; }
+        row.appendChild(im);
+      }
+      else row.appendChild(noph());
       var mid = document.createElement('div');
       var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name; mid.appendChild(nm);
       if (it.description){ var ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = it.description; mid.appendChild(ds); }
@@ -393,6 +429,8 @@ function ping(strong){
     });
   }catch(e){}
 }
+
+document.getElementById('retryBtn').addEventListener('click', function(){ show('none'); start(); });
 
 start();
 </script>

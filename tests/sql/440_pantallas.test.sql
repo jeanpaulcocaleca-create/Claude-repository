@@ -93,23 +93,27 @@ select test.eq((select string_agg(p.oid::regprocedure::text, ', ' order by p.pro
                  where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(pantalla|diapositiva|_screen|_slide)'),
                '_screen_actor(), _screen_changes_immutable(), _screen_hhmm(text), _screen_item_json(uuid), _screen_json(screens), _screen_log(text,text,text,text,jsonb,jsonb), _screen_owner_any_device(), _screen_template_places(text), _screen_text_problem(text), '
                || '_slide_json(screen_slides), diapositiva_estado(uuid,text), diapositiva_guardar(jsonb), pantalla_datos(text), '
-               || 'pantalla_guardar(jsonb), pantallas_estado()', 'the thirteen functions of 0036 and the two helpers of 0037, no other');
+               || 'pantalla_guardar(jsonb), pantalla_sello(text,text), pantallas_estado()',
+               'the thirteen functions of 0036, the two helpers of 0037 and the TVs'' stamp of 0044 (pantalla_sello), no other');
 select test.eq((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(pantalla|diapositiva|_screen|_slide)'
-                   and has_function_privilege('anon', p.oid, 'execute')), 'pantalla_datos', 'a visitor (the TVs) may run pantalla_datos and nothing else new');
+                   and has_function_privilege('anon', p.oid, 'execute')), 'pantalla_datos pantalla_sello',
+               'a visitor (the TVs) may run pantalla_datos and, since 0044, its stamp pantalla_sello, and nothing else new');
 select test.eq((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(pantalla|diapositiva|_screen|_slide)'
                    and has_function_privilege('authenticated', p.oid, 'execute')),
-               '_screen_owner_any_device diapositiva_estado diapositiva_guardar pantalla_datos pantalla_guardar pantallas_estado',
-               'a login may call the five functions of the API (each checks the owner itself) and the Storage rule''s check (a yes/no about this sign-in, as 0033''s _unlocked_any_device), never the other internal ones');
+               '_screen_owner_any_device diapositiva_estado diapositiva_guardar pantalla_datos pantalla_guardar pantalla_sello pantallas_estado',
+               'a login may call the five functions of the API (and 0044''s pantalla_sello) (each checks the owner itself) and the Storage rule''s check (a yes/no about this sign-in, as 0033''s _unlocked_any_device), never the other internal ones');
 select test.eq((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(pantalla|diapositiva|_screen|_slide)'
                    and has_function_privilege('canopy_backup', p.oid, 'execute')), 0, 'the backup account can run none of them');
 select test.eq((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(pantalla|diapositiva|_screen|_slide)' and p.prosecdef),
-               '_screen_actor _screen_log _screen_owner_any_device diapositiva_estado diapositiva_guardar pantalla_datos pantalla_guardar pantallas_estado', 'the owner-rights functions');
+               '_screen_actor _screen_log _screen_owner_any_device diapositiva_estado diapositiva_guardar pantalla_datos pantalla_guardar pantalla_sello pantallas_estado',
+               'the owner-rights functions (0044''s pantalla_sello among them)');
 select test.eq((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^(pantalla|diapositiva|_screen|_slide)'
-                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c = 'search_path=public')), 0,
-               'every one of them fixes its search path');
+                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c
+                                    where c = 'search_path=public' or c = 'search_path=pg_catalog, public, pg_temp')), 0,
+               'every one of them fixes its search path (0044''s pantalla_sello also puts pg_temp last)');
 select test.eq((select string_agg(p.proname || '=' || p.provolatile::text, ' ' order by p.proname) from pg_proc p
                  where p.pronamespace = 'public'::regnamespace and p.proname in ('pantalla_datos', 'pantallas_estado', 'pantalla_guardar', 'diapositiva_guardar', 'diapositiva_estado')),
                'diapositiva_estado=v diapositiva_guardar=v pantalla_datos=s pantalla_guardar=v pantallas_estado=s',

@@ -6,14 +6,15 @@
 -- que es lo que el ensayo necesita.
 --   * personal: nombre "Persona N", todos con el PIN de pruebas (secreto STAGING_PIN); sin bloqueos
 --   * huéspedes y cuentas abiertas: sin nombre real ni teléfono; enlaces de seguimiento y códigos QR de habitación nuevos
---   * proveedores: "Proveedor N", sin contacto
+--   * proveedores: "Proveedor N", sin contacto ni SINPE (0039)
 --   * quién lo hizo (bitácora, caja, inventario, compras, descuentos, contabilidad, planilla) → "Persona";
 --     el nombre de cada aparato → "Aparato N"
 --   * texto libre (notas, motivos, descripciones, referencias, líneas del banco, memos) → "texto"; la columna libre
 --     "note" de los pedidos de producción, a su valor por defecto
 --   * preguntas del chat del sitio: texto genérico
---   * cuentas de ingreso (app_accounts), llaves de desbloqueo, cajas registradas para descuentos y quién comparte un
---     PIN (0038): se quitan (en pruebas se crean otras)
+--   * cuentas de ingreso (app_accounts), llaves de desbloqueo, cajas registradas para descuentos, quién comparte un
+--     PIN (0038) y las sesiones «Recibe en este aparato» (0039): se quitan (en pruebas se crean otras)
+--   * pagos registrados en Proveedores (0039): número de confirmación SINPE o referencia → "texto N", uno distinto por pago
 -- Cada columna de texto de la copia está en una de las listas de abajo. Si una migración nueva agrega otra, el
 -- script se detiene ANTES de cambiar nada y nombra la columna (nunca su contenido): pruebas no recibe nada sin revisar.
 -- Uso: psql -v pin=NNNN -f anonimizar.sql   (funciona antes y después de cualquier migración)
@@ -37,7 +38,8 @@ declare
   who text[] := array['manager_name', 'opened_by_name', 'closed_by_name', 'by_name', 'approved_name', 'discount_by', 'operator_name', 'paid_operator_name',
                       'staff_name', 'created_by', 'confirmed_by', 'entered_by', 'imported_by', 'done_by', 'prepared_by', 'reviewed_by', 'settled_by',
                       'approved_by', 'updated_by', 'changed_by', 'voided_by',
-                      'beneficiary_name'];   -- 0038: the employee who got an Empleado discount
+                      'beneficiary_name',    -- 0038: the employee who got an Empleado discount
+                      'cashier_name', 'accountant_name'];   -- 0041: who took a paper note's money; the accountant who approved paper sales
   -- typed by people: becomes "texto" (never empty, so "it has a reason" stays true)
   free text[] := array['public.orders.notes', 'public.orders.void_reason', 'public.orders.discount_reason', 'public.discount_approvals.reason',
                        'public.register_days.notes', 'public.stock_moves.note', 'public.stock_items.notes', 'public.purchase_orders.note',
@@ -54,11 +56,24 @@ declare
                        'public.expense_payments.void_reason',
                        -- 0038: the tour guide's company, typed at the till
                        'public.discount_approvals.company',
+                       -- 0039: the note of a supplier's order draft and of a delivery, why a supplier was paid more than
+                       -- owed, why a Proveedores payment was voided
+                       'public.purchase_drafts.note', 'public.purchase_receipts.note', 'public.supplier_advances.excess_reason',
+                       'public.supplier_advances.void_reason',
+                       -- 0041: where the accountant's approval of the paper sales is written
+                       'public.paper_sales_switch.reference',
+                       -- 0044: the owner's note on a calibration of the usage reading
+                       'canopy.consumo_calibracion.nota',
+                       -- 0046: why the tablet kept a punch (said by the page) and a manager's reason to approve or reject it
+                       'public.clock_kept_punches.reason', 'public.clock_kept_reviews.reason',
                        'acct.entries.memo', 'acct.lines.memo'];
   -- emptied (nullable): a bank account's last digits, the e-invoice receiver and Hacienda's answer about it
   cleared text[] := array['public.bank_accounts.last4', 'public.e_documents.receiver', 'public.e_documents.response',
                           'public.vendors.tax_id',    -- 0034: a supplier's cédula
-                          'public.discount_approvals.session_id'];   -- 0038: the sign-in that asked for a discount
+                          'public.discount_approvals.session_id',    -- 0038: the sign-in that asked for a discount
+                          'public.vendor_pay_info.sinpe',            -- 0039: how a supplier is paid (a SINPE number, an account)
+                          'public.paper_notes.session_id',           -- 0041: the sign-in a paper note was typed with
+                          'public.clock_kept_punches.session_id'];   -- 0046: the sign-in that sent a kept punch
   -- handled one by one below
   special text[] := array['public.staff.name', 'public.staff.pin_hash', 'public.vendors.name', 'public.vendors.contact_name', 'public.vendors.phone',
                           'public.vendors.whatsapp', 'public.vendors.email', 'public.orders.guest_name', 'public.orders.guest_phone',
@@ -66,11 +81,15 @@ declare
                           'public.chat_questions.session', 'public.audit_log.summary', 'public.audit_log.details', 'public.audit_log.target_id',
                           'public.expenses.vendor_name', 'public.expenses.receipt_path', 'public.bank_lines.fingerprint',
                           'public.payroll_runs.rules', 'public.staff_profile.id_number', 'public.payroll_special_runs.lines',
-                          'public.purchase_receipts.invoice_draft'];
+                          'public.purchase_receipts.invoice_draft',
+                          -- 0039: a Proveedores payment's SINPE confirmation or card reference and its search key (below)
+                          'public.supplier_advances.reference', 'public.supplier_advances.ref_key'];
   -- logins and unlock tokens belong to production only: these tables are emptied (0038: the tills registered for
-  -- discounts hold sign-in ids and the hashes of their device keys; discount_pin_shared says who shares a PIN, owner-only)
+  -- discounts hold sign-in ids and the hashes of their device keys; discount_pin_shared says who shares a PIN, owner-only;
+  -- 0039: work_sessions holds the hashes of «Recibe en este aparato» tokens, sign-in ids and PIN fingerprints;
+  -- staff_pin_changes says when each person's PIN changed)
   emptied text[] := array['app_accounts', 'access_unlocks', 'sales_unlocks', 'inventory_unlocks', 'operator_sessions', 'discount_tills',
-                          'discount_pin_shared'];
+                          'discount_pin_shared', 'work_sessions', 'staff_pin_changes'];
   -- about the business, not about anyone: menu, stock, chart of accounts, settings, codes, kinds and statuses
   keep text[] := array['acct.accounts.code', 'acct.accounts.name', 'acct.accounts.type', 'acct.entries.source', 'acct.entries.source_key',
                        'acct.lines.account', 'acct.mappings.account', 'acct.mappings.key', 'acct.mappings.label', 'acct.periods.status',
@@ -78,6 +97,14 @@ declare
                        'canopy.backup_runs.source', 'canopy.backup_runs.status', 'canopy.fx_fetch_log.detail', 'canopy.migrations.applied_by',
                        'canopy.migrations.name', 'canopy.setting_defs.choices', 'canopy.setting_defs.default_value', 'canopy.setting_defs.description',
                        'canopy.setting_defs.guard', 'canopy.setting_defs.key', 'canopy.setting_defs.kind', 'public.audit_log.action',
+                       -- 0042: the photo bucket's limit and file types before 0042 (a bucket id, MIME types): no person
+                       'canopy.deposito_fotos_antes.id', 'canopy.deposito_fotos_antes.allowed_mime_types',
+                       -- 0044: the usage readings (sizes, request counts, estimates against the Free quotas and the summary
+                       -- the job printed): about the project, no person, no business record
+                       'canopy.consumo_lecturas.estado', 'canopy.consumo_lecturas.datos', 'canopy.consumo_lecturas.resumen',
+                       -- 0047 adds functions only. Version 7's contract (supabase/contrato/, applied later by the owner): what
+                       -- it closed ('tabla:<name>', 'defecto:postgres', 'regla:<rule>') and the rights or roles each had: no person
+                       'canopy.sitio_contrato_antes.cosa', 'canopy.sitio_contrato_antes.valor',
                        'public.bank_accounts.bank', 'public.bank_accounts.currency', 'public.bank_accounts.gl_account', 'public.bank_lines.status',
                        'public.board_group_slides.item_ids', 'public.board_group_slides.kicker', 'public.board_group_slides.title',
                        'public.board_settings.mode', 'public.board_settings.rotation', 'public.board_settings.tagline', 'public.board_settings.theme',
@@ -125,7 +152,22 @@ declare
                        'public.screen_slides.body_es', 'public.screen_slides.body_en', 'public.screen_slides.photo_url',
                        'public.screen_slides.link', 'public.screen_slides.screen_ids', 'public.screen_slides.status',
                        'public.screen_changes.target_kind', 'public.screen_changes.target_id', 'public.screen_changes.action',
-                       'public.screen_changes.summary', 'public.screen_changes.before', 'public.screen_changes.after'];
+                       'public.screen_changes.summary', 'public.screen_changes.before', 'public.screen_changes.after',
+                       -- 0039: each supplier's catalog (its own code, product name and presentation: "LE-12", "caja de 12"),
+                       -- a draft's lines (catalog row ids and quantities only, rebuilt by the server), statuses and kinds;
+                       -- who saved them (created_by, updated_by, voided_by) is "Persona" by name, above
+                       'public.vendor_items.vendor_code', 'public.vendor_items.label', 'public.vendor_items.pack_label',
+                       'public.purchase_drafts.lines', 'public.purchase_drafts.status', 'public.purchase_lines.pack_label',
+                       'public.purchase_receipts.origin', 'public.supplier_advances.method', 'public.supplier_payments.method',
+                       -- 0041: a paper note's number (P24-001), its method and its lines (menu products, prices, quantities);
+                       -- who took the money, typed it or approved it is "Persona" by name, above; which move of a paper sale a
+                       -- count had already seen ('sale' or 'void')
+                       'public.paper_notes.number', 'public.paper_notes.payment_method', 'public.paper_notes.lines',
+                       'public.paper_note_stock_skips.kind',
+                       -- 0046: a kept punch's kind (in/out), its flags, how it came (tablet/pin); a review's action, the switch's
+                       -- mode and what an approval made: codes, no person (the person and the reviewer are "Persona" by name, above)
+                       'public.clock_kept_punches.kind', 'public.clock_kept_punches.flags', 'public.clock_kept_punches.via',
+                       'public.clock_kept_reviews.action', 'public.clock_kept_reviews.mode', 'public.clock_kept_reviews.entry_was'];
   unknown text;
 begin
   if pin !~ '^[0-9]{4,8}$' then raise exception 'STAGING_PIN debe tener de 4 a 8 dígitos'; end if;
@@ -202,6 +244,14 @@ begin
     execute $d$update public.purchase_receipts set invoice_draft = invoice_draft || jsonb_strip_nulls(jsonb_build_object(
                'captured_by', case when invoice_draft ? 'captured_by' then 'Persona' end, 'notes', case when invoice_draft ? 'notes' then 'texto' end))
              where invoice_draft is not null$d$;
+  end if;
+  -- 0039: one SINPE transfer is registered once (a unique key on its canonical reference), so each payment gets its own
+  -- text and its key is computed again from it, as proveedor_pago_registrar does (a card payment without one keeps none)
+  if exists (select 1 from _cols where q = 'public.supplier_advances.reference') then
+    execute $a$update public.supplier_advances s set reference = case when s.reference is not null then 'texto ' || x.n end,
+                                                     ref_key = case when s.ref_key is not null then 'texto' || x.n end
+                 from (select id, row_number() over (order by created_at, id) as n from public.supplier_advances) x
+                where x.id = s.id and (s.reference is not null or s.ref_key is not null)$a$;
   end if;
   if exists (select 1 from _cols where q = 'public.bank_lines.fingerprint') then
     execute 'update public.bank_lines set fingerprint = md5(random()::text || id::text)';

@@ -1764,7 +1764,7 @@
   });
 
   /* ---------- 10) a photo: made smaller here, then kept in Storage (menu-photos/pantallas/) ---------- */
-  var MAX_BYTES = 8 * 1024 * 1024, MAX_W = 1600, MAX_H = 2400;
+  var MAX_BYTES = 8 * 1024 * 1024, MAX_W = 1600, MAX_H = 2400, MAX_FILE = 900 * 1024, QUALITY = [0.82, 0.74, 0.66, 0.58, 0.5];
   var photoTarget = null;    /* where the next chosen file goes, always with the editor it was chosen in (ed): {own} = the
                                 slide's own photo; {zone, zoneObj, fallback?} = a composition zone's new entry or fallback;
                                 {zone, zoneObj, entryObj} = the photo of that entry, replaced in its place («Cambiar foto»).
@@ -1830,14 +1830,23 @@
       var w = img.naturalWidth, hh = img.naturalHeight;
       if (!w || !hh) throw new Error('empty image');
       var s = Math.min(1, MAX_W / w, MAX_H / hh), cw = Math.max(1, Math.round(w * s)), ch = Math.max(1, Math.round(hh * s));
-      var c = document.createElement('canvas'); c.width = cw; c.height = ch;
-      var x = c.getContext('2d');
-      x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, cw, ch);           /* JPEG has no transparency */
-      x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-      x.drawImage(img, 0, 0, cw, ch);
-      var blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.82); });
-      if (!blob) throw new Error('no jpeg');
-      return { blob: blob, w: cw, h: ch };
+      /* at most MAX_FILE: the quality steps down from 0.82 to 0.50, then the picture 15 % smaller per step (version 2,
+         docs/ACTIVACION-FOTOS.md: migration 0042 limits the bucket to 1 MB a file) */
+      for (;;) {
+        var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        var x = c.getContext('2d');
+        x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, cw, ch);           /* JPEG has no transparency */
+        x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+        x.drawImage(img, 0, 0, cw, ch);
+        var blob = null;
+        for (var qi = 0; qi < QUALITY.length; qi++) {
+          blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', QUALITY[qi]); });
+          if (!blob) throw new Error('no jpeg');
+          if (blob.size <= MAX_FILE) break;
+        }
+        if (blob.size <= MAX_FILE || Math.max(cw, ch) <= 200) return { blob: blob, w: cw, h: ch };
+        cw = Math.max(1, Math.round(cw * 0.85)); ch = Math.max(1, Math.round(ch * 0.85));
+      }
     } finally { URL.revokeObjectURL(url); }
   }
   function uuid() {
@@ -1848,7 +1857,8 @@
   }
   async function uploadPhoto(blob) {
     var path = 'pantallas/' + uuid() + '.jpg';
-    var up = await db.storage.from('menu-photos').upload(path, blob, { upsert: false, contentType: 'image/jpeg' });
+    /* a new name each time: a year in the browsers' cache is safe (version 2) */
+    var up = await db.storage.from('menu-photos').upload(path, blob, { upsert: false, contentType: 'image/jpeg', cacheControl: '31536000' });
     if (up.error) throw up.error;
     var url = db.storage.from('menu-photos').getPublicUrl(path).data.publicUrl;
     ED.uploadedPaths.push({ path: path, url: url });

@@ -106,8 +106,9 @@ async function noMarkup(pg, where) {
   assert.deepStrictEqual(pg.errors, [], 'no page error (' + where + ')');
 }
 
-/* the till: the POS signed in with the café login, the register open, its 20-second retry and live poll off, registered
-   for discounts as a manager does it (lib.registerTill) */
+/* the till: the POS signed in with the café login, the register open, its 20-second retry off and the live poll of an
+   older login.js too (HG_CONSULTAS's rhythm still looks every 5 s: lib.holdReads), registered for discounts as a manager
+   does it (lib.registerTill) */
 async function till(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es', viewport: { width: 1180, height: 820 } }, opts || {});
   openRegister();

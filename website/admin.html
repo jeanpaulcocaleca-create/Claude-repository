@@ -12,9 +12,12 @@
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="keypad.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
 <script src="access.js"></script>
 <script src="login.js"></script>
+<script src="fotos-lista.js"></script>
+<script src="fotos.js"></script>
+<script src="fotos-reducir.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <style>
 :root{
@@ -180,6 +183,28 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
       <p class="hint" id="esNotReady" style="margin:.8rem 0 0" hidden>Spanish names and descriptions for the QR menu need a database update: apply the pending migrations (docs/MIGRACIONES.md).</p>
     </div>
 
+    <!-- version 2 «Fotos livianas» (docs/ACTIVACION-FOTOS.md): every new photo is made light here; the owner with the
+         phone code reduces the photos saved before, with a record of every change and an undo that never puts an old
+         photo over a newer one -->
+    <div class="card" id="photoCard">
+      <h2 style="font-size:1.15rem;border-bottom:1px solid var(--muted);padding-bottom:.5rem;margin-bottom:.8rem">Menu photos</h2>
+      <p class="hint" style="margin:0">A new photo is made lighter on this device before it is uploaded: a copy of at most 1600 px for the enlarged photo and the TVs, and a small one for the lists. The file as chosen is never uploaded.</p>
+      <p class="hint" id="publishWait" style="margin:.6rem 0 0" hidden></p>
+      <p class="hint" id="redOwnerOnly" style="margin:.6rem 0 0" hidden>The owner with the phone code can reduce here the photos saved before this version.</p>
+      <div id="redBox" hidden>
+        <p class="hint" id="redStatus" style="margin:.6rem 0"></p>
+        <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+          <button type="button" id="redGo">Reduce the saved photos</button>
+          <button type="button" class="ghost" id="redUndo">Undo the reduction</button>
+        </div>
+        <p class="hint" id="redMsg" role="status" style="margin:.6rem 0 0"></p>
+        <details id="redLog" style="margin-top:.6rem" hidden>
+          <summary class="hint" id="redLogSum" style="cursor:pointer"></summary>
+          <ul id="redList" class="hint" style="margin:.4rem 0 0;padding-left:1.1rem"></ul>
+        </details>
+      </div>
+    </div>
+
     <div class="card" id="tvCard">
       <h2 style="font-size:1.15rem;border-bottom:1px solid var(--muted);padding-bottom:.5rem;margin-bottom:.8rem">TV board</h2>
       <div id="tvNotReady" class="hint" hidden>Run the TV board SQL once in Supabase and these controls switch on.</div>
@@ -343,11 +368,11 @@ var photoInput = document.getElementById('photoInput');
 var photoTargetItem = null;
 var toastTimer = null;
 
-function toast(msg){
+function toast(msg, ms){
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){toastEl.classList.remove('show')}, 2600);
+  toastTimer = setTimeout(function(){toastEl.classList.remove('show')}, ms || 2600);
 }
 function fmt(n){ return '₡' + Number(n).toLocaleString('fr-FR'); }
 
@@ -486,6 +511,7 @@ async function loadMenu(){
   render(r.data);
   if (tvReady) loadTvSettings();
   loadGroups();
+  redRefresh(r.data);
 }
 
 /* ---------- kitchen settings + rooms ---------- */
@@ -594,7 +620,7 @@ function renderGroups(){
     (g.item_ids || []).slice(0, 4).forEach(function(id){
       var it = itemById(id);
       if (!it || !it.photo_url) return;
-      var im = document.createElement('img'); im.src = it.photo_url; im.alt = ''; th.appendChild(im);
+      var im = document.createElement('img'); im.alt = ''; HG_FOTOS.poner(im, it.photo_url, {ancho: 34}); th.appendChild(im);
     });
     row.appendChild(th);
     var mid = document.createElement('div'); mid.className = 'gt';
@@ -645,7 +671,7 @@ function renderPicker(){
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'pick';
     b.setAttribute('aria-pressed', gPicked.indexOf(String(it.id)) > -1 ? 'true' : 'false');
-    var im = document.createElement('img'); im.src = it.photo_url; im.alt = '';
+    var im = document.createElement('img'); im.alt = ''; HG_FOTOS.poner(im, it.photo_url);   /* its CSS keeps it square: no width or height here */
     var cap = document.createElement('span'); cap.className = 'cap'; cap.textContent = it.name;
     b.appendChild(im); b.appendChild(cap);
     b.addEventListener('click', function(){
@@ -789,7 +815,7 @@ function itemRow(it){
 
   var ph = document.createElement('button');
   ph.className = 'ph'; ph.title = 'Change photo'; ph.setAttribute('aria-label','Change photo for '+it.name);
-  if (it.photo_url){ var im = document.createElement('img'); im.src = it.photo_url; im.alt=''; ph.appendChild(im); }
+  if (it.photo_url){ var im = document.createElement('img'); im.alt=''; HG_FOTOS.poner(im, it.photo_url, {ancho: 52}); ph.appendChild(im); }
   else ph.textContent = '+';
   ph.addEventListener('click', function(){ photoTargetItem = it; photoInput.click(); });
   row.appendChild(ph);
@@ -929,21 +955,309 @@ async function addItem(cat){
   toast(name + ' added'); loadMenu();
 }
 
+/* a new photo (version 2, docs/ACTIVACION-FOTOS.md): made light on this device first (fotos-reducir.js), then two new
+   files go up, the thumbnail first, never over another file (each name is new, so a year of browser cache is safe);
+   the product points at the large one. The file as chosen is never uploaded. */
+var YEAR = '31536000';
+function photoProblem(e){
+  var c = e && e.code;
+  return c === 'pesada' ? 'That photo is too big. Pick one under 25 MB.'
+    : c === 'heic' ? 'This device cannot read HEIC photos. Pick the photo as JPEG or PNG (on an iPhone: Settings › Camera › Formats › Most Compatible), or take it again.'
+    : 'That file could not be read as a photo. Pick a JPEG or PNG photo.';
+}
+/* one file up, never replacing another; the same name already there (an attempt cut short and tried again) is that file */
+async function putOnce(name, f){
+  var up = await db.storage.from('menu-photos').upload(name, f.blob, {upsert: false, contentType: f.tipo, cacheControl: YEAR});
+  if (up.error && !/already exists|duplicate|409/i.test(String(up.error.message || '') + ' ' + String(up.error.statusCode || ''))) throw up.error;
+}
 photoInput.addEventListener('change', async function(){
-  var f = photoInput.files[0];
+  var f = photoInput.files[0], item = photoTargetItem;
   photoInput.value = '';
-  if (!f || !photoTargetItem) return;
-  if (f.size > 8 * 1024 * 1024){ toast('That photo is too big. Pick one under 8 MB.'); return; }
-  toast('Uploading photo…');
-  var ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g,'') || 'jpg';
-  var path = photoTargetItem.id + '-' + Date.now() + '.' + ext;
-  var up = await db.storage.from('menu-photos').upload(path, f, {upsert: true, contentType: f.type});
-  if (up.error){ toast('Photo upload failed. Try again.'); return; }
-  var pub = db.storage.from('menu-photos').getPublicUrl(path);
-  var r = await db.from('menu_items').update({photo_url: pub.data.publicUrl, updated_at: new Date().toISOString()}).eq('id', photoTargetItem.id);
+  if (!f || !item) return;
+  toast('Preparing the photo…', 60000);
+  var out;
+  try { out = await HG_REDUCIR.foto(f, f.name); } catch (e) { toast(photoProblem(e), 9000); return; }
+  toast('Uploading photo…', 60000);
+  var n = HG_REDUCIR.nombres(item.id + '-' + Date.now(), out.grande);
+  try { await putOnce(n.mini, out.mini); await putOnce(n.grande, out.grande); }
+  catch (e) { toast('Photo upload failed. Try again.'); return; }
+  var pub = db.storage.from('menu-photos').getPublicUrl(n.grande);
+  var r = await db.from('menu_items').update({photo_url: pub.data.publicUrl, updated_at: new Date().toISOString()}).eq('id', item.id);
   if (r.error){ toast('Photo saved but the menu did not update. Try again.'); return; }
   toast('Photo updated'); loadMenu();
 });
+
+/* ---------- the photos saved before version 2, reduced by the owner (docs/ACTIVACION-FOTOS.md) ----------
+   «Reduce the saved photos», owner with the phone code only: for each product whose photo is an original in the
+   menu-photos bucket (not yet a .g. name, not a slide's photo): download it, reduce it here, upload the large file and
+   its thumbnail under new names (never over a file, never deleting one: the original stays in Storage), write a line
+   of the record, then point the product at the large file ONLY IF it still shows that original (one update with the
+   old address as a condition: a photo changed meanwhile is left alone). Cut short, the next press goes on with what
+   is left (a file already up under its name counts as up).
+   The record: one small JSON file per change in the bucket, under registro-fotos/, written BEFORE the product changes
+   (a change never happens without its line), then a short outcome file after it (<line>.resultado.json: applied or
+   not), so a line whose change did not happen (another device had done it, or the photo had changed) says «not
+   applied». It lives next to the photos, with the same rights the button already needs, survives a reload and any
+   device, needs no database change (the button is pressed before migration 0042, which allows that one kind of file),
+   and holds no personal data: product, addresses, sizes and the time. It is NOT an audit log: a manager with the code
+   can write in that folder too (as he can change any photo), so a line is used only when it goes from an original of
+   the bucket to a reduced photo (or back), and Undo never sets any other address.
+   «Undo», the same rule backwards: each product goes back to its original only if it still shows the photo this
+   button gave it (again one update with that address as the condition), with its own line first; a product whose
+   photo changed since is never touched, so an old photo never goes over a newer one. Nothing is deleted either way. */
+var PUB = db.storage.from('menu-photos').getPublicUrl('x').data.publicUrl.replace(/x$/, '');
+var REG = 'registro-fotos';
+var red = {busy: false, regs: null, cats: null};
+function $id(i){ return document.getElementById(i); }
+function bucketName(url){ return typeof url === 'string' && url.indexOf(PUB) === 0 ? url.slice(PUB.length) : null; }
+function isOriginal(url){
+  var n = bucketName(url);
+  return !!n && !HG_FOTOS.reducida(url) && !/^(pantallas|registro-fotos)\//.test(n);
+}
+/* the new name keeps the original's moment (<producto>-<momento>.<ext>, the Menu Manager's names) or a fingerprint of
+   its name: the same original always gives the same names, so a second press never uploads it twice */
+function fnv(s){ var h = 0x811c9dc5; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
+function baseFor(it){
+  var n = bucketName(it.photo_url), m = /(?:^|\/)([0-9a-f-]{36})-(\d{10,13})\.[a-z0-9]+$/i.exec(n);
+  return m && m[1].toLowerCase() === String(it.id).toLowerCase() ? it.id + '-' + m[2] : it.id + '-r' + fnv(n);
+}
+async function ownerWithCode(){
+  if (ACCOUNT !== 'owner') return false;
+  try { var r = await db.auth.mfa.getAuthenticatorAssuranceLevel(); return !r.error && !!r.data && r.data.currentLevel === 'aal2'; }
+  catch (e){ return false; }
+}
+function kb(n){ return Math.max(1, Math.round(n / 1024)) + ' KB'; }
+/* one sentence per element: lang.js translates each one by itself */
+function say(el, lines){
+  el.textContent = '';
+  lines.filter(Boolean).forEach(function(t, i){
+    if (i) el.appendChild(document.createTextNode(' '));
+    var sp = document.createElement('span'); sp.textContent = t; el.appendChild(sp);
+  });
+}
+function mb(n){ var t = (n / 1048576).toFixed(1); return (window.HG_LANG === 'es' ? t.replace('.', ',') : t) + ' MB'; }
+function when(iso){
+  var d = new Date(iso), p = function(x){ return ('0' + x).slice(-2); };
+  return isNaN(d) ? '' : p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+/* a line of this button: an original of the bucket -> one of its reduced photos (or back, for an undo); any other
+   line is not this button's and is left out */
+function validLine(j){
+  if (!j || j.v !== 1 || typeof j.producto !== 'string' || typeof j.en !== 'string') return false;
+  if (j.accion === 'reducir') return isOriginal(j.antes) && bucketName(j.despues) !== null && HG_FOTOS.reducida(j.despues);
+  if (j.accion === 'deshacer') return isOriginal(j.despues) && bucketName(j.antes) !== null && HG_FOTOS.reducida(j.antes);
+  return false;
+}
+async function redRecords(){
+  var l = await db.storage.from('menu-photos').list(REG, {limit: 1000, sortBy: {column: 'name', order: 'asc'}});
+  if (l.error) throw l.error;
+  var names = (l.data || []).map(function(o){ return o.name; }).filter(function(n){ return /\.json$/.test(n || ''); });
+  var got = await Promise.all(names.map(async function(n){
+    var res = await fetch(PUB + REG + '/' + n, {cache: 'no-store'});
+    if (!res.ok) throw new Error('record ' + res.status);
+    var j = await res.json();
+    if (j && j.v === 1 && j.accion === 'resultado' && typeof j.linea === 'string' && typeof j.aplicado === 'boolean') return j;
+    if (!validLine(j)) return null;
+    j.linea = n.replace(/\.json$/, '');
+    return j;
+  }));
+  var lines = [], outcome = {};
+  got.forEach(function(j){ if (!j) return; if (j.accion === 'resultado') outcome[j.linea] = j.aplicado; else lines.push(j); });
+  lines.forEach(function(j){ if (Object.prototype.hasOwnProperty.call(outcome, j.linea)) j.aplicado = outcome[j.linea]; });
+  return lines.sort(function(a, b){ return a.en < b.en ? -1 : a.en > b.en ? 1 : 0; });
+}
+async function redWrite(rec){
+  var name = rec.en.replace(/[-:.]/g, '') + '-' + rec.producto + '-' + rec.accion;
+  var up = await db.storage.from('menu-photos').upload(REG + '/' + name + '.json',
+    new Blob([JSON.stringify(rec, null, 1)], {type: 'application/json'}), {upsert: false, contentType: 'application/json', cacheControl: YEAR});
+  if (up.error) throw up.error;
+  rec.linea = name;
+  red.regs.push(rec);
+  return rec;
+}
+/* after the change: whether it happened (best effort: without it the line is shown against the product's photo now) */
+async function redOutcome(rec, applied){
+  rec.aplicado = applied;
+  try {
+    await db.storage.from('menu-photos').upload(REG + '/' + rec.linea + '.resultado.json',
+      new Blob([JSON.stringify({v: 1, accion: 'resultado', linea: rec.linea, aplicado: applied, en: new Date().toISOString()})], {type: 'application/json'}),
+      {upsert: false, contentType: 'application/json', cacheControl: YEAR});
+  } catch (e){}
+}
+/* the latest «reducir» line of each product whose change happened (or whose outcome was never written) */
+function lastReduced(){
+  var by = {};
+  (red.regs || []).forEach(function(r){ if (r.accion === 'reducir' && r.aplicado !== false) by[r.producto] = r; });
+  return by;
+}
+/* the latest line of each product whose change happened, either kind */
+function lastLine(){
+  var by = {};
+  (red.regs || []).forEach(function(r){ if (r.aplicado !== false) by[r.producto] = r; });
+  return by;
+}
+function redItems(){
+  var out = [];
+  (red.cats || []).forEach(function(c){ (c.menu_items || []).forEach(function(it){ out.push(it); }); });
+  return out;
+}
+function redShow(){
+  var items = redItems(), now = {}, last = lastReduced(), latest = lastLine();
+  items.forEach(function(it){ now[it.id] = it.photo_url; });
+  var todo = items.filter(function(it){ return isOriginal(it.photo_url); }).length;
+  var mine = Object.keys(last).filter(function(id){ return now[id] === last[id].despues; }).length;
+  $id('redStatus').textContent = 'Saved photos still to reduce: ' + todo + '. Reduced with this button: ' + mine + '.';
+  $id('redGo').disabled = red.busy || !todo;
+  $id('redUndo').disabled = red.busy || !mine;
+  var regs = (red.regs || []).slice().reverse(), list = $id('redList');
+  $id('redLog').hidden = !regs.length;
+  $id('redLogSum').textContent = 'Record of changes (' + regs.length + ')';
+  list.textContent = '';
+  regs.forEach(function(r){
+    var li = document.createElement('li'), a = document.createElement('span');
+    a.textContent = r.accion === 'reducir'
+      ? when(r.en) + ': ' + r.nombre + ', reduced from ' + kb(r.bytes_antes) + ' to ' + kb(r.bytes_despues)
+      : when(r.en) + ': ' + r.nombre + ', original put back';
+    li.appendChild(a);
+    var note = r.aplicado === false ? 'not applied (another device had already done it, or the photo had changed)'
+      : latest[r.producto] !== r ? ''
+      : now[r.producto] === r.despues ? (r.accion === 'reducir' ? 'shows the reduced photo' : 'shows the original again')
+      : r.accion === 'reducir' && now[r.producto] === r.antes ? 'shows the original again' : 'its photo changed since';
+    if (note){
+      var s = document.createElement('span'); s.textContent = note;
+      li.appendChild(document.createTextNode(' · ')); li.appendChild(s);
+    }
+    list.appendChild(li);
+  });
+}
+/* version 3: the photos still served by Supabase until the next publish copies them into the website (fotos-lista.js):
+   the menu's, and for the owner (pantallas_estado) the TVs' that the next publish would copy: the photo, fallback and
+   entry photos of each active slide in force or starting within a day, for promos-1, menu-1 or every TV (as
+   tools/fotos/copiar-fotos.py reads pantalla_datos); read once per page load */
+async function tvWaiting(){
+  if (ACCOUNT !== 'owner') return 0;
+  try {
+    var r = await db.rpc('pantallas_estado');
+    if (r.error || !r.data || !r.data.ok) return 0;
+    var now = Date.now(), urls = {};
+    (r.data.slides || []).forEach(function(d){
+      if (d.status !== 'activa' || !(Date.parse(d.ends_at) > now) || !(Date.parse(d.starts_at) < now + 86400000)) return;
+      if (d.screen_ids && d.screen_ids.length && !d.screen_ids.some(function(x){ return x === 'promos-1' || x === 'menu-1'; })) return;
+      var all = [d.photo_url];
+      (d.zones || []).forEach(function(z){ all.push(z && z.fallback); ((z && z.entries) || []).forEach(function(e){ all.push(e && e.photo); }); });
+      all.forEach(function(u){ if (u && bucketName(u) !== null && !HG_FOTOS.copia(u)) urls[u] = 1; });
+    });
+    return Object.keys(urls).length;
+  } catch (e){ return 0; }
+}
+async function showWaiting(){
+  var n = redItems().filter(function(it){ return bucketName(it.photo_url) !== null && !HG_FOTOS.copia(it.photo_url); }).length;
+  if (red.tv === undefined) red.tv = await tvWaiting();
+  say($id('publishWait'), [n ? 'Menu photos that still come from Supabase until the next publish copies them to the website: ' + n + '.'
+                             : 'Every menu photo is copied to the website.',
+                           red.tv ? 'TV photos that still come from Supabase until the next publish: ' + red.tv + '.' : '']);
+  $id('publishWait').hidden = false;
+}
+async function redRefresh(cats){
+  if (cats) red.cats = cats;
+  await showWaiting();
+  var owner = await ownerWithCode();
+  $id('redOwnerOnly').hidden = owner || ACCOUNT !== 'owner';
+  $id('redBox').hidden = !owner;
+  if (!owner || red.busy) return;
+  if (red.regs === null){
+    try { red.regs = await redRecords(); }
+    catch (e){ $id('redStatus').textContent = 'Could not read the record of changes. Check the connection and try again.'; $id('redGo').disabled = $id('redUndo').disabled = true; return; }
+  }
+  redShow();
+}
+/* the menu as it is now (never the copy drawn on the page) */
+async function freshMenu(){
+  var m = await db.from('menu_items').select('id,name,photo_url');
+  if (m.error) throw m.error;
+  return m.data || [];
+}
+async function redRun(){
+  if (red.busy || red.regs === null) return;
+  red.busy = true; redShow();
+  var done = 0, before = 0, after = 0, moved = [], already = [], failed = [], msg = $id('redMsg');
+  try {
+    var todo = (await freshMenu()).filter(function(it){ return isOriginal(it.photo_url); });
+    if (!todo.length) msg.textContent = 'Nothing to reduce: every saved photo is already light.';
+    for (var i = 0; i < todo.length; i++){
+      var it = todo[i];
+      msg.textContent = 'Reducing ' + (i + 1) + ' of ' + todo.length + ': ' + it.name + '…';
+      try {
+        var res = await fetch(it.photo_url, {cache: 'no-store'});
+        if (!res.ok) throw new Error('download ' + res.status);
+        var orig = await res.blob();
+        var out = await HG_REDUCIR.foto(orig, bucketName(it.photo_url));
+        var n = HG_REDUCIR.nombres(baseFor(it), out.grande);
+        await putOnce(n.mini, out.mini);
+        await putOnce(n.grande, out.grande);
+        var despues = db.storage.from('menu-photos').getPublicUrl(n.grande).data.publicUrl;
+        var rec = await redWrite({v: 1, accion: 'reducir', producto: it.id, nombre: it.name, antes: it.photo_url, despues: despues,
+                        miniatura: db.storage.from('menu-photos').getPublicUrl(n.mini).data.publicUrl,
+                        bytes_antes: orig.size, bytes_despues: out.grande.blob.size, bytes_miniatura: out.mini.blob.size,
+                        ancho: out.grande.w, alto: out.grande.h, tipo: out.grande.tipo, en: new Date().toISOString()});
+        var u = await db.from('menu_items').update({photo_url: despues, updated_at: new Date().toISOString()})
+          .eq('id', it.id).eq('photo_url', it.photo_url).select('id');
+        if (u.error) throw u.error;
+        if (!u.data || !u.data.length){
+          await redOutcome(rec, false);
+          /* another device pressing at the same moment gives the same reduced photo: say so, not «changed» */
+          var cur = await db.from('menu_items').select('photo_url').eq('id', it.id).maybeSingle();
+          (!cur.error && cur.data && cur.data.photo_url === despues ? already : moved).push(it.name);
+          continue;
+        }
+        await redOutcome(rec, true);
+        done++; before += orig.size; after += out.grande.blob.size;
+      } catch (e){ failed.push(it.name); }
+    }
+    if (todo.length){
+      var lines = [done === 1 ? 'Done: 1 photo reduced, ' + mb(before) + ' → ' + mb(after) + '. The original stays in Storage.'
+                   : done ? 'Done: ' + done + ' photos reduced, ' + mb(before) + ' → ' + mb(after) + '. The originals stay in Storage.' : ''];
+      if (already.length) lines.push('Already reduced on another device: ' + already.join(', ') + '.');
+      if (moved.length) lines.push('Left as they were because their photo changed meanwhile: ' + moved.join(', ') + '.');
+      if (failed.length) lines.push('Could not be reduced: ' + failed.join(', ') + '. Press the button again to continue with them.');
+      say(msg, lines);
+    }
+  } catch (e){ msg.textContent = 'Could not read the menu or the record. Check the connection and try again.'; }
+  finally { red.busy = false; await loadMenu(); }
+}
+async function redUndoRun(){
+  if (red.busy || red.regs === null) return;
+  if (!confirm('Undo puts back the original photo of each product this button reduced, only where the product still shows the reduced photo; a photo changed since is left as it is. Nothing is deleted. Continue?')) return;
+  red.busy = true; redShow();
+  var back = 0, kept = [], failed = [], msg = $id('redMsg');
+  try {
+    var now = {}, last = lastReduced();
+    (await freshMenu()).forEach(function(it){ now[it.id] = it; });
+    var ids = Object.keys(last);
+    for (var i = 0; i < ids.length; i++){
+      var r = last[ids[i]], it = now[r.producto];
+      if (!it || it.photo_url !== r.despues){ if (it && it.photo_url !== r.antes) kept.push(r.nombre); continue; }
+      if (!validLine(r)) continue;   /* never an address that is not an original of the bucket */
+      try {
+        var rec = await redWrite({v: 1, accion: 'deshacer', producto: r.producto, nombre: it.name, antes: r.despues, despues: r.antes,
+                        bytes_antes: r.bytes_despues, bytes_despues: r.bytes_antes, en: new Date().toISOString()});
+        var u = await db.from('menu_items').update({photo_url: r.antes, updated_at: new Date().toISOString()})
+          .eq('id', r.producto).eq('photo_url', r.despues).select('id');
+        if (u.error) throw u.error;
+        if (!u.data || !u.data.length){ await redOutcome(rec, false); kept.push(r.nombre); continue; }
+        await redOutcome(rec, true);
+        back++;
+      } catch (e){ failed.push(r.nombre); }
+    }
+    var lines = [back === 1 ? 'Undone: 1 photo put back.' : back ? 'Undone: ' + back + ' photos put back.' : 'Nothing to undo.'];
+    if (kept.length) lines.push('Left as they are (their photo changed since): ' + kept.join(', ') + '.');
+    if (failed.length) lines.push('Could not be put back: ' + failed.join(', ') + '. Try again.');
+    say(msg, lines);
+  } catch (e){ msg.textContent = 'Could not read the menu or the record. Check the connection and try again.'; }
+  finally { red.busy = false; await loadMenu(); }
+}
+$id('redGo').addEventListener('click', redRun);
+$id('redUndo').addEventListener('click', redUndoRun);
 
 db.auth.onAuthStateChange(function(){ refreshAuth(); });
 refreshAuth();

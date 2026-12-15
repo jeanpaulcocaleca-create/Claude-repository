@@ -2,7 +2,7 @@
    the message says why a login failed. Ported from the e2e3 suite kitchen-login-e2e.js. */
 'use strict';
 const assert = require('assert');
-const { page, goto, until, sql } = require('../lib');
+const { page, goto, until, holdReads, sql } = require('../lib');
 const gw = require('../gateway');
 
 const API = 'http://127.0.0.1:' + (Number(process.env.E2E_SITE_PORT || 8090) + 1000);
@@ -35,9 +35,11 @@ async function kitchen(browser) {
   await goto(k, '/kitchen');
   return k;
 }
-/* the cook's screen one look behind: it stops looking for a moment (its 4 s poll), as if the next look had not come yet */
-const freeze = (k) => k.evaluate(() => { clearInterval(pollTimer); });
-const unfreeze = (k) => k.evaluate(() => { clearInterval(pollTimer); pollTimer = setInterval(poll, 4000); return poll(); });
+/* the cook's screen one look behind: it reads no tickets until unfreeze(), as if its next look had not come yet. Its looks
+   every 4 s come from HG_CONSULTAS's rhythm (login.js) since version 5, which clearInterval(pollTimer) does not stop (that
+   timer is an older login.js's): its reads are held instead (lib.holdReads), and unfreeze() lets them go and looks */
+const freeze = async (k) => { k.letReads = await holdReads(k); };
+const unfreeze = async (k) => { await k.letReads(); return k.evaluate(() => poll()); };
 const ticket = (k, oid) => k.locator('.tk[data-id="' + oid + '"]');
 
 /* the sign-in box of a page, no session; the sign-in server's answer is chosen by the test */
@@ -69,11 +71,14 @@ module.exports.tests = [
       const card = (await ticket(k, B1).textContent()).replace(/\s+/g, ' ');
       assert.ok(/2×\s*T Sandwich/.test(card) && !/T Latte/.test(card), 'the kitchen shows only the new round: ' + card);
 
-      /* a third add lands while the cook still sees round 2: it joins round 2; a screen one round behind cannot mark it Ready */
+      /* a third add lands while the cook still sees round 2: it joins round 2; a screen one round behind cannot mark it Ready.
+         The screen is set to round 1 with the server's kitchen_rev as it is now, so that only the round can refuse its Ready
+         (a stale kitchen_rev, the other check, is the next test's) */
       const add2 = await rpc('tab_add_items', { p_order_id: B1, p_items: [{ menu_item_id: SANDWICH, qty: 1 }] });
       assert.ok(add2.ok && add2.round === 2, 'added while preparing joins round 2: ' + JSON.stringify(add2));
       await freeze(k);
-      await k.evaluate(() => { lastRows.forEach((o) => { if (o.pickup_number === 7) o.kitchen_round = 1; }); render(); });
+      const rev = Number(sql(`select kitchen_rev from orders where id = '${B1}'`));
+      await k.evaluate((v) => { lastRows.forEach((o) => { if (o.pickup_number === 7) { o.kitchen_round = 1; o.kitchen_rev = v; } }); render(); }, rev);
       await ticket(k, B1).locator('button').click();
       await until(() => k.alerts.length > 0, 8000, 'the cook is told');
       assert.match(k.alerts[0], /Se acaba de añadir algo/, 'stale Ready refused with a clear message');

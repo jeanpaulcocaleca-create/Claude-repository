@@ -14,7 +14,8 @@ name: Publish website (PRODUCTION · manual only)
 # (see CLAUDE.md). See docs/PUBLICAR.md for the full release checklist and rollback.
 #
 # The film and photos are not kept in git: they are fetched from the URLs listed in
-# website/ASSETS.md at build time.
+# website/ASSETS.md at build time. Since version 3 (docs/ACTIVACION-FOTOS.md) every public photo of the menu and
+# the TVs is copied into fotos/ at build time too, with its list (tools/fotos/copiar-fotos.py).
 
 on:
   workflow_dispatch:
@@ -82,14 +83,34 @@ jobs:
               urllib.request.urlretrieve(url, dest)
               print('fetched', path, os.path.getsize(dest), 'bytes')
           PY
+      - name: Copy the public photos into the site (version 3, docs/ACTIVACION-FOTOS.md)
+        if: github.event.inputs.restaurar == ''
+        # Every photo the public pages and the TVs show (the menu's large photos and thumbnails, the TVs' slide photos, the
+        # brand media of ASSETS.md) goes into fotos/ with fotos/manifest.json and fotos-lista.js, so visitors and TVs stop
+        # drawing on the quota the tills share. Read only, with the site's public key; nothing is written to Supabase.
+        # If the menu cannot be read or comes back empty (a publish during an outage), the copies of the site published now
+        # (gh-pages) are kept, each checked by its SHA-256, and the run summary says so; with nothing to keep (a first
+        # publish during an outage) no list is written, fotos-lista.js stays null (the photos come from Supabase as in
+        # version 2), the summary says so in bold and the publish goes on: a till fix never waits for Supabase. Never an
+        # empty list. Production is read only with --produccion, inside this run. Tested locally: tests/e2e/specs/445_fotos_publicas.spec.js
+        run: |
+          mkdir -p "$RUNNER_TEMP/publicado"
+          if git fetch --depth=1 --no-tags origin gh-pages; then
+            git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/publicado"
+          else
+            echo "No se encontró el sitio publicado (gh-pages): no hay copias anteriores que reutilizar."
+          fi
+          python3 tools/fotos/copiar-fotos.py --produccion --sitio website --anterior "$RUNNER_TEMP/publicado" --resumen "$GITHUB_STEP_SUMMARY" --version "$GITHUB_REF_NAME"
       - name: Stamp the release version
         if: github.event.inputs.restaurar == ''
         # Every page carries its build; open tablets compare it with version.json and reload between sales
         # (website/version.js). Local scripts get ?v=<build> so no device keeps an old copy from its cache.
+        # The build is 8 hex of the commit and 4 of the photo list (version 3): publishing the same tag again after new
+        # photos changes the build, so open TVs and pages reload and take the new list.
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          BUILD="${GITHUB_SHA::12}"
+          BUILD="${GITHUB_SHA::8}$(sha256sum website/fotos-lista.js | cut -c1-4)"
           printf '{"version":"%s","build":"%s","sha":"%s","built_at":"%s"}\n' "$REF_NAME" "$BUILD" "$GITHUB_SHA" "$(date -u +%FT%TZ)" > website/version.json
           sed -i "s/__BUILD__/$BUILD/g" website/*.html
           sed -i -E "s/(<script src=\"[a-z0-9_-]+\.js)\"/\1?v=$BUILD\"/g" website/*.html

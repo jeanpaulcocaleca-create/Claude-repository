@@ -1,0 +1,52 @@
+# =====================================================================================================
+# Canopy OS · lectura de CONSUMO cada 6 horas (va en el repositorio PRIVADO "canopy-respaldos" del dueño, NO en el
+# público). Versión 4 del plan del corte (docs/ACTIVACION-AVISOS.md, paso 4).
+# Entra a la base con la cuenta canopy_consumo, que solo puede tomar la lectura (canopy.consumo_tomar, migración 0044):
+# tamaños, conteo de consultas y la estimación contra los cupos del plan gratuito. La lectura queda anotada en la base
+# y la muestra la tarjeta «Consumo» de Inicio.
+# La corrida queda en ROJO (y GitHub le manda un correo) cuando la lectura falla —sin extensión, sin permiso, contadores
+# reiniciados, lectura anterior vieja, respuesta vacía, nula o imposible, sin conexión— o cuando algo llega al 75 % o
+# al 90 % de su cupo; el mensaje dice qué, en palabras simples, y los días que quedan al ritmo de hoy. Al 50 % solo la
+# tarjeta. Mientras un aviso dura, la corrida vuelve a quedar en rojo una vez al día (no cada 6 horas), y en seguida si
+# sube de nivel.
+# Todo lo que ejecuta está en ESTE repositorio privado (consumo.sh): nunca descarga nada del repositorio público.
+# Usa unos 4 minutos de GitHub Actions por día (unos 120 al mes de los 2 000 gratuitos de un repositorio privado).
+#
+# Secreto (Settings → Secrets and variables → Actions → pestaña Secrets → New repository secret):
+#   CONSUMO_DB_URL   conexión de la cuenta canopy_consumo por el "Session pooler" (Connect → Session pooler): usuario
+#                    canopy_consumo.<proyecto>, puerto 5432, la contraseña de supabase/tools/consumo-cuenta.sql y
+#                    ?sslmode=require al final. NUNCA la del dueño (postgres) ni la del respaldo (canopy_backup).
+# Variable (pestaña Variables, no secreta; la misma de los respaldos):
+#   SUPABASE_URL     https://<proyecto>.supabase.co: con ella se revisa que la cuenta sea de ese proyecto.
+# =====================================================================================================
+name: Lectura de consumo
+
+on:
+  schedule:
+    - cron: '41 0,6,12,18 * * *'   # 00:41, 06:41, 12:41 y 18:41 UTC = 18:41, 00:41, 06:41 y 12:41 en Costa Rica (UTC-6)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: consumo
+  cancel-in-progress: false
+
+jobs:
+  lectura:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false   # the repository token is not needed after the checkout: do not leave it on disk
+      - name: Cliente de PostgreSQL (ya viene en el servidor de GitHub; si faltara, se instala)
+        run: |
+          if ! command -v psql >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; fi
+          psql --version
+      - name: Tomar la lectura
+        env:
+          CONSUMO_DB_URL: ${{ secrets.CONSUMO_DB_URL }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+        run: bash ./consumo.sh

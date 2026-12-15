@@ -12,7 +12,7 @@
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="keypad.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
 <script src="access.js"></script>
 <script src="login.js"></script>
 <style>
@@ -155,6 +155,9 @@ input[data-pin]{-webkit-text-security:disc}
     <button class="ghost" id="csvBtn">Download CSV</button>
     <button class="ghost" id="outBtn">Sign out</button>
   </header>
+  <!-- 0041: only while paper sales are switched on (Accounting › Income), one line leads a manager to the page that records
+       the notes taken on paper during an outage; switched off (always, before and after), the page looks as it always did -->
+  <p class="hint" id="paperLink" hidden style="margin:0 0 .9rem;font-size:.85rem;color:var(--sec)"><span>Paper sales are switched on for the days of the outage.</span> <a href="papel.html">Record the paper notes</a></p>
 
   <div class="card gate" id="gate" hidden>
     <h2>Sales are locked</h2>
@@ -312,6 +315,12 @@ async function refreshAuth(){
   if (ACCOUNT === 'none'){ showCafeView(); return; }
   trimNav(); armIdle();
   checkGate();
+  paperLink();
+}
+/* the line to «Ventas en papel», only while its switch is on (a database without migration 0041 answers an error: no line) */
+async function paperLink(){
+  var r = await db.rpc('papel_interruptor_estado');
+  document.getElementById('paperLink').hidden = !(r && !r.error && r.data && r.data.ok && r.data.on);
 }
 document.getElementById('codeForm').addEventListener('submit', async function(e){
   e.preventDefault();
@@ -631,7 +640,9 @@ var FLAG_TEXT = {stock_not_taken: 'Stock not taken off · check with a manager',
   after_close: 'Arrived after that day\'s register was closed · check with a manager',
   discount_not_verified: 'Discount not verified · check with a manager',
   discount_late: 'Discount used outside its time · check the device clock',
-  discount_daily_twice: 'Second employee discount the same day · check with a manager'};
+  discount_daily_twice: 'Second employee discount the same day · check with a manager',
+  /* 0041: a sale noted on paper during an outage, recorded afterwards on its own day and hour (papel.html) */
+  paper_sale: 'Paper sale · recorded later with its real day and hour'};
 function renderTx(){
   var body = document.getElementById('txBody');
   body.textContent = '';
@@ -666,6 +677,10 @@ function renderTx(){
       if (!msg) return;
       var fr = document.createElement('span'); fr.className = 'vreason'; fr.textContent = msg; t2.appendChild(fr);
     });
+    /* a paper sale's note says which paper note it was and who recorded and approved it (Spanish, written by the server) */
+    if ((o.flags || []).indexOf('paper_sale') >= 0 && o.notes){
+      var pn = document.createElement('span'); pn.className = 'vreason dreason'; pn.setAttribute('data-no-translate', ''); pn.textContent = o.notes; t2.appendChild(pn);
+    }
     if (o.discount_crc > 0){
       var dr = document.createElement('span'); dr.className = 'vreason dreason';
       dr.textContent = 'Discount ' + fmt(o.discount_crc) + ' · ' + (o.discount_reason || '') + (o.discount_by ? ' · approved by ' + o.discount_by : '');

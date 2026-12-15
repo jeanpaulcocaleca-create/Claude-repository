@@ -12,7 +12,7 @@
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="keypad.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
 <script src="access.js"></script>
 <script src="login.js"></script>
 <style>
@@ -138,6 +138,22 @@ button.chip:hover{background:var(--canvas)}
 .qrow .qgo{display:block;margin-top:.3rem;font-size:.8rem;font-weight:700;color:var(--accent)}
 /* an open order still only on this device: its own window */
 .locwhy{border:1.5px solid var(--gold);background:#FFF8E6;border-radius:10px;padding:.55rem .7rem;font-size:.88rem;margin:.5rem 0 .6rem}
+/* the system refuses or does not answer (version 1): a bar under the top bar, never over the buttons; a kitchen slip on
+   paper for an order the kitchen screen cannot get; on the sign-in box, the sales this device still keeps */
+.sysbar{display:flex;flex-direction:column;gap:.35rem;padding:.45rem 1rem;background:#FFF8E6;border-bottom:1.5px solid var(--gold);font-size:.9rem}
+.sysbar .sysline{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .8rem}
+.sysbar .sysmsg{margin:0;font-weight:600;flex:1 1 20rem}
+.sysbar a{color:var(--accent);font-weight:700;font-size:.85rem;white-space:nowrap}
+.sysbar .slips{display:flex;flex-wrap:wrap;gap:.4rem}
+.sysbar .slips:empty{display:none}
+.slip{display:inline-flex;align-items:center;gap:.5rem;border:1.5px solid var(--gold);border-radius:10px;background:#fff;padding:.15rem .25rem .15rem .6rem;font-size:.82rem}
+.slip button{min-height:34px;padding:.2em .7em;font-size:.8rem}
+.slip.done{border-color:var(--muted);color:var(--sec)}
+.unsent{margin-top:1rem;padding:.7rem .8rem;border:1.5px solid var(--gold);border-radius:12px;background:#FFF8E6;text-align:left;font-size:.9rem}
+.unsent p{margin:0 0 .5rem;font-weight:600}
+.unsent .row,.qbox .qlist{display:flex;gap:.5rem}
+.unsent .row button{flex:1;width:auto;margin-top:0;min-height:40px;font-size:.85rem}
+.qbox .qlist{margin-top:.6rem} .qbox .qlist button{flex:1;min-height:40px;font-size:.85rem}
 .locwhy b{display:block;color:#7A5600}
 .locwhy .qe{color:var(--bad);margin-top:.25rem}
 .locwhy small{display:block;opacity:.75;margin-top:.15rem;overflow-wrap:anywhere}
@@ -410,6 +426,10 @@ input[data-pin]{-webkit-text-security:disc}
     <p class="err" id="loginErr"></p>
     <button type="button" class="linkbtn" id="forgotBtn">Forgot your password?</button>
   </form>
+  <div class="unsent" id="unsentBox" role="status" hidden>
+    <p id="unsentText"></p>
+    <div class="row"><button type="button" class="ghost" id="unsentPrint">Print the list</button><button type="button" class="ghost" id="unsentCsv">Download the list</button></div>
+  </div>
 </div>
 
 <div id="appView" class="app" hidden>
@@ -426,6 +446,10 @@ input[data-pin]{-webkit-text-security:disc}
       <button class="ghost" id="ordersBtn">Orders</button>
       <button class="ghost" id="dayBtn">Today</button>
       <button class="ghost" id="outBtn">Sign out</button>
+    </div>
+    <div class="sysbar" id="sysBar" role="status" hidden>
+      <div class="sysline" id="sysLine"><p class="sysmsg" id="sysMsg"></p><a href="contingencia.html" target="_blank" rel="noopener">What to do on paper</a></div>
+      <div class="slips" id="slipList"></div>
     </div>
     <div class="livebar" id="liveBar"></div>
     <div class="rail" id="rail"></div>
@@ -717,6 +741,7 @@ input[data-pin]{-webkit-text-security:disc}
     <h2 id="queueTitle">Saved on this device</h2>
     <p class="hint" id="queueLead"></p>
     <div id="queueList"></div>
+    <div class="qlist" id="queueListBtns" hidden><button type="button" class="ghost" id="queuePrint">Print the list</button><button type="button" class="ghost" id="queueCsv">Download the list</button></div>
     <p class="err" id="queueErr" role="alert"></p>
     <div class="row">
       <button type="button" id="queueRetry">Try again now</button>
@@ -874,24 +899,39 @@ var QKEY = 'hg-pos-queue';
 var toastTimer = null;
 
 function fmt(n){ return '₡' + Number(n).toLocaleString('fr-FR'); }
-function toast(msg){
+function toast(msg, ms){
   var t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(function(){t.classList.remove('show')},2400);
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){t.classList.remove('show')}, ms || 2400);
+}
+/* ---------- the system refusing or not answering (version 1, «La Caja sigue vendiendo», D-071) ----------
+   login.js keeps this device's sign-in and says what it saw (HG_LOGIN.health()). The till keeps selling from what the
+   device holds; whatever needs the system says so plainly instead of pretending to work. */
+function sysDown(){ return navigator.onLine === false || !!(window.HG_LOGIN && HG_LOGIN.health && !HG_LOGIN.health().ok); }
+/* the system refuses everyone or stays silent (not a plain lack of internet): a look every 20 s is enough */
+function sysRefusing(){ var h = window.HG_LOGIN && HG_LOGIN.health ? HG_LOGIN.health() : {ok: true}; return !h.ok && h.kind !== 'offline' && h.kind !== 'network'; }
+/* an answer that is no answer: no connection, a timeout, a refusal of the whole service, or a sign-in to renew */
+function noAnswer(r){ return !!(r && r.error) && (!r.status || r.status === 401 || r.status === 402 || r.status === 408 || r.status === 429 || r.status >= 500); }
+/* said plainly when there is no connection, or the system refuses everyone or stays silent; replies merely lost on the way
+   (a weak connection) leave each window to try, as before (its own retries and messages) */
+function needsSystem(msg){
+  if (!(navigator.onLine === false || sysRefusing())) return false;
+  toast(msg, 7000); return true;
 }
 
 /* ---------- auth ---------- */
 async function refreshAuth(){
-  var s = await db.auth.getSession();
-  var authed = !!(s.data && s.data.session);
+  /* the library's sign-in, or the one this device holds when the system could not renew it (login.js) */
+  var sess = window.HG_LOGIN && HG_LOGIN.session ? await HG_LOGIN.session(db) : ((await db.auth.getSession()).data || {}).session;
+  var authed = !!sess;
   /* another login (or none): the register lists are filled again, so no one remembered by the last login stays chosen */
-  var who = authed && s.data.session.user ? s.data.session.user.id : null;
+  var who = authed && sess.user ? sess.user.id : null;
   if (who !== regLogin){ regLogin = who; staffList = null; ['roStaff', 'rcStaff', 'cmStaff'].forEach(function(id){ document.getElementById(id).textContent = ''; }); }
   document.getElementById('loginView').hidden = authed;
   document.getElementById('appView').hidden = !authed;
   /* signed out (also by itself): no window stays over the sign-in box */
-  if (!authed){ document.querySelectorAll('.modal').forEach(function(m){ m.hidden = true; }); payTarget = null; pendingPay = null; discClose(); }
-  if (authed){ whoami().then(trimNav).then(function(){ return HG_ACCESS.load(db); }).then(function(st){ if (st && st.level) HG_ACCESS.pill(db, {soft: true, host: document.querySelector('.topbar')}); }); loadMenu(); loadQueue(); discRelease(true); discPendResume(); syncQueue(); loadSettings(); loadOperator(); loadFx(); checkStations(); showStation(); pollLive(); clearInterval(liveTimer); liveTimer = setInterval(pollLive, 5000);
+  if (!authed){ document.querySelectorAll('.modal').forEach(function(m){ m.hidden = true; }); payTarget = null; pendingPay = null; discClose(); unsentShow(); }
+  if (authed){ whoami().then(trimNav).then(function(){ return HG_ACCESS.load(db); }).then(function(st){ if (st && st.level) HG_ACCESS.pill(db, {soft: true, host: document.querySelector('.topbar')}); }); loadMenu(); loadQueue(); discRelease(true); discPendResume(); syncQueue(); loadSettings(); loadOperator(); loadFx(); checkStations(); showStation(); pollLive('auth'); liveRhythm();
     loadRegister().then(function(){ if (STATION && STATION.main) nudgeRegister(); });
     if (!STATION) openStation(); }
 }
@@ -900,7 +940,16 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
   var res = await HG_LOGIN.signIn(db);   /* login.js: says why a sign-in failed */
   if (res.ok) refreshAuth();
 });
-document.getElementById('outBtn').addEventListener('click', async function(){ await db.auth.signOut({scope: 'local'}); refreshAuth(); });
+document.getElementById('outBtn').addEventListener('click', async function(){
+  /* while the system does not answer, a device signed out cannot sign in again (nor sell) until it does */
+  if (sysDown() && !confirm('The system is not answering: once signed out, this device cannot sign in again or sell until it answers. Sign out anyway?')) return;
+  var b = this; b.disabled = true; b.textContent = 'Signing out…';   /* a few seconds when the system does not answer */
+  try {
+    if (window.HG_LOGIN && HG_LOGIN.signOut){ if (!(await HG_LOGIN.signOut(db, 'local'))) return; }
+    else await db.auth.signOut({scope: 'local'});
+  } finally { b.disabled = false; b.textContent = 'Sign out'; }
+  refreshAuth();
+});
 db.auth.onAuthStateChange(function(){ refreshAuth(); });
 
 /* ---------- menu grid ---------- */
@@ -1504,6 +1553,7 @@ function openDiscount(){
   if (!ticket.length){ toast('The order is empty.'); return; }
   if (tDisc){ toast('This order already has a discount. Remove it first.'); return; }   /* never stacked */
   if (!navigator.onLine){ toast('A discount needs the internet to check the codes.'); return; }
+  if (needsSystem('Discounts need the system to check the codes, and it is not answering now. Charge the full price, or wait for a manager.')) return;
   disc.bill = null;
   discOpen('ticket');
 }
@@ -1736,6 +1786,8 @@ addEventListener('online', function(){
 var STATION_KEY = 'hg-pos-station';
 var STATION = readStation();
 var STATIONS_READY = null;   /* false until supabase/pos-stations.sql has been run; null while unknown */
+/* a database that had them once still has them: «Pay later» works from this device while the system does not answer */
+try { if (localStorage.getItem('hg-pos-stations') === '1') STATIONS_READY = true; } catch (e) {}
 function readStation(){
   try { var v = JSON.parse(localStorage.getItem(STATION_KEY) || 'null'); if (v && v.name) return {name: String(v.name).slice(0, 24), main: !!v.main}; } catch (e) {}
   return null;
@@ -1748,8 +1800,9 @@ function showStation(){
 }
 async function checkStations(){
   var r = await db.from('orders').select('station').limit(1);
-  if (!r.error) STATIONS_READY = true;
-  else if (/station|schema cache|does not exist/i.test(r.error.message || '')) STATIONS_READY = false;
+  if (!r.error){ STATIONS_READY = true; try { localStorage.setItem('hg-pos-stations', '1'); } catch (e) {} }
+  /* a column the database lacks (a 4xx); never the system not answering (PostgREST's own 503 PGRST002 names the schema cache) */
+  else if (!noAnswer(r) && !/^PGRST00/.test(r.error.code || '') && /station|schema cache|does not exist/i.test(r.error.message || '')){ STATIONS_READY = false; try { localStorage.removeItem('hg-pos-stations'); } catch (e) {} }
 }
 var ST_DEFAULTS = ['Front register', 'Caja del frente', 'iPad', ''];
 function stDefault(main){
@@ -1781,7 +1834,9 @@ function showOp(){
 }
 async function loadOperator(){
   var r = await db.rpc('setting', {p_key: 'operator_mode'});
-  OP_MODE = (!r.error && typeof r.data === 'string') ? r.data : 'off';    /* an older database: off */
+  if (noAnswer(r)){ try { OP_MODE = localStorage.getItem('hg-pos-opmode') || OP_MODE; } catch (e) {} }   /* the mode this device last read */
+  else { OP_MODE = (!r.error && typeof r.data === 'string') ? r.data : 'off';    /* an older database: off */
+         try { localStorage.setItem('hg-pos-opmode', OP_MODE); } catch (e) {} }
   if (OP_MODE === 'off'){ showOp(); return; }
   if (OP && OP.expires_at && new Date(OP.expires_at) < new Date()){ OP = null; saveOp(); }
   showOp();
@@ -1807,7 +1862,7 @@ async function openOp(){
       opPick = st;
       grid.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x === b); });
       document.getElementById('opPinBox').hidden = false; document.getElementById('opGo').disabled = false;
-      document.getElementById('opOffline').hidden = navigator.onLine !== false;
+      document.getElementById('opOffline').hidden = !sysDown();
       document.getElementById('opClockGo').hidden = true; document.getElementById('opErr').textContent = '';
       document.getElementById('opPin').value = ''; document.getElementById('opPin').focus();
     });
@@ -1892,9 +1947,16 @@ if (innerWidth <= 860) document.querySelector('.ticket').classList.add('collapse
 var lastOrder = null;   /* the most recent sale, kept for reprinting */
 var settings = null;       /* app_settings row once the kitchen SQL has been run */
 var pendingPay = null;
+var SETTINGS_KEY = 'hg-pos-settings';
 async function loadSettings(){
   var r = await db.from('app_settings').select('pickup_numbers,numbers_out').eq('id', 1);
+  if (noAnswer(r)){ if (!settings) settingsFromDevice(); return; }   /* the system does not answer: what this device kept */
   settings = (!r.error && r.data && r.data[0]) ? r.data[0] : null;
+  try { if (settings) localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); else localStorage.removeItem(SETTINGS_KEY); } catch (e) {}
+}
+function settingsFromDevice(){
+  try { var v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v && v.pickup_numbers) settings = v; } catch (e) {}
+  try { OP_MODE = localStorage.getItem('hg-pos-opmode') || OP_MODE; } catch (e) {}
 }
 /* ---------- cash window (migration 0010): notes and coins received, change, dollars at the day's rate ----------
    What came in is kept with the payment (cash_tenders), so the drawer is counted in colones and in dollars. */
@@ -2162,12 +2224,86 @@ function loadQueue(){
   var st = qStored();
   if (qIds(st)){ try { localStorage.setItem(QKEY, JSON.stringify(st)); } catch (e){} }
   qMerge(); updateChip();
+  qdbMerge();
 }
 function saveQueue(){
   qIds(queue); qMerge();
   try { localStorage.setItem(QKEY, JSON.stringify(queue)); qStoreFail = false; } catch (e){ qStoreFail = true; }
+  qdbSave();
   updateChip();
 }
+/* ---------- a second copy of the sales still on this device (version 1) ----------
+   IndexedDB keeps the same list (hg-pos › kv › 'queue'), written after every change, with the ids of the sales this
+   device saw saved ('gone', also in localStorage hg-pos-gone). If this browser's localStorage loses the list, the copy
+   brings back every sale that was not saved yet; one brought back that the system already has is answered «already»
+   by the server (the sale's id), so nothing is ever counted twice. The browser is asked to keep this storage
+   (navigator.storage.persist); Safari may still clear it after 7 days without use (docs/ACTIVACION-CAJA-CONTINUA.md). */
+var QDB = null, qdbBusy = false, qdbAgain = false, qdbFirst = null, GONE_KEY = 'hg-pos-gone';
+function qdbOpen(){
+  if (QDB) return QDB;
+  QDB = new Promise(function(ok){
+    try {
+      if (!window.indexedDB){ ok(null); return; }
+      var r = indexedDB.open('hg-pos', 1);
+      r.onupgradeneeded = function(){ try { r.result.createObjectStore('kv'); } catch (e){} };
+      r.onsuccess = function(){ ok(r.result); };
+      r.onerror = r.onblocked = function(){ ok(null); };
+    } catch (e){ ok(null); }
+  });
+  return QDB;
+}
+function qdbGet(){
+  return qdbOpen().then(function(d){
+    if (!d) return null;
+    return new Promise(function(ok){
+      try {
+        var t = d.transaction('kv', 'readonly'), st = t.objectStore('kv'), out = {};
+        st.get('queue').onsuccess = function(e){ out.queue = e.target.result; };
+        st.get('gone').onsuccess = function(e){ out.gone = e.target.result; };
+        t.oncomplete = function(){ ok(out); }; t.onerror = t.onabort = function(){ ok(null); };
+      } catch (e){ ok(null); }
+    });
+  }, function(){ return null; });
+}
+/* written only after the copy was read once (qdbMerge): a page starting with an empty list never wipes the copy */
+function qdbSave(){
+  if (qdbBusy){ qdbAgain = true; return; }
+  qdbBusy = true;
+  qdbMerge().then(qdbOpen).then(function(d){
+    if (!d) return;
+    return new Promise(function(ok){
+      try {
+        var t = d.transaction('kv', 'readwrite'), st = t.objectStore('kv');
+        st.put(JSON.parse(JSON.stringify(queue)), 'queue'); st.put(goneList(), 'gone');
+        t.oncomplete = t.onerror = t.onabort = function(){ ok(); };
+      } catch (e){ ok(); }
+    });
+  }).then(null, function(){}).then(function(){ qdbBusy = false; if (qdbAgain){ qdbAgain = false; qdbSave(); } });
+}
+/* the sales this device saw saved: [[id, when]], the last 45 days (at most 2000) */
+function goneList(){ try { var g = JSON.parse(localStorage.getItem(GONE_KEY) || '[]'); return Array.isArray(g) ? g : []; } catch (e){ return []; } }
+function qGoneKeep(id){
+  var cut = Date.now() - 45 * 86400000;
+  var g = goneList().filter(function(x){ return x && x[0] !== id && x[1] > cut; }); g.push([id, Date.now()]);
+  try { localStorage.setItem(GONE_KEY, JSON.stringify(g.slice(-2000))); } catch (e){}
+}
+/* the copy brings back what this browser's list lost: a sale not in the list, not saved here, not known as saved
+   (read once per page, before the page first writes the copy) */
+function qdbMerge(){
+  if (!qdbFirst) qdbFirst = qdbGet().then(function(c){
+    if (!c || !Array.isArray(c.queue) || !c.queue.length) return 0;
+    var known = {}; goneList().concat(Array.isArray(c.gone) ? c.gone : []).forEach(function(x){ if (x) known[x[0]] = 1; });
+    var have = {}; queue.concat(qStored()).forEach(function(o){ if (o && o.id) have[o.id] = 1; });
+    var back = c.queue.filter(function(o){ return o && o.id && !have[o.id] && !known[o.id] && !qGone[o.id]; });
+    if (!back.length) return 0;
+    queue = queue.concat(back); setTimeout(function(){ saveQueue(); syncQueue(); }, 0);
+    return back.length;
+  }).then(null, function(){ return 0; });
+  return qdbFirst;
+}
+(function(){
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function(p){ if (!p) return navigator.storage.persist(); }).then(null, function(){}); } catch (e){}
+})();
 var syncing = false;
 /* Ids are made on this device, and the upload never reads the order back: the café login may only read
    today's orders, so a sale rung before midnight and uploaded after it could otherwise never get through,
@@ -2190,7 +2326,13 @@ function missingCol(err, names){
    that sale only, and the others go on */
 function qKind(e, status){
   var m = String((e && (e.message || e)) || ''), c = String((e && e.code) || '');
-  if (!navigator.onLine || (!status && !c && /failed to fetch|networkerror|load failed|network|timed? ?out|abort/i.test(m))) return 'offline';
+  if (!navigator.onLine) return 'offline';
+  if (!status && !c && /no answer from the system|\(timeout\)/i.test(m)) return 'server';   /* login.js gave up waiting */
+  if (!status && !c && /failed to fetch|networkerror|load failed|network|timed? ?out|abort/i.test(m)) return 'offline';
+  if (status === 402) return 'server';          /* the whole service refuses (quota, D-071): not this sale */
+  /* a read-only database (disk full, a paused write side): SQLSTATE 25006, which PostgREST answers with 405. Nothing of
+     any sale goes in, so it is the system, not this sale: kept and sent again (D-075 M9) */
+  if (status === 405 || c === '25006' || /read-only transaction/i.test(m)) return 'server';
   if (status === 401 || /^PGRST30/.test(c) || /jwt/i.test(m)) return 'auth';
   if (c === '42501' || /row-level security|permission denied/i.test(m)) return 'account';
   if (status >= 500 || status === 408 || status === 429 || /^PGRST00/.test(c) || c === '57014' || /^08/.test(c)) return 'server';
@@ -2307,15 +2449,16 @@ async function qSteps(o){
 var SALE_RPC = true, saleRpcRetry = 0;
 /* the function is not in the database: the API says so (PGRST202), or its cache is older than a rollback and the
    database answers 42883 naming this very function */
-function rpcMissing(err){ return !!err && (err.code === 'PGRST202' || /could not find the function|schema cache/i.test(err.message || '') ||
-                                           (err.code === '42883' && /pos_record_sale/.test(err.message || ''))); }
+function rpcMissing(err){ return !!err && !/^PGRST00/.test(err.code || '') &&   /* PGRST000-003: the database not reachable (503), not a missing function */
+                                  (err.code === 'PGRST202' || /could not find the function|schema cache/i.test(err.message || '') ||
+                                   (err.code === '42883' && /pos_record_sale/.test(err.message || ''))); }
 async function qSaveRpc(o, row, extra, items){
   if (!SALE_RPC && Date.now() < saleRpcRetry) return null;
   var lines = items.map(function(it){ var c = Object.assign({}, it); delete c.order_id; return c; });
   var op = 'operator' in o ? {operator: o.operator} : {};
   if (o.tender) op.tender = o.tender;
   var r = await db.rpc('pos_record_sale', {p_order: Object.assign({}, row, extra, op, {items: lines})});
-  if (r.error && rpcMissing(r.error)){ SALE_RPC = false; saleRpcRetry = Date.now() + 60000; return null; }
+  if (r.error && !noAnswer(r) && rpcMissing(r.error)){ SALE_RPC = false; saleRpcRetry = Date.now() + 60000; return null; }
   SALE_RPC = true;
   if (r.error && o.discount_crc > 0 && /discount_(not_approved|too_big|total|no_subtotal|used|expired)|orders_discount_once/.test(r.error.message || '')){
     /* the approval is no longer accepted (late upload, clock off): keep the money as charged, marked on the order */
@@ -2436,7 +2579,7 @@ function qLate(up, o){
   up.then(function(late){
     if (!late || !late.ok || qGone[o.id]) return;
     var now = qFind(o.id); if (!now || qPending(now)) return;
-    qGone[o.id] = true; queue = queue.filter(function(q){ return q.id !== o.id; }); saveQueue(); pollLive();
+    qGone[o.id] = true; qGoneKeep(o.id); queue = queue.filter(function(q){ return q.id !== o.id; }); saveQueue(); pollLive();
     if (typeof loc !== 'undefined' && loc) locAfterRound();
   }, function(){});
 }
@@ -2459,7 +2602,7 @@ function syncQueue(){
           if (res.ok){
             var now = qFind(o.id);
             if (now && now !== o && qPending(now)){ delete now.err; saveQueue(); qAgain = true; continue; }   /* its steps go next */
-            qGone[o.id] = true; queue = queue.filter(function(q){ return q !== o && q.id !== o.id; }); saved++; saveQueue(); continue;
+            qGone[o.id] = true; qGoneKeep(o.id); queue = queue.filter(function(q){ return q !== o && q.id !== o.id; }); saved++; saveQueue(); continue;
           }
           var kind = qKind(res.error, res.status);
           var cur = queue.find(function(q){ return q === o || q.id === o.id; }) || o;
@@ -2487,11 +2630,13 @@ function updateChip(){
   var stuck = queue.some(function(o){ return o.err; });
   if (qStoreFail){ c.textContent = 'not kept on this device'; c.className = 'chip off'; }
   else if (!navigator.onLine){ c.textContent = queue.length ? 'offline · ' + queue.length + ' on this device' : 'offline'; c.className = 'chip off'; }
+  else if (sysDown()){ c.textContent = queue.length ? 'no system · ' + queue.length + ' on this device' : 'no system'; c.className = 'chip off'; }
   else if (queue.length && stuck){ c.textContent = queue.length + ' not saved yet'; c.className = 'chip off'; }
   else if (queue.length){ c.textContent = 'saving ' + queue.length + '…'; c.className = 'chip pend'; }
   else if (updateReady){ c.textContent = 'update ready'; c.className = 'chip pend'; c.title = 'A new version is ready. It updates by itself between sales.'; }
   else { c.textContent = 'online'; c.className = 'chip on'; }
   if (typeof renderOpen === 'function') renderOpen();
+  updateSys(); unsentShow();
 }
 
 /* the sales still on this device: what they are and why they are not in the system yet */
@@ -2499,11 +2644,17 @@ var QMSG = {offline: 'No internet on this device. It saves by itself when the in
   auth: 'The sign-in must be renewed. If it does not save within a minute, tap Sign out and sign in again.',
   account: 'This login is not connected to the café in the system. The owner must connect it in Supabase.',
   server: 'The system is not answering right now. It saves by itself when it is back: do not ring the sale again.',
+  /* the sign-in service refuses to renew the sign-in while the system is down: signing out would lock the till out */
+  authHeld: 'The system cannot renew the sign-in right now. It saves by itself when it answers: do not sign out, and do not ring the sale again.',
   refused: 'The system refused this sale.',
   negative_total: 'This sale has a negative total and was not accepted.'};
 /* why a sale is not in the system, in the cashier's words; the server's own reason when it is one the till knows (migration 0028) */
 function qWhy(err){
   if (err.kind === 'refused' && /negative_total/.test(err.msg || '')) return QMSG.negative_total;
+  /* what the bar says is what the list says: the system not answering (a request with no readable answer while this
+     device has a connection is the system, as far as the till can tell) */
+  if (err.kind === 'auth' && sysDown()) return QMSG.authHeld;
+  if (err.kind === 'offline' && navigator.onLine !== false) return QMSG.server;
   return QMSG[err.kind] || QMSG.refused;
 }
 var qTried = null;   /* the last "Try again now": when, and how it went */
@@ -2517,6 +2668,7 @@ function openQueue(){
 function renderQueue(){
   var lead = document.getElementById('queueLead'), list = document.getElementById('queueList');
   list.textContent = '';
+  document.getElementById('queueListBtns').hidden = !queue.length;
   if (!queue.length){ lead.textContent = 'Everything taken on this device is saved in the system.'; return; }
   lead.textContent = qStoreFail
     ? 'This device’s storage is full or blocked, so these sales are only on this page. Do not close or reload it until they are saved.'
@@ -2592,11 +2744,130 @@ document.getElementById('queueRetry').addEventListener('click', async function()
 });
 addEventListener('offline', updateChip);
 
+/* ---------- the sales not in the system yet, on paper or as a file (version 1) ----------
+   For a manager: what this device still keeps, from the queue window or the sign-in box (also when signed out). */
+function unsentAll(){
+  var l = queue.slice();
+  qStored().concat(unsentIdb).forEach(function(o){ if (o && o.id && !qGone[o.id] && !l.some(function(x){ return x.id === o.id; })) l.push(o); });
+  return l;
+}
+/* on the sign-in box, the copy in IndexedDB too: a list this browser lost from localStorage still counts (and prints)
+   before anyone signs in (signed in, qdbMerge brings it back into the queue) */
+var unsentIdb = [], unsentIdbRead = false;
+function unsentIdbLoad(){
+  if (unsentIdbRead) return; unsentIdbRead = true;
+  qdbGet().then(function(c){
+    if (!c || !Array.isArray(c.queue) || !c.queue.length) return;
+    var known = {}; goneList().concat(Array.isArray(c.gone) ? c.gone : []).forEach(function(x){ if (x) known[x[0]] = 1; });
+    unsentIdb = c.queue.filter(function(o){ return o && o.id && !known[o.id]; });
+    if (unsentIdb.length) unsentShow();
+  }, function(){});
+}
+function unsentWho(o){ return o.pickup_number ? '#' + o.pickup_number : (o.guest_name || 'Sin número · No number'); }
+function unsentPay(o){ return o.charge ? (PAY_RECEIPT[o.charge.method] || o.charge.method) : o.paid === false ? 'Por pagar · Pay later' : (PAY_RECEIPT[o.payment_method] || o.payment_method); }
+function unsentPrint(){
+  var l = unsentAll(); if (!l.length) return;
+  var now = new Date();
+  var html = '<div class="rhead">VENTAS SIN SUBIR · NOT SAVED YET</div>' +
+    '<div class="rsub">' + esc(stationName() || 'Este aparato · This device') + '</div>' +
+    '<div class="rsub">' + now.toLocaleDateString('en-GB') + ' ' + hhmm(now.toISOString()) + ' · ' + l.length + '</div><div class="rrule"></div>';
+  l.forEach(function(o){
+    var d = new Date(o.created_at);
+    html += '<div class="rrow"><span>' + esc(d.toLocaleDateString('en-GB') + ' ' + hhmm(o.created_at) + ' · ' + unsentWho(o)) + '</span><span>' + rfmt(qTotal(o)) + '</span></div>' +
+      '<div class="rsub" style="text-align:left">' + esc(qLines(o).map(function(it){ return it.qty + '× ' + it.name; }).join(', ') + ' · ' + unsentPay(o)) + '</div>' +
+      '<div class="rsub" style="text-align:left">id ' + esc(String(o.id).slice(0, 8)) + '</div>';
+  });
+  html += '<div class="rrule"></div><div class="rtot"><span>TOTAL</span><span>' + rfmt(l.reduce(function(t, o){ return t + qTotal(o); }, 0)) + '</span></div>' +
+    '<div class="rfoot">No las marque otra vez · Do not ring them again</div>';
+  document.getElementById('receipt').innerHTML = html; printReceipt();
+}
+function unsentCsv(){
+  var l = unsentAll(); if (!l.length) return;
+  var q = function(v){ v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+$/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  var rows = [['fecha', 'hora', 'numero_o_nombre', 'pago', 'total_crc', 'productos', 'aparato', 'id']];
+  l.forEach(function(o){
+    var d = new Date(o.created_at);
+    rows.push([d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), hhmm(o.created_at), unsentWho(o),
+               unsentPay(o), qTotal(o), qLines(o).map(function(it){ return it.qty + 'x ' + it.name; }).join('; '), o.station || '', o.id]);
+  });
+  var blob = new Blob(['\ufeff' + rows.map(function(r){ return r.map(q).join(','); }).join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'});
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'ventas-sin-subir-' + (stationName() || 'aparato').replace(/[^A-Za-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+/* the sign-in box: how many sales this device still keeps */
+function unsentShow(){
+  var box = document.getElementById('unsentBox'); if (!box) return;
+  if (!document.getElementById('loginView').hidden) unsentIdbLoad(); else { unsentIdb = []; unsentIdbRead = false; }
+  var n = unsentAll().length;
+  box.hidden = !n || document.getElementById('loginView').hidden;
+  document.getElementById('unsentText').textContent = n === 1 ? '1 sale from this device is not in the system yet.' : n + ' sales from this device are not in the system yet.';
+}
+['unsentPrint', 'queuePrint'].forEach(function(id){ document.getElementById(id).addEventListener('click', unsentPrint); });
+['unsentCsv', 'queueCsv'].forEach(function(id){ document.getElementById(id).addEventListener('click', unsentCsv); });
+
+/* ---------- the bar under the top bar, and a kitchen slip on paper (version 1) ----------
+   An order for the kitchen that cannot reach the kitchen screen (the system does not answer, or it refused that sale)
+   gets a «Print kitchen slip» button; the slip goes to the kitchen by hand. */
+function slipOrders(){ return queue.filter(function(o){ return o && o.needs_kitchen && o.status !== 'done' && (sysDown() || o.err); }); }
+function slipHtml(o){
+  return '<div class="rhead">COMANDA · KITCHEN SLIP</div>' +
+    '<div class="rsub">No está en la pantalla de cocina · Not on the kitchen screen</div>' +
+    '<div class="rnum">' + esc(o.pickup_number ? '#' + o.pickup_number : (o.guest_name || 'Sin número · No number')) + '</div>' +
+    '<div class="rsub">' + esc(hhmm(o.created_at) + (o.station ? ' · ' + o.station : '') + (o.pickup_number && o.guest_name ? ' · ' + o.guest_name : '')) + '</div>' +
+    '<div class="rrule"></div>' +
+    qLines(o).map(function(it){ return '<div class="rrow"><span>' + esc(it.qty + '× ' + it.name) + '</span><span></span></div>'; }).join('') +
+    '<div class="rrule"></div><div class="rfoot">Entregar en cocina · To the kitchen</div>';
+}
+function printSlip(o){
+  document.getElementById('receipt').innerHTML = slipHtml(o); printReceipt();
+  var q = qFind(o.id); if (q){ q.slip = Date.now(); saveQueue(); }
+}
+var sysWasDown = false;
+function updateSys(){
+  var bar = document.getElementById('sysBar'); if (!bar) return;
+  var down = sysDown(), list = document.getElementById('slipList');
+  document.getElementById('sysLine').hidden = !down;
+  document.getElementById('sysMsg').textContent = navigator.onLine === false
+    ? 'This device has no internet. Sales are kept on this device and go up by themselves when it is back.'
+    : 'The system is not answering. Sales are kept on this device and go up by themselves when it is back.';
+  list.textContent = '';
+  slipOrders().forEach(function(o){
+    var sp = document.createElement('span'); sp.className = 'slip' + (o.slip ? ' done' : '');
+    var t = document.createElement('span'); t.textContent = qWho(o) + ' · ' + (o.slip ? 'kitchen slip printed' : 'not on the kitchen screen');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = o.slip ? 'Print again' : 'Print kitchen slip';
+    b.addEventListener('click', function(){ printSlip(o); });
+    sp.appendChild(t); sp.appendChild(b); list.appendChild(sp);
+  });
+  bar.hidden = !down && !list.children.length;
+}
+addEventListener('hg-health', function(e){
+  var down = !(e.detail && e.detail.ok);
+  updateChip();
+  if (sysWasDown && !down){ syncQueue(); pollLive('sistema'); }   /* the system answers again: what this device kept goes up now */
+  sysWasDown = down;
+});
+
+/* the sale screen from what this device holds (its sign-in, even expired; the menu, numbers and mode it saved), at once:
+   before the system answers, or without it. refreshAuth then asks the library about the sign-in. */
+function openFromDevice(){
+  if (!window.HG_LOGIN || !HG_LOGIN.held || !HG_LOGIN.held()) return;
+  document.getElementById('loginView').hidden = true;
+  document.getElementById('appView').hidden = false;
+  try { quickSales = JSON.parse(localStorage.getItem(QUICK_CACHE) || 'null'); } catch (e){ quickSales = null; }
+  var c = null; try { c = JSON.parse(localStorage.getItem(MENU_CACHE) || 'null'); } catch (e){}
+  if (c) renderMenu(c);
+  settingsFromDevice(); loadQueue(); showStation(); showOp(); renderTicket();
+}
+
 /* ---------- today / the register ----------
    Morning: open the register with the cash float handed over (₡50 000 by default).
    Evening: type the card terminal total and the cash in the drawer; the server adds up the day's
    sales by payment method (supabase/register.sql) and keeps both sides with the differences. */
-document.getElementById('dayBtn').addEventListener('click', openDay);
+document.getElementById('dayBtn').addEventListener('click', function(){
+  if (needsSystem('Opening or closing the register needs the system, and it is not answering now. Write the float or the count on paper and do it when the system answers.')) return;
+  openDay();
+});
 document.getElementById('dayClose').addEventListener('click', function(){ document.getElementById('dayModal').hidden = true; });
 var dayCash = 0;
 var dayBy = {};
@@ -2629,7 +2900,7 @@ function staleDay(){ return !!(REG && !REG.closed_at && REG.today && REG.busines
 function dayLabel(iso){ var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}); }
 function todayKey(){ var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function nudgeRegister(){
-  if (!REG_SUPPORT || (REG && !staleDay())) return;
+  if (REG_CHECK_FAILED || !REG_SUPPORT || (REG && !staleDay())) return;
   try { if (localStorage.getItem('hg-pos-reg-nudge') === todayKey()) return; localStorage.setItem('hg-pos-reg-nudge', todayKey()); } catch (e) {}
   if (document.getElementById('appView').hidden) return;
   openDay();
@@ -2977,7 +3248,10 @@ async function loadManagers(){
     if (keep && (managersList || []).some(function(m){ return m.id === keep; })) sel.value = keep;
   });
 }
-document.getElementById('ordersBtn').addEventListener('click', openOrders);
+document.getElementById('ordersBtn').addEventListener('click', function(){
+  if (needsSystem('Today\'s orders and voids need the system, and it is not answering now. Write a void on paper (what, how much, who, why) and record it with a PIN before the register closes that day.')) return;
+  openOrders();
+});
 
 /* ---------- earlier sales (migration 0011): search, reprint (COPIA), void while the day is open, refund after ---------- */
 var hRows = [], hTarget = null;
@@ -3087,7 +3361,10 @@ document.getElementById('hBoxGo').addEventListener('click', async function(){
   hTarget = null; document.getElementById('hBox').hidden = true; searchHist();
 });
 document.getElementById('hBoxCancel').addEventListener('click', function(){ hTarget = null; document.getElementById('hBox').hidden = true; });
-document.getElementById('histBtn').addEventListener('click', openHist);
+document.getElementById('histBtn').addEventListener('click', function(){
+  if (needsSystem('Earlier sales need the system, and it is not answering now.')) return;
+  openHist();
+});
 document.getElementById('histForm').addEventListener('submit', function(e){ e.preventDefault(); searchHist(); });
 document.getElementById('hDay').addEventListener('change', searchHist);
 document.getElementById('hClose').addEventListener('click', function(){ document.getElementById('histModal').hidden = true; });
@@ -3307,12 +3584,59 @@ var liveRetry = 0;        /* the till stays open all day: after an SQL step is r
 var seenAll = null;
 var liveOk = null;        /* the last look at the orders worked (null before the first one) */
 var OPEN_DAYS = 30;       /* a bill not paid yet stays readable this many days (supabase/pos-tabs.sql, section 9) */
-async function pollLive(){
-  if (!navigator.onLine){ liveOk = false; renderOpen(); return; }
+var liveLast = 0;
+/* version 5 «Menos consultas» (docs/ACTIVACION-CONSULTAS.md): the same list in one call, caja_en_vivo (migration 0045),
+   which answers «igual» (a few bytes) when nothing changed since the stamp of its last answer. Without it (not applied,
+   reverted) or when it fails by itself, the till reads as before in the same look and leaves it alone for 10 minutes.
+   The rhythm of the looks: HG_CONSULTAS in login.js (as before on screen while the café is open; slower only on the
+   call's own answers, so without it the till looks every 5 s as before) */
+var liveSello = null;     /* the stamp of the list in liveOrders, when it came from caja_en_vivo */
+var liveXmax = null;      /* where in the database's history that list was read (its answer's xmax): a list read before it is dropped */
+var liveNxip = null;      /* with it, how many transactions were still in progress at that read (nxip) */
+/* the place of a read in the database's history: its xmax, and for the same xmax the transactions still in progress
+   (nxip): no transaction below xmax can start after a read, so a later read with the same xmax never has more, and the
+   same count is the same view (integration review 2026-12-09: an equal xmax alone let an older list come back) */
+function liveBefore(x, n){ return x !== null && liveXmax !== null && (x < liveXmax || (x === liveXmax && n !== null && liveNxip !== null && n > liveNxip)); }
+function liveAfter(x, n){ return x !== null && (liveXmax === null || x > liveXmax || (x === liveXmax && n !== null && liveNxip !== null && n < liveNxip)); }
+var liveRpcOff = 0;       /* until then caja_en_vivo is not asked (missing or failing by itself) */
+var liveJson = '';
+var ritmoCaja = null;
+function liveRhythm(){
+  if (window.HG_CONSULTAS && HG_CONSULTAS.ritmo){ if (ritmoCaja) ritmoCaja.reinicio(); else ritmoCaja = HG_CONSULTAS.ritmo(function(){ pollLive('ritmo'); }, 5000); }
+  else { clearInterval(liveTimer); liveTimer = setInterval(pollLive, 5000); }   /* an older login.js (offline start): as before */
+}
+/* why: 'ritmo' (the rhythm's own look), 'auth' (signed in, or the sign-in renewed by itself, about once an hour),
+   'sistema' (the system answers again); none: something done on this device (a sale, a charge, a cancellation, «Ready»),
+   which brings the rhythm back when it had slowed down */
+async function pollLive(why){
+  if (!why && ritmoCaja) ritmoCaja.propia();
+  if (!navigator.onLine){ if (ritmoCaja) ritmoCaja.respuesta(null); liveOk = false; renderOpen(); return; }
+  if (sysRefusing() && Date.now() - liveLast < 20000){ if (ritmoCaja) ritmoCaja.respuesta(null); return; }
+  liveLast = Date.now();
   if ((!LIVE_FULL || !TABS_READY) && Date.now() > liveRetry){ LIVE_FULL = true; TABS_READY = true; }
   var start = crDayStart();
-  var r = null;
-  if (LIVE_FULL){
+  var r = null, igual = false, rpcList = false, ans = null;
+  if (LIVE_FULL && TABS_READY && window.HG_CONSULTAS && Date.now() >= liveRpcOff){
+    var sent = liveSello;
+    var a = await db.rpc('caja_en_vivo', {p_sello: sent, p_desde: start.toISOString(),
+                                           p_cuentas_desde: new Date(start.getTime() - OPEN_DAYS * 86400000).toISOString()});
+    var d = a.data;
+    if (!a.error && d && (d.igual === true || Array.isArray(d.pedidos))){
+      var x = typeof d.xmax === 'number' ? d.xmax : null, nx = typeof d.nxip === 'number' ? d.nxip : null;
+      /* a list read before the one on screen, which came late: dropped (a smaller xmax, or the same with more in progress) */
+      if (d.igual !== true && liveBefore(x, nx)) return;
+      ans = d;
+      if (d.igual === true){
+        r = {data: liveOrders, error: null}; igual = true;
+        if (sent === liveSello && liveAfter(x, nx)){ liveXmax = x; liveNxip = nx; }   /* still current at that read */
+      }
+      else { r = {data: d.pedidos, error: null}; liveSello = d.sello || null; liveXmax = x; liveNxip = nx; rpcList = true; }
+    }
+    else if (HG_CONSULTAS.perdida(a)) r = a;   /* no answer from the system: as today's read with no answer */
+    else { liveRpcOff = Date.now() + 600000; liveSello = null; liveXmax = null; liveNxip = null; }
+  }
+  if (ritmoCaja) ritmoCaja.respuesta(ans);   /* only the call's own answers slow the till down */
+  if (!r && LIVE_FULL){
     /* open orders, plus orders delivered but not paid yet, from every device; a bill left open past
        midnight stays up for OPEN_DAYS until it is charged (supabase/pos-tabs.sql lets the till read it) */
     var cols = 'id,created_at,status,source,pickup_number,needs_kitchen,total_crc,subtotal_crc,discount_crc,paid,station,guest_name,guest_phone,guest_lang,notes,rooms(number),order_items(item_name,qty,price_crc)';
@@ -3334,7 +3658,9 @@ async function pollLive(){
   }
   if (r.error){ liveOk = false; renderOpen(); return; }   /* before the kitchen SQL runs there is simply no live bar */
   liveOk = true;
+  if (!rpcList && !igual){ liveSello = null; liveXmax = null; liveNxip = null; }   /* read as before: the stamp no longer describes the list on screen */
   liveOrders = r.data || [];
+  if (!igual){ var lj = JSON.stringify(liveOrders); if (lj !== liveJson){ liveJson = lj; if (ritmoCaja) ritmoCaja.cambio(); } }
   var newIds = liveOrders.filter(function(o){ return o.status === 'new'; }).map(function(o){ return o.id; });
   var readyIds = liveOrders.filter(function(o){ return o.status === 'ready'; }).map(function(o){ return o.id; });
   var allIds = liveOrders.map(function(o){ return o.id; });
@@ -3627,6 +3953,7 @@ async function loadTab1(id, quiet){
 async function openTab(id){
   if (qHeld(id)){ openLocal(id); return; }   /* items or a payment taken here still on their way: its own window */
   if (!navigator.onLine){ toast('Opening a bill needs the internet.'); return; }
+  if (needsSystem('This bill is in the system, which is not answering now. Charge it when the system answers.')) return;
   document.getElementById('tabErr').textContent = '';
   document.getElementById('tabRmBox').hidden = true; tabRm = null;
   document.getElementById('tabReceipt').disabled = true;
@@ -4158,7 +4485,7 @@ function renderLocal(){
   p.textContent = 'Items added and the payment taken here go to the system by themselves, right after the order. Do not ring it again.';
   why.appendChild(p);
   if (o.err){
-    var e = document.createElement('div'); e.className = 'qe'; e.textContent = QMSG[o.err.kind] || QMSG.refused;
+    var e = document.createElement('div'); e.className = 'qe'; e.textContent = qWhy(o.err);
     var sm = document.createElement('small'); sm.setAttribute('data-no-translate', '');
     sm.textContent = '(' + [o.err.code, o.err.msg].filter(Boolean).join(' · ') + ')';
     e.appendChild(sm); why.appendChild(e);
@@ -4357,6 +4684,7 @@ function whatsapp(o, kind){
   window.open('https://wa.me/' + String(o.guest_phone).replace(/[^0-9]/g, '') + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
 }
 
+openFromDevice();
 refreshAuth();
 </script>
 <script>

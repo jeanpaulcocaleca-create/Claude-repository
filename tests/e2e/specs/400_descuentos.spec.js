@@ -104,7 +104,7 @@ function watch(pg) {
     if (!u.startsWith(API)) return;
     pg.inflight++;
     const m = u.match(/\/rest\/v1\/rpc\/([a-z_0-9]+)/);
-    pg.rpcs.push({ fn: m ? m[1] : null, url: u, body: r.postData() || '' });
+    pg.rpcs.push({ fn: m ? m[1] : null, url: u, method: r.method(), body: r.postData() || '' });
   });
 }
 const sent = (pg, fn) => pg.rpcs.filter((r) => r.fn === fn);
@@ -137,8 +137,9 @@ const storeKeys = (pg) => pg.evaluate(() => {
   return { local: k(localStorage), session: k(sessionStorage) };
 });
 
-/* the till: the POS signed in with the café login, the register open, its 20-second retry and live poll off (the test
-   decides when it sends), registered for discounts as a manager does it */
+/* the till: the POS signed in with the café login, the register open, its 20-second retry off (the test decides when it
+   sends) and the live poll of an older login.js too (HG_CONSULTAS's rhythm still looks every 5 s: lib.holdReads),
+   registered for discounts as a manager does it */
 async function till(browser, opts) {
   opts = Object.assign({ login: 'cafe', lang: 'es', viewport: { width: 1180, height: 820 } }, opts || {});
   openRegister();
@@ -612,7 +613,11 @@ module.exports.tests = [
       await see(pg, '#discSub', 'Pedido ₡3 500');
       assert.strictEqual(await pinValue(pg), '', 'the box is emptied at the step change');
       await pg.waitForTimeout(300);
-      assert.deepStrictEqual(pg.rpcs.slice(before).map((r) => r.fn), [], 'Empleado makes no request at step 1');
+      /* the till's own look (HG_CONSULTAS's rhythm, every 5 s) may land in this step, in either of its forms: rpc/caja_en_vivo,
+         or a GET of orders when that function is off or did not answer. It is not the step's request, and noCodeLeak below
+         checks that it carries no code, like every other request */
+      const look = (r) => r.fn === 'caja_en_vivo' || (r.method === 'GET' && /\/rest\/v1\/orders\?/.test(r.url));
+      assert.deepStrictEqual(pg.rpcs.slice(before).filter((r) => !look(r)).map((r) => r.fn), [], 'Empleado makes no request at step 1');
       assert.strictEqual(await empKept(pg), PINS.luis, 'the employee code is kept in memory only');
       await noCodeKept(pg);
       // another category: the employee code is gone (Local's call carries no employee code)

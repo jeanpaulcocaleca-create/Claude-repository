@@ -327,6 +327,8 @@ el enlace de una pantalla. La barra lateral oculta lo que el tipo de cuenta no p
   completen las llaves S3 (E-17). Conviene cerrarlo antes de hacer más visible el «comprobante adjunto».
 - **Catálogo aprobado (A-07).** Mientras el contador no apruebe el catálogo, el asiento automático sigue apagado y los libros solo
   tienen los días asentados a mano; por eso el panel usa primero las cifras operativas.
+  *Nota del jueves 10 de diciembre de 2026 (D-083):* esta frase es de la propuesta del 25 de octubre. La lectura del lunes 26
+  de octubre (D-058/D-059) encontró el asiento automático **encendido** en producción: cada cierre de caja asienta su día.
 
 ### D.1 Fases (cada una se aprueba, se prueba y se publica por separado; ninguna toca datos históricos)
 

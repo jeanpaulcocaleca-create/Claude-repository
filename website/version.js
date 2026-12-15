@@ -4,7 +4,7 @@
    an old version after a release. A page can say when it is safe with window.HG_SAFE_TO_RELOAD = function(){…}
    (the POS: no sale in progress, nothing waiting to upload), and show the notice itself with
    window.HG_VERSION_NOTICE = function(build){…}. Text is English like every page; lang.js shows it in Spanish.
-   Development copies (build "__BUILD__") never reload. */
+   Development copies (build "__BUILD__") never reload, and never start the offline worker (sw.js, below). */
 (function () {
   'use strict';
   var meta = document.querySelector('meta[name="hg-build"]');
@@ -74,4 +74,31 @@
   api.update = function () { return api.pending ? (reload(api.pending), true) : false; };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
   setTimeout(check, 20000);
+
+  /* the offline start (version 1, «La Caja sigue vendiendo», D-071): on the pages that work without the system, sw.js
+     keeps the site's own files, so a till restarted with no internet opens its sale screen. Registered as
+     sw.js?v=<this build>, so a publish replaces it at the next load. Browsers allow it only over https (and on the test
+     machine's own address). sw-off.txt on the site is the kill switch: the worker is removed and its copies deleted. */
+  var SHELL = /\/(pos|kitchen|time|contingencia)(\.html)?$/;
+  function swOff(sw) {
+    return sw.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
+      .then(function () { return window.caches ? caches.keys() : []; })
+      .then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('hg-shell-') === 0; }).map(function (k) { return caches.delete(k); })); })
+      .then(null, function () {});
+  }
+  function swStart() {
+    var sw = navigator.serviceWorker;
+    if (!SHELL.test(location.pathname) || !window.isSecureContext || !sw) return;
+    fetch('sw-off.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (r.ok) return swOff(sw);                       /* switched off on the site */
+      if (r.status !== 404) return;                     /* not sure: leave things as they are */
+      return sw.register('sw.js?v=' + encodeURIComponent(mine)).then(null, function () {
+        /* a site without sw.js (a release from before it): the worker goes; any other failure changes nothing */
+        return fetch('sw.js?t=' + Date.now(), { cache: 'no-store' }).then(function (x) { if (x.status === 404) return swOff(sw); }, function () {});
+      });
+    }, function () {});                                 /* no connection: whatever is installed stays */
+  }
+  api.serviceWorker = swStart;
+  if (document.readyState === 'complete') setTimeout(swStart, 1000);
+  else addEventListener('load', function () { setTimeout(swStart, 1000); });
 })();

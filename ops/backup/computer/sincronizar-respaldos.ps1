@@ -30,8 +30,9 @@ if ($REMOTE) {
 } else { $problems.Add("falta `$REMOTE o `$SOURCE_DIR en $conf") }
 
 # 2) verificar y archivar
-Get-ChildItem -Path $entrada -File -Filter '*.tar.age' | ForEach-Object {
-  $b = $_.Name; $sum = Join-Path $entrada "$b.sha256"
+# (rclone copy keeps the remote's AAAA/MM folders: the inbox is searched with its subfolders)
+Get-ChildItem -Path $entrada -Recurse -File -Filter '*.tar.age' | ForEach-Object {
+  $b = $_.Name; $sum = "$($_.FullName).sha256"
   if (Test-Path (Join-Path $archivo $b)) { Remove-Item $_.FullName, $sum -ErrorAction SilentlyContinue; return }
   if (-not (Test-Path $sum)) { return }
   $want = ((Get-Content $sum -Raw).Trim() -split '\s+')[0].ToLower()
@@ -56,10 +57,12 @@ foreach ($i in $items) {
   if (-not $keep) { Remove-Item $i.F.FullName, "$($i.F.FullName).sha256" -ErrorAction SilentlyContinue; Say "retirado (política de guardado) $($i.F.Name)" }
 }
 
-# 4) estado y aviso
-$left = Get-ChildItem -Path $archivo -File -Filter '*.tar.age' | Sort-Object Name
+# 4) estado y aviso: el respaldo de la BASE (canopy-respaldo-…) decide; los archivos de fotos (canopy-fotos-…, una cadena:
+#    aquí no se retira ninguno) van en su propia línea
+$left = Get-ChildItem -Path $archivo -File | Where-Object { $_.Name -match '^canopy-respaldo-\d{8}-\d{4}Z\.tar\.age$' } | Sort-Object Name
+$fotos = @(Get-ChildItem -Path $archivo -File | Where-Object { $_.Name -match '^canopy-fotos-\d{8}-\d{4,6}Z\.tar\.age$' } | Sort-Object Name)
 $newest = $left | Select-Object -Last 1
-if (-not $newest) { $problems.Add('todavía no hay ningún respaldo en esta computadora') }
+if (-not $newest) { $problems.Add('todavía no hay ningún respaldo de la base en esta computadora') }
 else {
   $null = $newest.Name -match '^canopy-respaldo-(\d{8})-(\d{4})Z'
   $ts = [datetime]::ParseExact("$($Matches[1])$($Matches[2])", 'yyyyMMddHHmm', [Globalization.CultureInfo]::InvariantCulture)
@@ -67,8 +70,9 @@ else {
   if ($hours -gt $LATE_HOURS) { $problems.Add("el respaldo más nuevo tiene $hours horas") }
 }
 $estado = @("Respaldos del café · revisado $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
-            "Respaldos guardados en esta computadora: $($left.Count)",
-            "Más nuevo: $(if ($newest) { $newest.Name } else { 'ninguno' })")
+            "Respaldos de la base guardados en esta computadora: $(@($left).Count)",
+            "Más nuevo: $(if ($newest) { $newest.Name } else { 'ninguno' })",
+            "Archivos de fotos: $($fotos.Count) (más nuevo: $(if ($fotos.Count) { $fotos[-1].Name } else { 'ninguno' }))")
 if ($problems.Count -eq 0) { $estado += 'Estado: BIEN' } else { $estado += 'Estado: ATENCIÓN'; $estado += ($problems | ForEach-Object { " - $_" }) }
 Set-Content -Path (Join-Path $DEST 'ESTADO.txt') -Value $estado -Encoding UTF8
 if ($problems.Count -gt 0) {

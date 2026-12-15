@@ -12,7 +12,7 @@
 <script src="config.js"></script>
 <script src="version.js" defer></script>
 <script src="keypad.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.49.1/supabase.js"></script>
 <script src="access.js"></script>
 <script src="login.js"></script>
 <style>
@@ -80,9 +80,17 @@ h2.section{font-size:1.1rem;margin:0 0 .8rem}
 .bkdot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--muted)}
 .bkcard.green .bkdot{background:var(--ok)} .bkcard.amber .bkdot{background:var(--gold)} .bkcard.red .bkdot{background:var(--bad)}
 .bkcard.amber{border-color:var(--gold)} .bkcard.red{border-color:var(--bad)}
+/* version 4: the backup in two parts and the usage estimate, one row each with its own dot */
+.bkcard.parts{align-items:flex-start} .bkcard.parts > .bkdot{margin-top:.3rem}
+.bkbody{flex:1;min-width:0}
+.bkrow{display:flex;gap:.55rem;align-items:baseline;padding-top:.3rem;overflow-wrap:anywhere}
+.bkrow .s{margin-top:0}
+.bkpt{flex:none;width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.bkrow.green .bkpt{background:var(--ok)} .bkrow.amber .bkpt{background:var(--gold)} .bkrow.red .bkpt{background:var(--bad)}
 .invhead{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.4rem}
 .invhead .btnlink{display:inline-flex;align-items:center;min-height:36px;padding:.3em .9em;border-radius:10px;border:1.5px solid var(--muted);color:var(--accent);text-decoration:none;font-weight:600;font-size:.85rem}
-.invrow{display:flex;justify-content:space-between;gap:.6rem;padding:.4rem 0;border-bottom:1px solid rgba(201,207,182,.5);font-size:.92rem}
+.invrow{display:flex;justify-content:space-between;gap:.6rem;padding:.4rem 0;border-bottom:1px solid rgba(201,207,182,.5);font-size:.92rem;color:inherit;text-decoration:none;min-height:44px;align-items:center}
+.invrow:hover b{text-decoration:underline}
 .invrow:last-child{border-bottom:0}
 .invrow .s{color:var(--sec);font-size:.84rem}
 .invpill{display:inline-block;padding:.1em .55em;border-radius:99px;font-size:.72rem;font-weight:600;margin-left:.4em;vertical-align:middle}
@@ -144,13 +152,25 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   </div>
 
   <div class="card invcard" id="invCard" hidden>
-    <div class="invhead"><h2 class="section" style="margin:0">Before it runs out</h2><a class="ghost btnlink small" href="inventory.html">Open inventory</a></div>
+    <div class="invhead"><h2 class="section" style="margin:0">Before it runs out</h2><span><a class="ghost btnlink small" href="inventory.html">Open inventory</a> <a class="ghost btnlink small" href="proveedores.html">Order from suppliers</a></span></div>
     <div id="invList"></div>
   </div>
 
   <div class="card bkcard" id="bkCard" hidden>
     <span class="bkdot" id="bkDot" aria-hidden="true"></span>
-    <div><b id="bkTitle">Backups</b><div class="s" id="bkSub"></div></div>
+    <div class="bkbody"><b id="bkTitle">Backups</b><div class="s" id="bkSub"></div>
+      <div id="bkParts" hidden>
+        <div class="bkrow" id="bkBase"><span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span></div>
+        <div class="bkrow" id="bkFotos"><span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card bkcard parts" id="useCard" hidden>
+    <span class="bkdot" aria-hidden="true"></span>
+    <div class="bkbody"><b id="useTitle">Usage of the free plan</b><div class="s"><span id="useSub"></span><span id="useNote" hidden> · <span>Note:</span> </span><span id="useWhy" data-no-translate></span></div>
+      <div id="useRows"></div>
+    </div>
   </div>
 
   <h2 class="section">Your café, one tap away</h2>
@@ -179,6 +199,11 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/></svg>
       <span class="t">Inventory</span>
       <span class="d">What is on the shelf, what each sale uses, and what to order before it runs out.</span>
+    </a>
+    <a class="tile" href="proveedores.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4"/></svg>
+      <span class="t">Suppliers</span>
+      <span class="d">Orders, receiving and payments to suppliers.</span>
     </a>
     <a class="tile" href="contabilidad.html">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5"/></svg>
@@ -227,6 +252,7 @@ button.linkbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
         <select id="confKey" aria-label="Rule"></select>
         <input id="confWho" maxlength="80" placeholder="Confirmed by (name)">
         <input id="confRef" maxlength="120" placeholder="Document or reference">
+        <input id="confDate" type="date" aria-label="Date of the confirmation" title="Date of the confirmation" hidden>
         <button class="small" id="confGo">Record the confirmation</button>
       </div>
     </div>
@@ -423,7 +449,8 @@ async function loadInventoryAlerts(){
   var items = a.items || [];
   if (!items.length){ card.hidden = true; return; }
   items.forEach(function(i){
-    var d = document.createElement('div'); d.className = 'invrow';
+    /* each row opens the item's preferred supplier in Proveedores, the item highlighted (D-067) */
+    var d = document.createElement('a'); d.className = 'invrow'; d.href = 'proveedores.html#alerta=' + encodeURIComponent(i.id);
     var label = {out: 'Out of stock', low: 'Low', soon: 'Running out'}[i.status];
     var today = new Date(); today.setHours(0,0,0,0);
     var exp = i.expires_on && (new Date(i.expires_on + 'T12:00:00') - today) <= 3 * 86400000;
@@ -442,11 +469,121 @@ function ago(iso){
   var h = Math.round((Date.now() - new Date(iso)) / 3600000);
   return h < 1 ? 'less than an hour ago' : h < 48 ? h + ' h ago' : Math.round(h / 24) + ' days ago';
 }
+/* version 4 (migration 0044, avisos_inicio): the backup in two parts, the database and the photos, each with its own dot
+   and age; the database turns red after 50 h without a verified copy, whatever the photos say (docs/RESPALDOS.md), so
+   no green line ever hides an old copy of the database. Without 0044 the card is the one before (backup_status). */
+var BK_CLASS = {verde: 'green', ambar: 'amber', rojo: 'red'};
+function bkRow(row, estado, parts, extra){
+  row.className = 'bkrow ' + (BK_CLASS[estado] || '');
+  row.querySelector('.t').textContent = parts.filter(Boolean).join(' · ');
+  row.querySelector('.x').textContent = extra ? ' · ' + extra : '';
+}
+function bkCount(p){ return p.copiadas != null && p.total != null ? 'copied ' + p.copiadas + ' of ' + p.total : null; }
+function showBackupParts(rs){
+  var card = document.getElementById('bkCard'), title = document.getElementById('bkTitle'), sub = document.getElementById('bkSub');
+  var b = rs.base || {}, f = rs.fotos || {}, parts = document.getElementById('bkParts');
+  card.className = 'card bkcard parts ' + (BK_CLASS[rs.salud] || '');
+  if (rs.formato === 'ninguno'){
+    parts.hidden = true; sub.hidden = false;
+    title.textContent = 'Backups are not running yet';
+    sub.textContent = 'Set up the nightly backup: see docs/RESPALDOS.md.';
+    card.hidden = false; return;
+  }
+  title.textContent = rs.salud === 'verde' ? 'Backups OK'
+                    : b.estado === 'rojo' ? (b.ultima_at ? 'No verified backup in 2 days' : 'No verified backup yet')
+                    : b.estado === 'ambar' ? 'The backup is late' : 'The photos backup needs attention';
+  sub.textContent = rs.salud === 'verde' ? '' : 'see docs/RESPALDOS.md';
+  sub.hidden = rs.salud === 'verde';
+  /* the database: its last VERIFIED copy (copied, restored in a test database and compared) */
+  var bp = ['Database'].concat(b.ultima_at ? ['Last verified copy', ago(b.ultima_at), b.prueba === 'passed' ? 'restore test passed' : null] : ['no verified copy yet']);
+  if (b.estado !== 'verde' && b.sin_prueba_at) bp.push('newer copy without the restore test', ago(b.sin_prueba_at));
+  if (b.ultimo_intento === 'failed') bp.push('Last attempt failed', ago(b.ultimo_intento_at));
+  if (b.estado !== 'verde' && b.fallos_7d) bp.push(b.fallos_7d + ' failed this week');
+  bkRow(document.getElementById('bkBase'), b.estado, bp, b.ultimo_intento === 'failed' ? b.fallo : null);
+  /* the photos: the newest «fotos:» line of the nightly photo backup, or the old one-part copy */
+  var fp, fx = null;
+  switch (f.palabra){
+    case 'completas':   fp = ['Photos', 'complete copy', bkCount(f), f.at && ago(f.at)]; break;
+    case 'incompletas': fp = ['Photos', 'incomplete copy', bkCount(f), f.at && ago(f.at)]; fx = f.motivo; break;
+    case 'omitidas':    fp = ['Photos', 'photos skipped', ago(f.anotada_at)]; fx = f.motivo; break;
+    case 'vieja':       fp = ['Photos', 'no copy in the last 36 h', 'last copy', ago(f.at || f.anotada_at),
+                              f.fue === 'completas' ? 'complete copy' : f.fue === 'incompletas' ? 'incomplete copy' : f.fue === 'omitidas' ? 'photos skipped' : null]; break;
+    case 'misma-copia': fp = ['Photos', 'in the same copy as the database (one-part backup)', f.at && ago(f.at)]; break;
+    case 'nunca':       fp = ['Photos', 'never copied']; break;
+    default:            fp = ['Photos', 'nothing noted', f.anotada_at && ago(f.anotada_at)]; fx = f.motivo;
+  }
+  bkRow(document.getElementById('bkFotos'), f.estado, fp, fx);
+  parts.hidden = false;
+  card.hidden = false;
+}
+/* the usage estimate (every 6 h, ops/backup/repositorio-respaldos/consumo.yml): each Free-plan quota with its level;
+   75 % and 90 % red, 50 % amber (the job's run turns red at 75 and 90 %; 50 % shows here only). The headline takes the
+   highest level of the reading AND of its rows, so a red row never sits under a green title (review 2026-12-09). Each row
+   also gives the figure the return to the free plan is decided on (docs/ACTIVACION-AVISOS.md, paso 6): days of quota at
+   the worst day (45 or more), a size in 12 months (80 % or less). */
+var USE_NAME = {egreso_cache: 'Photos from the fast copy (Cached Egress)', egreso: 'Other traffic (Egress)', registros: 'Logged requests (Logs Ingest)',
+                base: 'Database (Database Size)', archivos: 'Files (Storage Size)', disco: 'Disk (Disk)'};
+function usePct(p){ p = Number(p); return p > 0 && p < 1 ? '<1' : String(Math.round(p)); }
+function showUsage(c){
+  var card = document.getElementById('useCard'), title = document.getElementById('useTitle'), sub = document.getElementById('useSub');
+  var why = document.getElementById('useWhy'), rows = document.getElementById('useRows'), note = document.getElementById('useNote');
+  rows.textContent = ''; why.textContent = ''; note.hidden = true;
+  if (!c){ card.hidden = true; return; }
+  if (!c.lecturas || !c.resumen){
+    card.className = 'card bkcard parts';
+    title.textContent = 'Usage of the free plan';
+    sub.textContent = 'No reading yet · see docs/ACTIVACION-AVISOS.md';
+    card.hidden = false; return;
+  }
+  var r = c.resumen, nivel = Number(r.nivel) || 0, fallida = r.estado === 'fallida';
+  (r.items || []).forEach(function (it){ if (it.disponible && it.nivel != null) nivel = Math.max(nivel, Number(it.nivel) || 0); });
+  card.className = 'card bkcard parts ' + (fallida || nivel >= 75 ? 'red' : c.vieja || nivel >= 50 ? 'amber' : 'green');
+  title.textContent = fallida ? 'The usage reading failed' : nivel >= 75 ? "Usage near the free plan's limit"
+                    : c.vieja ? 'The usage reading is late' : nivel >= 50 ? 'Usage over half of the free plan' : 'Usage within the free plan';
+  sub.textContent = ['Last reading', ago(r.medido_en || new Date(Date.now() - (Number(c.horas) || 0) * 3600000).toISOString()),
+                     c.vieja ? 'it runs every 6 h: see docs/ACTIVACION-AVISOS.md' : null,
+                     r.calibrada === false ? 'traffic estimates not calibrated yet' : null].filter(Boolean).join(' · ');
+  if (fallida && r.motivos && r.motivos.length) why.textContent = ' · ' + r.motivos.join('; ');
+  /* the notes are the reading's own words; their label is the page's («Note:», Spanish in lang.js) */
+  else if (r.notas && r.notas.length){ note.hidden = false; why.textContent = r.notas.join('; '); }
+  (r.items || []).forEach(function (it){
+    var row = document.createElement('div');
+    row.innerHTML = '<span class="bkpt" aria-hidden="true"></span><span class="s"><span class="t"></span><span class="x" data-no-translate></span></span>';
+    var n = it.nivel == null ? null : Number(it.nivel), parts = [USE_NAME[it.clave] || it.clave], extra = null;
+    if (!it.disponible){ parts.push('not available'); extra = it.motivo; }
+    else if (it.tipo === 'ritmo'){
+      parts.push(usePct(it.porcentaje) + (r.ciclo ? ' % of the free plan by the end of the cycle' : ' % of the free plan in 31 days'));
+      if (it.base_ritmo === 'peor') parts.push('at the rate of the worst day of the last 14');
+      if (it.dias != null) parts.push((r.ciclo ? 'what is left lasts about ' : 'the whole quota lasts about ') + Math.round(it.dias) + ' days');
+      if (it.dias_cupo != null) parts.push((it.dias_cupo_base === 'peor' ? 'worst day: the quota lasts ' : "today's rate: the quota lasts ")
+                                           + Math.round(it.dias_cupo) + ' days (45 or more to return to the free plan)');
+      if (it.calibrada === false) parts.push('estimate not calibrated');
+    } else {
+      parts.push(usePct(it.porcentaje) + ' % of the free plan');
+      if (it.dias != null) parts.push('full in about ' + Math.round(it.dias) + ' days');
+      if (it.porcentaje_12_meses != null) parts.push('in 12 months: ' + usePct(it.porcentaje_12_meses) + ' % (80 % or less to return to the free plan)');
+      if (it.minimo) parts.push('a minimum: ' + (Number(it.sin_tamano) || 0) + ' files without a size noted in Storage');
+    }
+    bkRow(row, !it.disponible || n == null ? '' : n >= 75 ? 'rojo' : n >= 50 || it.minimo ? 'ambar' : 'verde', parts, extra);
+    rows.appendChild(row);
+  });
+  card.hidden = false;
+}
 async function loadBackupStatus(){
+  var r = await db.rpc('avisos_inicio');
+  if (!r.error && r.data && r.data.ok === false){   /* not the owner */
+    document.getElementById('bkCard').hidden = true; document.getElementById('useCard').hidden = true; return;
+  }
+  if (!r.error && r.data && r.data.respaldo){ showBackupParts(r.data.respaldo); showUsage(r.data.consumo); return; }
+  document.getElementById('useCard').hidden = true;   /* 0044 not applied yet: the card as before */
+  return loadBackupStatusOne();
+}
+async function loadBackupStatusOne(){
   var card = document.getElementById('bkCard');
   var r = await db.rpc('backup_status');
   if (r.error || !r.data || r.data.ok === false){ card.hidden = true; return; }   /* not the owner, or 0002 not applied */
   var b = r.data, title = document.getElementById('bkTitle'), sub = document.getElementById('bkSub');
+  document.getElementById('bkParts').hidden = true; sub.hidden = false;
   card.className = 'card bkcard ' + b.health;
   if (!b.last_ok_at){
     title.textContent = 'Backups are not running yet';
@@ -467,13 +604,25 @@ var SET_LABEL = {operator_mode: 'Who rings up each sale', fx_rate_kind: 'Exchang
                  /* the POS discounts (migration 0038): the old free window while tills are reloaded, and the tour guide
                     courtesy, locked until the accountant confirms its IVA (A-13) and the owner records it below */
                  pos_free_discount: 'Old free discount window (tills not reloaded yet)',
-                 pos_discount_guia: "Tour guide courtesy 100 % (needs the accountant's IVA confirmation, A-13)"};
+                 pos_discount_guia: "Tour guide courtesy 100 % (needs the accountant's IVA confirmation, A-13)",
+                 /* version 5 (migration 0045): how often the tills and the kitchen look when nothing happens (E-50) */
+                 consultas_quieto: 'Tills and kitchen when the café is quiet',
+                 /* version 5's own off switch (D-080): the tills and the kitchen back to the read and rhythm of before,
+                    with nothing reverted or republished (docs/ACTIVACION-CONSULTAS.md §6) */
+                 consultas_en_vivo: 'Tills and kitchen: the one-call read (version 5)',
+                 /* the time clock's punches kept on the tablet (version 6, migration 0046), locked until the accountant
+                    says how an approved one counts (A-17) and the owner records it below with its date */
+                 clock_offline: "Punches kept on the tablet (needs the accountant's decision, A-17)"};
 var CHOICE_LABEL = {off: 'Off (as before)', record: 'Record who rings up', enforce: 'Require clock-in to ring up', on: 'On',
                     buy: 'Buy rate of the day', sell: 'Sell rate of the day', inclusive: 'IVA included (as today)', exclusive: 'Before IVA, IVA added at checkout',
                     shadow: 'Record only, send nothing (to check the data)'};
 /* a setting whose choices read differently from the shared ones above (the shared "Off (as before)" is wrong for these) */
 var KEY_CHOICE_LABEL = {pos_free_discount: {on: 'On (until the activation ends)', off: 'Off (only the four discounts)'},
-                        pos_discount_guia: {off: "Off (until the accountant confirms the IVA)", on: 'On (IVA confirmed by the accountant)'}};
+                        pos_discount_guia: {off: "Off (until the accountant confirms the IVA)", on: 'On (IVA confirmed by the accountant)'},
+                        consultas_quieto: {off: 'Off (every 5 s and 4 s while the café is open)', on: 'On (every 15 s after 10 quiet minutes)'},
+                        consultas_en_vivo: {on: 'On (version 5: one call per look)', off: "Off: as before version 5 (today's read, every 5 s and 4 s)"},
+                        clock_offline: {off: 'Off: the paper sheet (as before)', note: 'On: an approved punch is a note (no hours)',
+                                        hours: 'On: an approved punch adds its hours'}};
 var SET_ERR = {owner_only: 'Only the owner login, with the phone code, can change settings.', bad_value: 'That value is not allowed.',
                needs_confirmation: 'Locked: record the confirmation of this rule first.'};
 async function loadSettingsCard(){
@@ -506,6 +655,7 @@ async function loadSettingsCard(){
   var keys = Object.keys(guards), ck = document.getElementById('confKey'); ck.replaceChildren();
   keys.forEach(function(k){ var o = document.createElement('option'); o.value = k; o.textContent = k + (guards[k] ? '' : ' ✓'); ck.appendChild(o); });
   document.getElementById('confBox').hidden = !keys.length;
+  confDateShow();
   card.hidden = false; head.hidden = false;
   loadFxRow();
 }
@@ -528,14 +678,24 @@ document.getElementById('fxGo').addEventListener('click', async function(){
   document.getElementById('fxBuy').value = ''; document.getElementById('fxSell').value = '';
   msg.className = 'err ok'; msg.textContent = 'Saved.'; loadFxRow();
 });
+/* the date of the confirmation: asked only for the kept punches (the server requires it for that rule, migration 0046) */
+function confDateShow(){
+  var on = document.getElementById('confKey').value === 'clock_offline_rules', d = document.getElementById('confDate');
+  d.hidden = !on; if (!on) d.value = '';
+}
+document.getElementById('confKey').addEventListener('change', confDateShow);
 document.getElementById('confGo').addEventListener('click', async function(){
   var msg = document.getElementById('setMsg'); msg.className = 'err'; msg.textContent = '';
   var who = document.getElementById('confWho').value.trim(), ref = document.getElementById('confRef').value.trim();
+  var day = document.getElementById('confDate').value, key = document.getElementById('confKey').value;
   if (!who || !ref){ msg.textContent = 'Write who confirmed it and the document.'; return; }
-  if (!confirm('Record that "' + document.getElementById('confKey').value + '" was confirmed by ' + who + '?')) return;
-  var r = await db.rpc('compliance_confirm', {p_key: document.getElementById('confKey').value, p_confirmed_by: who, p_reference: ref});
+  /* the kept punches (version 6): who, the date and the reference of the accountant's decision (A-17), all three */
+  if (key === 'clock_offline_rules' && !/^\d{4}-\d{2}-\d{2}$/.test(day)){ msg.textContent = 'Write the date the accountant confirmed it.'; document.getElementById('confDate').focus(); return; }
+  if (!confirm('Record that "' + key + '" was confirmed by ' + who + '?')) return;
+  var r = await db.rpc('compliance_confirm', {p_key: key, p_confirmed_by: who, p_reference: ref,
+                                              p_note: key === 'clock_offline_rules' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? 'Fecha de la confirmación: ' + day : null});
   if (r.error || !r.data || !r.data.ok){ msg.textContent = r.error ? 'Could not save. Check the connection and try again.' : (SET_ERR[r.data.error] || 'Could not save. Try again.'); return; }
-  document.getElementById('confWho').value = ''; document.getElementById('confRef').value = '';
+  document.getElementById('confWho').value = ''; document.getElementById('confRef').value = ''; document.getElementById('confDate').value = '';
   msg.className = 'err ok'; msg.textContent = 'Confirmation recorded.'; loadSettingsCard();
 });
 document.getElementById('acctGrant').addEventListener('click', async function(){

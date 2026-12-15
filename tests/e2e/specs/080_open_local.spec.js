@@ -28,7 +28,9 @@ function kitchenItem() {
        values ('b0000000-0000-4000-8000-0000000000a1', 'b0000000-0000-4000-8000-0000000000c1', 'T Sandwich', 4000, 1, true);`);
 }
 
-/* a till on its own device; the tests drive every round themselves: the till's own 20 s retry is off */
+/* a till on its own device; the tests drive every round themselves: the till's own 20 s retry is off.
+   clearInterval(liveTimer) stops only the live poll of an older login.js: HG_CONSULTAS's rhythm still looks every 5 s
+   (lib.holdReads) */
 async function device(browser) {
   openRegister();
   const pg = await page(browser, { login: 'cafe', lang: 'en', viewport: { width: 1180, height: 820 } });
