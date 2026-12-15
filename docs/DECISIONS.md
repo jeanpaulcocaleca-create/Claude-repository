@@ -6377,3 +6377,118 @@ Major technical decisions, newest last. Each one says what was decided, why, and
     (documents), the merges `04d9d86` and `6a81c42`, and the integration commit with these documents (`f0908de`); the
     check's fixes in the commit after it. Nothing published, tagged, pushed or run on GitHub (only read-only GETs: the
     branch list and run times); no production request; no business record touched.
+
+## D-084 · 2026-12-14 · The owner's decisions of 14 December, the pending decisions reduced to the owner's and the accountant's, and a pause for the home page's question log until 0043 (nothing published, applied or switched on)
+
+- **Status:** the owner's message of Monday 2026-12-14 (about 17:30 Costa Rica), after reading the consolidated report
+  (rev 20). He authorised: (1) creating and pushing a branch that ends exactly at `64b7a52` and running its tests;
+  (2) including the seven corrections of the tribute to don Gabriel (D-070), «previamente aprobadas»; (3) path (c) of
+  E-64, «sujeto a la verificación de las migraciones existentes»; (4) continuing to prepare the releases of versions 0
+  to 7. He asked for the procedure as of 14 December (what expired, what holds, what to settle at once with the
+  accountant), for the 60 pending decisions simplified (the assistant settles the technical ones that touch none of
+  his preferences, costs, security, data or the business's operation; only the ones that need him or the accountant
+  are shown), for a review of V32 with an immediate protection, for a step-by-step guide with the result to check
+  before each next step, and to focus on implementing what is built rather than widening the scope. «No publiques ni
+  ejecutes migraciones o modificaciones de datos en producción sin mi autorización» stands.
+- **(1) The branch.** `wip/v0-ventas-papel` was pushed to GitHub ending at `64b7a52` (the commit is unchanged; nothing
+  else pushed with it). Its push started «Tests» (run 49421154333): SQL 72/72, browser 400 passed and 1 failed, the
+  known `300_recipes` «no PIN kept on the device» case (the later CI fixes, `a210cb2` and the 050 PIN fix, are not in
+  `64b7a52`); the one re-run allowed was started on 2026-12-15. A draft pull request, #10, «Versión 0 sola (64b7a52),
+  solo para pruebas: no fusionar», shows the run; it is never to be merged (its base is `claude/descuentos-caja`; the
+  work stays in PR #8). The tag that publishes it is still the owner's (E-59 (4)): the assistant creates no tag.
+- **(2) D-070.** E-46 (1) is settled: the family's corrections are approved; every prepared commit carries them,
+  `64b7a52` included. Publishing them is step 1 (E-46 (4)).
+- **(3) Path (c) of E-64, with its condition.** 0041 alone on the first night; 0042 and 0043 together on a later night,
+  under (a)'s conditions (version 2 published and its button pressed, after the two-part backup is green). The
+  condition is E-60: before 0041 the owner runs `release-check.sql` from `claude/proveedores` and continues only if
+  `migrations_missing` = `[41, 42, 43, 44, 45, 46, 47]`; with 39 and 40 listed too, 0039 and 0040 need his separate
+  decision first (E-43); `[41]` alone means the old copy of the file; anything else stops the step.
+- **(4) The deadlines as of 14 December** (the plan's dates were set on 8 December):
+  - *Expired:* the backups of 24–29 November (GitHub keeps each nightly copy 14 days; the last one went early on Sunday 13 December; and
+    per D-074 they probably held nothing new); the cash detail of the sales queued during the outage, by Sunday 13
+    December (the sale itself still counts; only its breakdown is lost); Supabase's logs of the outage days (24–29 November), expired between 1 and 6 December
+    (Pro keeps 7 days); the internal
+    targets of 30 November, 7 December and 10–11 December.
+  - *Still valid:* November's IVA return, Tuesday 15 December (A-20, date to confirm); the aguinaldo, Sunday 20 December,
+    and the CCSS and INS reports (A-23); the 45-day report of the outage, Friday 8 January 2027 (E-49); the restore test
+    of the own backup, about Sunday 17 January (E-24); the last day to switch on version 0's page under its 92-day
+    limit (with Tuesday 24 November as the first day), Wednesday 24 February 2027; the Pro renewal (E-65, read on Billing); the start of Logs Ingest billing, early
+    2027. The measurement window for the return to Free is not a fixed date (D-075): it starts after the last change
+    that moves consumption.
+  - *With the accountant today or tomorrow:* A-20, A-19 (with «do not close or lock November when filing the IVA»: a
+    locked month cannot be reopened, `acct_period_set` in 0013), A-23, A-01 to A-04, A-21.
+- **(5) The 60 pending decisions, reduced.** Report §5 (rev 20) listed P1 to P60 plus the 10 conditions; an
+  adversarial review of the classification gave 62 items. Each was sorted by one test: does it touch the owner's
+  preferences, costs, security, data or the business's operation, or a regulated rule? If not, the assistant settles
+  it or folds it into the step that already needs the owner's authorisation (one authorisation per step, D-053/P54).
+  - *Settled by the owner on 14 December:* P11 (D-070), the branch at `64b7a52`, P9/P27 (path c), P54.
+  - *Folded into their step's authorisation, no separate decision:* P10/P56 (0039 and 0040 if missing: E-60 decides),
+    P60 (rehearse locally only; D-039 withdrew staging), condition 4 (the reviews are by independent AI agents; a
+    person's review is the owner's call when he authorises a step), P17, P18 (step 2), P24 (step 5), P30 (step 6), P31,
+    P33, P34 (step 7), P37 (step 8), P40, P42, P43 (step 9), P45 (step 10).
+  - *Deferred, no date:* P19, P21, P35, P36, P41, P46, P47 to P51, P53, P57, P58, P59; A-05 to A-11, A-13, A-14.
+  - *Accountant, today or tomorrow (IVA):* P1 and P3 (A-19), P8 (A-20), A-23, A-01 to A-04, P52 (A-21).
+  - *Accountant, before step 1:* P2, P4, P5; P15 with the owner (the outage day's register close; form 1 recommended).
+  - *Accountant, during step 1:* P6/P20 (A-22), P16, P7.
+  - *Owner, before step 1:* the question-log pause (E-75, below); P12 (who switches on version 0 and posts); P25 (keep
+    the Higgsfield account: every publish downloads 14 brand files from it, and a failed download stops the publish);
+    P28 (a second Supabase Owner or Administrator); P55 (the Supabase and GitHub settings: step B of the guide).
+  - *Owner, during step 1:* P14 (who corrects the outage's hours with «Otra semana»), P13 (when each staff rule is lifted).
+  - *Owner, at their step:* P22 (step 5), P26 and P29 (step 3), P32 (step 7), P38 and P39/P23 (step 9), P44 (the new
+    Supabase publishable key before the legacy anon key is retired, announced for late 2026 / early 2027: not
+    deferrable past version 7).
+- **(6) The home page's question log until 0043 (V32): a pause, not a migration.** Path (c) puts 0043 on the second
+  night; until then the log has only 0028's per-visit limit. The ledger is strictly sequential
+  (`canopy.migration_begin` refuses a version whose predecessor is missing), so the guard cannot come before 0041 and
+  0042 without renumbering (E-64 (b), not chosen). The pause:
+  - `supabase/tools/pausa-registro-chat.sql` keeps the log's table ACL text in its own row (`permisos_antes`), revokes
+    INSERT on `public.chat_questions` from `public`, `anon` and `authenticated`, at table level and on each column (a
+    column grant by the same grantor already goes with the table-level revoke; the column revoke is a second
+    safeguard), then checks `has_any_column_privilege` for `anon` and `authenticated` and, if either could still write
+    (a grant by another grantor), stops with «No quedó pausado…», changing nothing.
+  - `supabase/tools/reanudar-registro-chat.sql` refuses, changing nothing, unless 0043's `chat_questions_guard_total`
+    trigger exists and fires for ordinary sessions (`tgenabled` `O` or `A`; one switched off or set to fire only on
+    replication does not count); the owner can override that only on purpose, by uncommenting one marked line, and then
+    its row says the guard is missing. It grants table-level INSERT back to `anon` and `authenticated` (an exact
+    reversal of the pause on a build from the migrations, which has no column grants on the log; a column grant made
+    by hand before the pause would not come back; the least-privilege variant, `anon` only, was considered and left
+    out to keep the reversal exact) and stops with «No quedó grabando…» if the grant did not take.
+  - Why a tool: it creates, changes or drops no object and no row, only one privilege, and must be usable before 0041; a
+    number before 41 is taken and one after 47 would need 0041 to 0047 first. Its kind is that of the reversal files.
+  - Effect: the Guía answers as before; for a question it cannot answer it still says «La guardé para el equipo del
+    café», but while paused that question is not kept (the page sends it once and shows no error; `website/index.html`
+    is not changed, to keep the scope). The owner still reads the log; no staff page writes it; `release-check.sql` and
+    `production-snapshot.sql` do not show it (they read SELECT only).
+  - Operating notes from the two reviews: run it outside the nightly backup (02:17) and not during a «Respaldo
+    inmediato» (a backup running across the pause comes out red: run it again); after any production restore of a
+    backup taken before the pause, run the pause again while 0043 is missing; if the pause stops with its message, the
+    fallback is a policy change (`"visitors can ask"` with `check (false)`), to be prepared only if needed.
+  - It does not touch the other item of V32 (heavy anonymous reads of the menu): version 7 (0047 and the contract)
+    handles it; until then the Spend Cap, the weekly look at «Usage» and the watch (E-54).
+  - Two independent reviews (security, operations) found it adequate with changes; their changes are made: neutral
+    wording in the files, the refusal before 0043, the loud failure of reanudar, the visitors' sentence, the backup
+    timing, the restore note, the privileges kept in the row, the comment on `lock_timeout`. A third, independent check
+    of the revised files found the guard counted as active when set to fire only on replication (fixed as above), three
+    test gaps (a right from another grantor to `authenticated` only, a column right from another grantor, the override
+    with the guard off: each now tested, and each mutant it named now fails one assertion), and the pause's row counting
+    the questions in the same transaction (on a flooded log, a slow count could undo the pause: the row now counts 20 001
+    questions at most and says «más de 20 000» past 0043's total cap, which is all the report's check «menor de 20 000»
+    needs). A fourth review of the whole change set (the tools, the test and these documents against the code and the
+    report), with each finding verified by a second agent, found the new flood assertion inside a savepoint it rolled
+    back (never counted), «nothing changed» assertions measured after their savepoint's rollback (true by
+    construction), the guard's `A` value and the override with a replica-only guard untested, the pause's message
+    naming only visitors, reanudar's header promising an exact reversal also for column grants, and slips in these
+    documents (E-46's point, the backups' keeper and the 92-day limit in (4), the counts, two table rows with the wrong
+    number of cells); all fixed. Eleven mutants of the two tools (each guard condition, each loud failure, the capped
+    count) each fail at least one assertion.
+  - Test: `tests/sql/576_pausa_registro_chat.test.sql` (55 assertions, `docs/PRUEBAS.md`). It needs the owner's
+    authorisation to run in production (E-75). It was run only in the local test cluster.
+- **(7) The step-by-step guide** is the report's §7 (the Claude Doc) and, for each step, its guide in `docs/`. In
+  short: A, the accountant today; B, the Supabase and GitHub settings (Spend Cap on, Realtime off, the billing e-mail,
+  the second person; the Pro renewal date and whether «API Keys» shows a date for retiring the legacy keys); C, the
+  pause if authorised; D, «Tests» green on `64b7a52` (the assistant's); E, `release-check.sql` from
+  `claude/proveedores`; F, `recuperacion-interrupcion.sql` from the same branch and the books; G, the 0041 night; H,
+  publishing version 0 (the owner's tag on `64b7a52`, `docs/PUBLICAR.md`); I, the register notes. Then step 2 (version
+  1), and the pause's end after 0043.
+- **Not done:** nothing published, tagged, applied or run in production; no production request; no business record
+  touched. The step-2 commit (version 0 plus version 1) is prepared locally on `wip/paso2-v0-v1` and not pushed.

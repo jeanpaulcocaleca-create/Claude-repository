@@ -242,6 +242,7 @@ una sola transacción: si sale un error, no se aplicó nada; copie el mensaje en
    `triggers_differ` = `{}`, `chat_questions_asked_at_idx` en `indexes` → `chat_questions`; lo demás igual (en
    `data_fingerprint` solo puede cambiar `chat_questions`, si alguien preguntó algo entretanto).
 4. En un teléfono, abra la portada, pregúntele algo a la Guía: contesta como siempre.
+5. Si corrió la pausa del registro (B.6): decida volver a grabar (B.6) o seguir sin grabar.
 
 ### B.4 Riesgos
 
@@ -259,6 +260,23 @@ la guardia, su función y su índice; no borra ni cambia ninguna pregunta; la gu
 0047) ya está aplicada, se niega sin cambiar nada: revierta antes, de la más nueva a la más vieja, la 0047 (`reversion-0047.sql`, con su contrato revertido antes si está aplicado: `docs/ACTIVACION-SITIO-PUBLICO.md`, «Vuelta atrás»), la 0046, la 0045
 (`docs/ACTIVACION-MARCAS-GUARDADAS.md` §8, `docs/ACTIVACION-CONSULTAS.md` §7) y la 0044 (`reversion-0044.sql`, con el trabajo «Lectura de consumo» desactivado antes;
 `docs/ACTIVACION-AVISOS.md`, «Cómo deshacer»). No hace falta publicar nada.
+
+### B.6 La pausa del registro hasta la 0043 (opcional, D-084)
+
+Por el camino c (el que usted eligió el 2026-12-14), la 0043 llega en la segunda tanda. Mientras tanto puede dejar de
+grabar las preguntas nuevas (E-75):
+
+- **Pausar**, con su autorización, fuera de la hora del respaldo nocturno (02:17) y sin un «Respaldo inmediato»
+  corriendo: SQL Editor → pegue **todo** `supabase/tools/pausa-registro-chat.sql` → **Run**. Debe dar una fila con
+  `registro_de_preguntas` = `pausado` y `visitantes_pueden_escribir` = `false`; guarde la fila (`permisos_antes`).
+  Mientras dure, la Guía sigue contestando y, cuando no sabe una respuesta, sigue diciendo «La guardé para el equipo del
+  café», pero esa pregunta no se guarda. Si un respaldo coincidió con la pausa y salió en rojo, repítalo.
+- **Volver a grabar**, después de B.3 y si usted lo decide: pegue **todo** `supabase/tools/reanudar-registro-chat.sql`
+  → Run: `grabando`, `visitantes_pueden_escribir` = `true`, `guardia_0043` = `activa`. Antes de la 0043, o con su guardia apagada, se
+  niega sin cambiar nada. También puede seguir sin grabar (la opción «dejar de grabar» de «Lo que usted decide», punto 5).
+- **Después de restaurar en producción** un respaldo tomado antes de la pausa, la pausa se deshace: vuelva a correrla
+  mientras falte la 0043.
+- Si se detiene con «No quedó pausado…», no cambió nada: copie el mensaje en el chat.
 
 ---
 

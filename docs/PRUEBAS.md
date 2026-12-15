@@ -704,6 +704,24 @@ Sección 5, con un Storage simulado (`tests/backup/storage-stub.py`: huella ETag
   cada 201; no se sabe qué es) se guarda con su método, tipo, error y la respuesta que ya había tenido, se muestra en el
   mensaje y se escribe en el registro aunque la prueba pase, sin contarlo.
 
+**`tests/sql/576_pausa_registro_chat.test.sql`** (55; D-084): la pausa del registro de preguntas del chat hasta la 0043 y su vuelta atrás.
+- En la versión 47: la pausa rechaza la pregunta de un visitante, 30 filas en una sola petición y la de una sesión con
+  ingreso; el dueño sigue leyendo; ninguna fila y ningún otro permiso cambian (tablas, columnas, funciones), solo el de
+  agregar filas de esos dos; su fila dice «pausado», quién puede escribir, las preguntas guardadas, el tamaño del
+  registro, la versión y los permisos de antes. Dos veces no cambia nada. Con más de 20 000 preguntas la fila dice «más
+  de 20 000»: cuenta 20 001 como máximo, para que contar en un registro muy lleno no tarde tanto que deshaga la pausa.
+- Volver a grabar devuelve el permiso de toda la tabla que se quitó (en una base construida con las migraciones, todo lo
+  que se quitó), y la guardia de la 0043 sigue decidiendo. Con la guardia apagada a mano, o puesta para disparar solo en
+  réplica, se niega con su mensaje y no cambia nada; con la línea marcada sin sus dos guiones y la guardia apagada o solo
+  en réplica vuelve a grabar y su fila dice que falta la guardia; con la guardia puesta para disparar siempre, vuelve a
+  grabar y la da por activa. Cada «no cambió nada» se mide antes de deshacer el punto de retorno de la prueba.
+- Un permiso por columnas también se quita; uno dado por otra cuenta (a los visitantes en toda la tabla, a las sesiones
+  con ingreso, o a los visitantes en una columna) detiene la pausa con su mensaje sin cambiar nada;
+  volver a grabar desde una cuenta que no puede dar el permiso se detiene con su mensaje sin cambiar nada.
+- En la versión 40 (camino c): la pausa sigue después de la 0041; volver a grabar antes de la 0043 se niega; con la línea
+  marcada sin sus dos guiones vuelve a grabar y dice que falta la guardia; de la 0042 a la 0047 se aplican encima sin
+  devolver el permiso.
+
 **Pruebas de reversión anteriores:** con la 0044 (D-077), la 340, 360, 370, 400, 420, 450, 470, 480, 500, 520 y 525 revierten primero la 0044, la 0043, la 0042 y la 0041. La 310 mueve sus preguntas dos minutos atrás antes de la última visita.
 
 ## Pruebas automáticas de «La Caja sigue vendiendo» (versión 1, D-076)
