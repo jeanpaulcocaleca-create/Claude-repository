@@ -1,0 +1,14 @@
+{
+  "name": "littlebin-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node sync-config.mjs",
+    "test": "node sync-config.mjs && node --experimental-sqlite --no-warnings test.mjs",
+    "db:setup": "wrangler d1 execute littlebin --remote --file=schema.sql",
+    "deploy": "node sync-config.mjs && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

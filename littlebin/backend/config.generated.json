@@ -1,0 +1,89 @@
+{
+  "sizes": [
+    {
+      "id": "4yd",
+      "name": "4-yard",
+      "yards": 4,
+      "price": 249,
+      "includedDays": 7,
+      "includedTons": 1,
+      "dimensions": "about 6 ft long x 4.5 ft wide x 4 ft tall",
+      "truckLoads": 2,
+      "bestFor": "Bathroom demo",
+      "fits": [
+        "One bathroom tear-out",
+        "A small deck or fence section",
+        "Yard debris from a weekend cleanup"
+      ],
+      "fleet": 2
+    },
+    {
+      "id": "6yd",
+      "name": "6-yard",
+      "yards": 6,
+      "price": 299,
+      "includedDays": 7,
+      "includedTons": 1.25,
+      "dimensions": "about 8 ft long x 5 ft wide x 4.5 ft tall",
+      "truckLoads": 3,
+      "bestFor": "Kitchen remodel",
+      "fits": [
+        "A kitchen remodel",
+        "A one-car garage cleanout",
+        "Flooring from two or three rooms"
+      ],
+      "fleet": 1
+    },
+    {
+      "id": "8yd",
+      "name": "8-yard",
+      "yards": 8,
+      "price": 349,
+      "includedDays": 7,
+      "includedTons": 1.5,
+      "dimensions": "about 10 ft long x 5.5 ft wide x 5 ft tall",
+      "truckLoads": 4,
+      "bestFor": "Whole-room renovation",
+      "fits": [
+        "A full room gut",
+        "A two-car garage or attic cleanout",
+        "A small roof tear-off (shingles are heavy, ask us)"
+      ],
+      "fleet": 1
+    }
+  ],
+  "fees": {
+    "extraDay": 15,
+    "maxExtraDays": 14,
+    "overweightPerTon": 90,
+    "sameDayCancel": 75,
+    "travelFeeInsidePerimeter": 0,
+    "taxIncluded": true,
+    "taxRate": 0
+  },
+  "referral": {
+    "referrerCredit": 25,
+    "friendCredit": 25
+  },
+  "schedule": {
+    "cutoffHour": 15,
+    "windows": [
+      {
+        "id": "am",
+        "label": "Morning",
+        "hours": "8 am to 12 pm"
+      },
+      {
+        "id": "pm",
+        "label": "Afternoon",
+        "hours": "12 pm to 4 pm"
+      }
+    ],
+    "closedWeekdays": [
+      0
+    ],
+    "blockedDates": [],
+    "turnaroundDays": 1,
+    "bookAheadDays": 45
+  }
+}

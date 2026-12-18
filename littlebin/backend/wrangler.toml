@@ -1,0 +1,21 @@
+# Cloudflare Worker settings for the Little Bin ATL backend.
+name = "littlebin-api"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+SITE_URL = "https://littlebinatl.com"   # PLACEHOLDER: your website address, no trailing slash
+
+[[d1_databases]]
+binding = "DB"
+database_name = "littlebin"
+database_id = "PASTE-THE-ID-FROM-wrangler-d1-create"   # PLACEHOLDER
+
+# Optional: placement photos. Uncomment after "wrangler r2 bucket create littlebin-photos".
+# [[r2_buckets]]
+# binding = "PHOTOS"
+# bucket_name = "littlebin-photos"
+
+# Secrets are NOT stored in this file. Set them once with:
+#   wrangler secret put STRIPE_SECRET_KEY
+#   wrangler secret put STRIPE_WEBHOOK_SECRET
