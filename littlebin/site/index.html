@@ -104,6 +104,15 @@ const CONFIG = {
   },
   referral: { referrerCredit: 25, friendCredit: 25 },   // dollars
 
+  // ---------- ONE-DAY RENTAL (dropped off in the morning, picked up the same afternoon) ----------
+  // No price yet, so the page and the chat invite people to text for a quote.
+  // When you decide, put the prices here, e.g. prices: { "4yd": 179, "6yd": 219, "8yd": 259 },
+  // and the page and chat will show them automatically. Set enabled to false to hide it everywhere.
+  sameDay: {
+    enabled: true,
+    prices: null
+  },
+
   // ---------- SCHEDULE ----------
   schedule: {
     cutoffHour: 15,          // order by 3 pm (Atlanta time) for next-day delivery. 24-hour clock
@@ -977,6 +986,8 @@ section{padding:72px 0}
 .price-facts{margin-top:44px;display:grid;gap:26px;align-items:center}
 @media(min-width:900px){.price-facts{grid-template-columns:1fr 1.1fr;gap:48px}}
 .price-facts img{border-radius:var(--r-card);aspect-ratio:16/9;object-fit:cover;width:100%}
+.oneday{margin-top:18px;border-radius:var(--r-card);background:var(--yellow-soft);border:2px solid var(--ink);padding:22px 26px;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}
+.oneday p{color:var(--ink-2);margin-top:4px;max-width:62ch}
 .changes{display:grid;grid-template-columns:1fr auto;gap:0;margin-top:16px;border-top:2px solid var(--ink)}
 .changes>div{padding:13px 0;border-bottom:1px solid var(--line)}
 .changes>div:nth-child(even){font-weight:900;text-align:right;white-space:nowrap;padding-left:16px}
@@ -1249,6 +1260,12 @@ dialog .close-row{position:sticky;bottom:0;background:#fff;padding:14px 26px;bor
     <h2 class="reveal">Pay for the size your job needs</h2>
     <p class="lead reveal">Atlanta's big dumpsters start at <span data-k="compLow"></span> to <span data-k="compHigh"></span>. Ours start at <span data-k="minPriceText"></span>, because you only pay for the size you need.</p>
     <div class="sizes-grid" id="sizeCards"></div>
+
+    <!-- ONE-DAY RENTAL: wording and prices come from CONFIG.sameDay -->
+    <div class="oneday reveal" id="oneDay" hidden>
+      <div><h3>Only need it for a day?</h3><p id="oneDayText"></p></div>
+      <a class="btn" id="oneDayBtn" href="#">Text us for a one-day price</a>
+    </div>
 
     <div class="price-facts">
       <!-- REAL PHOTO GOES HERE: images/lineup.jpg -->
@@ -1669,6 +1686,12 @@ $("#changes").innerHTML = [
 
 $("#hoods").innerHTML = C.area.neighborhoods.map(n => "<li>" + esc(n.name) + "<span>" + n.zips.join(", ") + "</span></li>").join("");
 
+// One-day rental: quote by text until prices are set in CONFIG.sameDay.
+const SD = C.sameDay || {}, sdPrices = SD.prices && C.sizes.filter(s => SD.prices[s.id] != null).map(s => s.name + " " + money(SD.prices[s.id])).join(", ");
+const sdLine = "We drop the bin off in the morning and pick it up the same afternoon. " + (sdPrices ? "One-day prices: " + sdPrices + "." : "Text us your address and the size you need and we'll send you a price.");
+const sdSms = smsHref("Hi Little Bin, how much is a one-day rental (morning drop-off, afternoon pickup)? Size: ____ Address: ____");
+if (SD.enabled) { $("#oneDay").hidden = false; $("#oneDayText").textContent = sdLine; $("#oneDayBtn").href = sdSms; if (sdPrices) $("#oneDayBtn").textContent = "Text us to book one day"; }
+
 const sizeLines = C.sizes.map(s => s.name + " (" + money(s.price) + "): " + s.fits[0].toLowerCase() + ", about " + s.truckLoads + " pickup loads").join(". ");
 const FAQ = [
   ["What fits in each size?", sizeLines + ". Not sure? Text us a photo and we'll tell you."],
@@ -1678,9 +1701,10 @@ const FAQ = [
   ["Do I need a permit?", "On your own driveway, no. On the street, the City of Atlanta requires a permit, and we'll help you with it."],
   ["What if I go over on weight or days?", "Extra days are " + money(F.extraDay) + " per day. Weight over what's included is " + money(F.overweightPerTon) + " per ton, prorated, and we send you the scale ticket. Those are the only two things that can change your price."],
   ["How fast is delivery?", "Order by " + K.cutoff + " and we deliver the next day inside the perimeter, as long as a bin of that size is free. The booking calendar shows real availability."],
+  SD.enabled ? ["Can I rent a bin for just one day?", "Yes. " + sdLine] : null,
   ["Can I cancel or reschedule?", "Reschedule or cancel free until " + K.cutoff + " the day before delivery. After that, cancelling costs " + money(F.sameDayCancel) + "."]
 ];
-$("#faqList").innerHTML = FAQ.map(q => "<details><summary>" + esc(q[0]) + "</summary><p>" + esc(q[1]) + "</p></details>").join("");
+$("#faqList").innerHTML = FAQ.filter(Boolean).map(q => "<details><summary>" + esc(q[0]) + "</summary><p>" + esc(q[1]) + "</p></details>").join("");
 
 const TERMS = [
   ["Rental period", "Your price includes " + minSize.includedDays + " days, starting on delivery day. Each extra day is " + money(F.extraDay) + "."],
@@ -2083,6 +2107,7 @@ function localAnswer(q) {
   if (escalating) { escalating = false; return ["Thanks. I've passed that to the guys and one of them will text you shortly.", [chipCall]]; }
   if (has("human", "person", "real", "bot", "robot", "ai ", " ai", "who am i talking")) return ["I'm Little Bin's automated assistant, so you get an answer right away. Want me to have the guys text you? Send your name and mobile, or reach them directly.", [chipText, chipCall]];
   if (has("refund", "complain", "damaged", "you broke", "angry", "manager", "discount", "deal", "coupon", "cheaper")) { escalating = true; return ["That's one for the guys, not me. What's your name and mobile number? I'll have one of them text you."]; }
+  if (SD.enabled && has("one day", "1 day", "one-day", "single day", "same day", "same-day", "just a day", "for a day", "few hours", "couple hours", "morning and", "afternoon", "day rental", "daily")) return ["Yes, we do one-day rentals. " + sdLine + (sdPrices ? "" : " Or send me your name and mobile and I'll have the guys text you a price."), ['<a href="' + sdSms + '">Text for a one-day price</a>', chipCall]];
   const zip = (t.match(/\b3\d{4}\b/) || [])[0];
   if (zip) { const hood = C.area.neighborhoods.find(n => n.zips.includes(zip)); return [hood ? "Yes, " + zip + " is in our area (" + hood.name + "). Same flat price, no travel fee." : "I don't have " + zip + " on my list, but if you're inside I-285 we probably cover you. Type your address in the booking form and it'll check instantly.", ['<a href="#book">Check my address</a>', chipText]]; }
   if (has("outside", "perimeter", "otp", "deliver to", "area", "where do you", "cover", "marietta", "sandy springs", "dunwoody", "smyrna", "alpharetta")) return ["We deliver inside the perimeter (inside I-285) for now. What's your neighborhood or ZIP? If you're just outside, text us and we'll see what we can do.", [chipText]];

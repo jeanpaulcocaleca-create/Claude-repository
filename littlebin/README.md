@@ -17,6 +17,8 @@ booking form, live total, FAQ, terms, chat answers and footer all read from that
 
 - Add a size: copy one entry in `sizes`, change its values.
 - Remove a size: delete its entry.
+- One-day rental (morning drop-off, afternoon pickup): `sameDay`. It asks people to text for a quote
+  until you put prices in `sameDay.prices`; then the page, FAQ and chat show them.
 - Block a day off: add it to `schedule.blockedDates`, e.g. `"2027-01-01"`.
 
 After changing prices, sizes, fees or schedule on a live site, also run `npm run deploy` in
