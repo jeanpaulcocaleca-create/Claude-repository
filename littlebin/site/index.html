@@ -159,6 +159,7 @@ const CONFIG = {
   // These are generated concept photos. To use a real photo, replace the file in the
   // images folder (same name) or change the path here.
   images: {
+    logo: "images/logo.png",        // your logo, black on a see-through background
     hero: "images/hero.jpg",
     lineup: "images/lineup.jpg",
     delivery: "images/delivery.jpg",
@@ -925,7 +926,9 @@ section{padding:72px 0}
 .site-head{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .site-head .wrap{display:flex;align-items:center;gap:18px;height:68px}
 .logo{font-weight:900;font-size:1.25rem;letter-spacing:-.03em;text-decoration:none;white-space:nowrap}
-.logo span{background:var(--yellow);padding:2px 8px;border-radius:8px;margin-left:4px}
+.logo img{height:52px;width:auto}
+.on-dark-logo{display:inline-block;background:var(--yellow);padding:10px 16px;border-radius:16px}   /* logo on a yellow plate for the dark footer */
+.on-dark-logo img{height:60px}
 .nav{display:none;gap:22px;margin-left:auto;font-weight:600;font-size:.95rem}
 .nav a{text-decoration:none}
 .nav a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
@@ -1192,7 +1195,7 @@ dialog .close-row{position:sticky;bottom:0;background:#fff;padding:14px 26px;bor
 
 <header class="site-head no-print">
   <div class="wrap">
-    <a class="logo" href="#top" aria-label="Little Bin ATL, home">LITTLE BIN<span>ATL</span></a>
+    <a class="logo" href="#top" aria-label="Little Bin ATL, home"><img data-img="logo" alt="Little Bin ATL dumpster rentals" width="1400" height="520"></a>
     <nav class="nav" aria-label="Main">
       <a href="#sizes">Sizes &amp; Prices</a>
       <a href="#how">How It Works</a>
@@ -1498,7 +1501,7 @@ dialog .close-row{position:sticky;bottom:0;background:#fff;padding:14px 26px;bor
   <div class="wrap">
     <div class="cols">
       <div>
-        <a class="logo" href="#top" style="color:#fff">LITTLE BIN<span style="color:#121212">ATL</span></a>
+        <a class="logo on-dark-logo" href="#top" aria-label="Little Bin ATL, home"><img data-img="logo" alt="Little Bin ATL dumpster rentals" width="1400" height="520" loading="lazy"></a>
         <p style="margin-top:12px"><span data-k="cityLine"></span>. Small dumpster rental inside the perimeter.</p>
         <p id="spanish" style="margin-top:10px;font-weight:700;color:#fff"></p>
         <span class="badge" id="licBadge" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.500-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/></svg>Licensed &amp; insured</span>
